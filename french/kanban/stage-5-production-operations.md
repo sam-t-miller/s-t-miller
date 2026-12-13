@@ -91,6 +91,65 @@ curl -q --silent --show-error --proto '=https' \
 - Record the Pages run, Worker version, date, devices, and outcomes. Keep
   credentials and ticket contents out of deployment evidence.
 
+## Pull request previews
+
+Successful PR builds get a [Cloudflare Worker Preview](https://developers.cloudflare.com/workers/previews/)
+named `pr-<number>` under the `s-t-miller-pr` Worker. The PR comment links to
+`/french/` and `/kanban/` on the same preview hostname. The Kanban frontend
+calls the Rust Worker at `/kanban/api/` on that hostname. Its SQLite Durable
+Object starts empty and persists across pushes to that PR. Each PR has its
+own namespace. Use disposable test data and preview-issued agent tokens here.
+
+The GitHub Pages workflow builds PR code without Cloudflare credentials.
+`pr-previews.yml` fetches that run's site and Worker artifacts and verifies
+the PR and its head against GitHub before deploying. The deployment job
+loads Wrangler and its config from trusted code on the default branch and
+uploads the PR modules without bundling or executing them on the runner.
+Merge or close deletes the entire preview, including its deployments and
+Kanban database. A daily sweep retries cleanup for any closed PR it missed.
+Run **PR preview deployments** manually from `main` to sweep immediately.
+
+### One-time setup
+
+1. In Workers & Pages, use the `s-t-miller-pr` Worker as the preview parent.
+   Enable its `workers.dev` preview URLs. Set up
+   [Cloudflare Access for that Worker's previews](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker)
+   with the reviewer allowlist. Record its application audience tag and the
+   team name from `<team>.cloudflareaccess.com`. Existing production Access
+   policies do not grant access to this preview hostname.
+2. In GitHub, set up the `pr-previews` Actions environment with deployments
+   restricted to the `main` branch. Add the environment secret
+   `CLOUDFLARE_PREVIEW_API_TOKEN` using a dedicated Cloudflare Workers write
+   token. Scope the token to the preview Worker if available. Add these
+   environment variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `CLOUDFLARE_PREVIEW_ACCOUNT_ID` | Cloudflare account ID |
+   | `PREVIEW_ACCESS_TEAM` | Cloudflare Access team name |
+   | `PREVIEW_ACCESS_AUD` | Preview Access application's audience tag |
+   | `PREVIEW_KANBAN_ADMIN_EMAIL` | Signed-in email that may manage preview agent tokens |
+
+The preview entry point validates the Access JWT for browser API requests
+because Workers with Static Assets do not receive `ctx.access`. For CLI
+tests, use a preview-issued bearer token and satisfy any Access policy for
+the preview endpoint. Keep production agent tokens on the canonical API.
+
+### Adding another app
+
+Build and stage its frontend under a new path in the Pages workflow. For a
+backend, add its handler to the preview Worker entry point and its API path
+to `run_worker_first` in the deployment script. Use relative API URLs in the
+browser. Add any new bindings to the trusted preview configuration. Local
+Durable Object classes get a namespace per preview. External resources such
+as D1, KV, and R2 need their own preview provisioning and teardown before a
+preview can bind to them.
+
+After the workflow lands on `main`, open a PR and check both comment links.
+Create a ticket in that PR's Kanban and confirm it stays in that preview
+after another push. Close the PR and confirm its Preview disappears from
+Cloudflare and its URLs stop serving traffic.
+
 ## Rollback and data recovery
 
 - **Coordinated release.** Revert the bad release through the usual PR

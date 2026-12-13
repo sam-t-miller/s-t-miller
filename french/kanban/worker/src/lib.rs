@@ -35,10 +35,16 @@ fn api_error(status: u16, code: &str, message: &str) -> Result<Response> {
 #[event(fetch)]
 pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     let request_path = req.path();
+    let preview = env.var("KANBAN_PREVIEW").is_ok_and(|value| value.to_string() == "1");
     if let Some(path) = request_path.strip_prefix("/kanban/agent-api/") {
-        return agent::route(req, &env, path).await;
+        return agent::route(req, &env, path, preview).await;
     }
-    if !authorized(&ctx) {
+    // In previews the JavaScript entry point validates the Access assertion
+    // before forwarding the authenticated email as an in-process binding.
+    let preview_email = preview.then(|| env.var("KANBAN_PREVIEW_USER").ok())
+        .flatten().map(|email| email.to_string()).filter(|email| !email.is_empty());
+    let signed_in = if preview { preview_email.is_some() } else { authorized(&ctx) };
+    if !signed_in {
         return api_error(403, "sign_in_required", "Sign in with Cloudflare Access to use the board API.");
     }
     if !request_path.starts_with("/kanban/api/") {
@@ -56,8 +62,17 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
             return api_error(403, "same_origin_required", "Use the board from this origin to make changes.");
         }
     }
-    if owner_route && !owner::is_admin(&env, &ctx).await? {
-        return api_error(403, "agent_admin_required", "Only the configured Kanban administrator can manage agent tokens and claims.");
+    if owner_route {
+        let admin = if let Some(email) = preview_email {
+            env.var("KANBAN_AGENT_ADMIN_EMAIL").is_ok_and(|admin| {
+                email.eq_ignore_ascii_case(admin.to_string().trim())
+            })
+        } else {
+            owner::is_admin(&env, &ctx).await?
+        };
+        if !admin {
+            return api_error(403, "agent_admin_required", "Only the configured Kanban administrator can manage agent tokens and claims.");
+        }
     }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.

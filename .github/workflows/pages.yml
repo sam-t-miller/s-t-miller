@@ -108,7 +108,9 @@ jobs:
         run: |
           mkdir -p _site/french
           cp -R dist/. _site/french/
-          cp CNAME _site/CNAME
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            cp CNAME _site/CNAME
+          fi
       - name: Stage Kanban board under /kanban
         run: |
           mkdir -p _site/kanban
@@ -117,6 +119,23 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: french/_site
+      - name: Stage the PR preview artifact
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p pr-preview-bundle
+          cp -R _site pr-preview-bundle/site
+          node -e 'require("node:fs").writeFileSync("pr-preview-bundle/metadata.json", JSON.stringify({ number: process.env.PR_NUMBER, head_sha: process.env.PR_HEAD_SHA }))'
+      - name: Upload PR preview artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-preview-site
+          path: french/pr-preview-bundle
+          if-no-files-found: error
+          retention-days: 7
 
   kanban-worker:
     runs-on: ubuntu-latest
@@ -169,6 +188,20 @@ jobs:
             french/kanban/worker/build/index_bg.wasm
             french/kanban/worker/build/wrangler.release.json
           if-no-files-found: error
+      - name: Stage the PR preview Worker
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p preview-worker
+          cp build/index.js build/index_bg.wasm preview-worker/
+          cp src/preview.mjs preview-worker/
+      - name: Upload the PR preview Worker
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-preview-worker
+          path: french/kanban/worker/preview-worker
+          if-no-files-found: error
+          retention-days: 7
 
   ui-tests:
     runs-on: ubuntu-latest
