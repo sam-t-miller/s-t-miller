@@ -67,6 +67,7 @@ Positions need not be contiguous. For insertion between neighbors, choose an int
 - A claimant may renew only its own unexpired claim. Renewal sets expiry to `now + 24 hours`; an already expired claim cannot be resurrected. If expiry cleanup wins a race with renewal, renewal fails as not claimed and the ticket is Ready.
 - The owner may release any claim at any time. Release clears claim fields and returns the ticket to the bottom of Ready, updating its status and timestamp. Owner release is allowed even when a claim has expired; in that case it is an idempotent success if expiry cleanup already returned it to Ready.
 - Owner moves to Blocked, Review, Done, Ready, or To do clear any claim. Moving Blocked back to In progress follows the top insertion rule and has no claim; it does not silently assign the ticket to an agent.
+- When an agent blocks its own ticket, Stage 4 records its stable agent identity separately in `resume_agent_id`. This records who was paused without retaining an active claim. The owner's explicit **Resume agent** operation grants that agent a fresh lease at the top of In progress, subject to the three-ticket cap. A normal move out of Blocked clears the paused assignment. The owner may also release the paused assignment to the bottom of Ready.
 - A claim can be changed only through claim, renewal, release, expiry, or an owner status move. Ordinary title/description edits do not extend its lease.
 
 ## Atomic capacity and concurrency

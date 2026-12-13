@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "dry-run": "wrangler deploy --dry-run"
+    "dry-run": "wrangler deploy --dry-run",
+    "verify:agent": "node scripts/verify-agent.mjs"
   },
   "devDependencies": { "wrangler": "4.173.1", "miniflare": "5.20261208.1" }
 }

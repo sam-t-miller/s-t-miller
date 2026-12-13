@@ -11,6 +11,10 @@ preview_urls = false
 pattern = "stmiller.me/kanban/api/*"
 zone_name = "stmiller.me"
 
+[[routes]]
+pattern = "stmiller.me/kanban/agent-api/*"
+zone_name = "stmiller.me"
+
 [build]
 command = "worker-build --release"
 

@@ -90,3 +90,70 @@ failed save as success. Automatic retries are not enabled.
 The Stage 1 probe deployment and verification evidence remain recorded in
 `../stage-1-architecture.md`. The Stage 1-only local probe verifier is retained
 as historical material and no longer targets the current routes.
+
+## Stage 4 agent API
+
+The Worker accepts machine requests addressed to
+`https://stmiller.me/kanban/agent-api/`. The owner browser API uses Cloudflare
+Access. The agent route is ready for deployment after the PR is merged.
+
+| Request | Scope | Result |
+| --- | --- | --- |
+| `GET /kanban/agent-api/ready` | `tickets:read-ready` | Ready tickets ordered by position and ticket ID. |
+| `POST /kanban/agent-api/claim-next` | `tickets:claim` | JSON with `result` equal to `claimed`, `empty`, or `capacity`. A successful claim includes the ticket and its lease expiry. |
+| `POST /kanban/agent-api/tickets/{id}/lease` | `tickets:renew-claimed` | Renew the caller's live claim for 24 hours and return the ticket. |
+| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. |
+
+Agents send a 32-byte random token encoded as hexadecimal in the HTTPS Bearer
+header. SQLite holds only the SHA-256 digest of the encoded token alongside its
+agent ID, scopes, and revocation timestamp. A claim request also requires an
+`Idempotency-Key` of up to 128 ASCII letters, digits, hyphens, or underscores.
+Use a fresh key for each intended claim and reuse it when retrying that claim.
+The same token and key replay the original result for 48 hours, including
+`empty` and `capacity`. The replayed lease timestamp identifies when a claim
+expires. Claiming and recording its response happen in one SQLite transaction.
+
+The board's **Resume agent** button grants the paused agent a new lease on the
+same ticket. **Release to Ready** clears an active or paused claim and puts the
+ticket at the bottom of Ready. Both controls require the configured administrator.
+
+Save one line in a private file outside this repository, with
+`Authorization: Bearer <token>` using the owner-issued token. Set
+`KANBAN_AGENT_HEADER_FILE` to its path. Reuse the request key when retrying a
+claim.
+
+```sh
+claim_key=$(uuidgen)
+curl --silent --show-error --fail-with-body \
+  --header @"$KANBAN_AGENT_HEADER_FILE" \
+  --header "Idempotency-Key: $claim_key" \
+  --request POST 'https://stmiller.me/kanban/agent-api/claim-next'
+```
+
+After building with `npm run dry-run`, run `npm run verify:agent` to exercise
+the lifecycle with an isolated Miniflare runtime and disposable SQLite
+database.
+
+## Stage 4 production activation
+
+1. Set the Worker binding `KANBAN_AGENT_ADMIN_EMAIL` to the administrator's
+   verified Cloudflare Access email and deploy the reviewed Worker, preserving
+   the existing `BOARD` binding and migration tags. The token registry checks
+   that email through the authenticated Worker context. Confirm the signed-in
+   administrator can open **Agent tokens**. [Worker identity](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#read-authenticated-user-identity-with-ctxaccess) · [Secret bindings](https://developers.cloudflare.com/workers/configuration/secrets/).
+2. Set a public path override for exactly `stmiller.me/kanban/agent-api/*` in
+   the existing Access application. A request without a token must receive the
+   Worker's `401 invalid_token`. The board and `/kanban/api/*` must still
+   redirect unsigned requests to Access. [Cloudflare Access path overrides](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public).
+3. Issue one scoped token per agent from **Agent tokens**. Copy it before
+   closing the dialog and store it outside the checkout. Rotate a token by
+   issuing a replacement for the same agent ID, updating the agent's private
+   header file, and revoking the old token. Verify old-token rejection.
+4. Claim the intended live Ready ticket only after the owner asks. Confirm
+   that the owner sees the claim and can resume the same ticket after a Blocked
+   transition. The agent moves the ticket to Review when its PR is ready. The
+   owner merges and moves the ticket to Done.
+
+To disable machine access, remove the public path override and the exact
+`stmiller.me/kanban/agent-api/*` Worker route. Keep the existing board, owner
+API, and Durable Object namespace in place.
