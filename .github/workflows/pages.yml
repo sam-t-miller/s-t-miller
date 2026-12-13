@@ -163,6 +163,7 @@ jobs:
           MUTATION_TESTS: ${{ needs.mutation-tests.result }}
           BUILD: ${{ needs.production-build.result }}
           UI_TESTS: ${{ needs.ui-tests.result }}
+        working-directory: .
         run: |
           {
             echo '## CI job summary'
