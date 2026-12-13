@@ -95,7 +95,9 @@ as historical material and no longer targets the current routes.
 
 The Worker accepts machine requests addressed to
 `https://stmiller.me/kanban/agent-api/`. The owner browser API uses Cloudflare
-Access. The agent route is ready for deployment after the PR is merged.
+Access. Worker version `acf0675b-48c6-4ee7-8fc9-ca7b3aa1742c` was deployed on
+13 December 2026, and the signed-in token form was verified. The machine path
+still redirects to Cloudflare Access pending its path override.
 
 | Request | Scope | Result |
 | --- | --- | --- |
@@ -135,6 +137,12 @@ the lifecycle with an isolated Miniflare runtime and disposable SQLite
 database.
 
 ## Stage 4 production activation
+
+For future releases that add an API route used by Pages, deploy and verify the
+backward-compatible Worker before releasing its control on Pages. Keep the
+control gated on the route's response so a delayed deployment or rollback
+leaves the rest of the board usable. The Pages browser suite tests this against
+an older Worker response.
 
 1. Set the Worker binding `KANBAN_AGENT_ADMIN_EMAIL` to the administrator's
    verified Cloudflare Access email and deploy the reviewed Worker, preserving
