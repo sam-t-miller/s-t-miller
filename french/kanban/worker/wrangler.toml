@@ -1,0 +1,27 @@
+name = "kanban-stage-1"
+account_id = "a85e36351977a9f132c892aaac1c5f86"
+main = "build/index.js"
+compatibility_date = "2026-12-11"
+# Staging only: Cloudflare Access must protect all traffic to this Worker.
+workers_dev = true
+preview_urls = false
+
+# Keep this route scoped to API requests; the static board remains on Pages.
+[[routes]]
+pattern = "stmiller.me/kanban/api/*"
+zone_name = "stmiller.me"
+
+[build]
+command = "worker-build --release"
+
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BoardProbe"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Board"]
