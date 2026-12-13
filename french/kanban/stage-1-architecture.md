@@ -45,14 +45,18 @@ Architecture correction — 12 December 2026: GitHub Pages is the frontend host;
 
 The former POC served its HTML from the Worker. Stage 2a moves the frontend to Pages and keeps the Rust Worker on a narrow API route. Current status, updated 13 December 2026:
 
-- GitHub Actions workflow `.github/workflows/pages.yml` now stages the French app and Kanban board at `/french/` and `/kanban/`. It is in the local Stage 2a changes and is not active on GitHub Pages until the branch is merged to `main`.
+- PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged. GitHub Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. Workflow `.github/workflows/pages.yml` stages the French app and Kanban board at `/french/` and `/kanban/`.
 - Worker `kanban-stage-1`, active version `e2664816-9e62-4492-b876-c46ddbfbd11a`, now accepts only `/kanban/api/*`. Its sole custom route is `stmiller.me/kanban/api/*`; the `workers.dev` endpoint remains Access-gated and is not a frontend host.
-- Cloudflare Access application `Kanban board and API` protects the `stmiller.me/kanban/*` path and the existing Worker destination with the same **Cloudflare account members — Allow** policy. An unauthenticated HTTPS request to `/kanban/api/tickets` receives HTTP 302 to the Access login, confirming the custom path is gated. A signed-in custom-route request is still needed to confirm the Worker runtime receives the expected `ctx.access` identity.
+- Cloudflare Access application `Kanban board and API` protects the `stmiller.me/kanban/*` path and the existing Worker destination with the same **Cloudflare account members — Allow** policy. Anonymous HTTPS requests to `/kanban/api/tickets` and `/kanban/` receive HTTP 302 to Access. The owner confirmed a signed-in read and a move/return to Ready that persisted after refresh on the custom domain, confirming Access identity propagation to the Worker.
 - The four apex A records still point to GitHub Pages, but now resolve to Cloudflare proxy addresses (`172.67.167.106` and `104.21.65.216`). The `www` CNAME and mail DNS records were left unchanged.
 - The existing `BOARD` binding remains attached to SQLite namespace `kanban-stage-1_Board`, namespace ID `dd7a7f439e5e467c83a4d455ca7f4790`. It contains object `kanban-board`, ID `c4e1f788d04731698b9e206042636f9f642eac8db6ed8267ce3aec30a57954fd`. The pre-cutover authenticated API returned the existing single Ready ticket. Use 12 December 2026 05:24 UTC as the PITR recovery target; SQLite-backed Durable Objects retain 30 days of point-in-time history.
-- Anonymous requests to the canonical board path also receive Access login. After the Pages deployment, verify authenticated frontend/API reads and mutations, persistence and ordering, the second client, `/`, and `/french/`. Before proxying, `/french/` was confirmed working; the root path returned a GitHub Pages 404, which predates the migration.
+- After deployment, `/french/` returned HTTP 200 and `/` returned the pre-existing GitHub Pages 404. A second-client check remains before Stage 2a closes.
 
-The deployment has not been changed yet. Before cutover, configure the narrow Access and Worker route, verify Access identity on the custom-domain API route, and keep the recovery target available. Record the actual Pages deployment, Worker version, route/Access configuration, data-preservation evidence, and verification results here. Source preparation and inventory are not migration completion.
+### Stage 2a rollback
+
+- If Pages serves a bad release, revert the release commit on `main` and let the Pages workflow publish the previous artifact.
+- If the API regresses or its Access identity check fails, remove only `stmiller.me/kanban/api/*` or roll `kanban-stage-1` back to the last known good version. Keep Access and apex proxying enabled while the API is unavailable; rollback does not modify Durable Object data.
+- Never delete the `kanban-stage-1_Board` namespace or `kanban-board` object for a code rollback. The pre-cutover PITR target is 12 December 2026 05:24 UTC; use it only for data recovery because restoring can undo later ticket changes.
 
 ## Data and migrations
 

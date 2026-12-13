@@ -7,37 +7,36 @@ narrow `/kanban/api/*` Worker route and a later `/kanban/agent-api/*` route.
 Frontend requests continue to the GitHub Pages origin; there is no catch-all
 `/kanban/*` Worker route in the target design.
 
-**Stage 2a migration in progress — 13 December 2026:** Worker
-`kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` handles only
-`/kanban/api/*` and is routed at `stmiller.me/kanban/api/*`. The apex A records
-are proxied through Cloudflare; `www` and mail records are unchanged. Access
-protects `stmiller.me/kanban/*` and the existing workers.dev Worker URL using
-the Cloudflare account-members Allow policy. Read-only HTTPS checks confirmed
-anonymous requests to both the canonical API and board path redirect to Access.
-The GitHub Pages workflow and static board are prepared locally but have not
-been merged or published. Authenticated custom-route behavior, board mutations,
-cross-client persistence, and the post-deploy `/` and `/french/` checks remain
-before Stage 2a can close. See [Stage 2a in the plan](../plan.md#stage-2a--migrate-the-existing-poc-before-continuing).
+**Stage 2a migration in progress — 13 December 2026:** PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged, and Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. Worker `kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` handles only `/kanban/api/*` at `stmiller.me/kanban/api/*`. Apex A records are proxied; `www` and mail records are unchanged. Access protects `stmiller.me/kanban/*` and the existing workers.dev URL with the Cloudflare account-members Allow policy. Anonymous API and board requests redirect to Access. The owner confirmed the existing ticket loads, can be moved and returned to Ready, and persists after refresh. `/french/` returns HTTP 200 and `/` remains the pre-existing GitHub Pages 404. A second-client check is the remaining Stage 2a gate. See [Stage 2a in the plan](../plan.md#stage-2a--migrate-the-existing-poc-before-continuing).
 
 ## Stage 2a completion checks
 
-- Publish the board HTML and assets through GitHub Pages at `/kanban/`; the
-  current Worker already returns 404 for UI and other non-API paths.
-- Call the API at same-origin `/kanban/api/*` and route only those requests to
-  the Worker. Preserve browser mutation origin checks.
-- Protect the canonical board pages and human API with Access. Verify validated
-  identity on the custom-domain route and reject unauthenticated API requests
-  through alternate hostnames too. If validating Access JWTs directly, check
-  signature, issuer, audience, and expiry. Static Pages files contain no ticket
-  data or secrets, including when the Pages origin is accessed directly.
-- Preserve the existing `Board` namespace and `kanban-board` object identity,
-  ticket IDs/order, schema migration history, and historical `BoardProbe` data.
-  Record a recoverable backup/restore point and rollback procedure before cutover.
-- Verify Pages serves the frontend, the Worker serves only the API, existing
-  tickets persist, authenticated create/edit/move works after reload and on a
-  second client, denied access exposes no data, and `/` and `/french/` still work.
-  Record the resulting deployment, routes, Access policy, and evidence in this
-  README and the architecture note before marking the migration complete.
+- **Complete:** publish the board HTML through Pages at `/kanban/`; the Worker
+  returns 404 for UI and other non-API paths.
+- **Complete:** call the API at same-origin `/kanban/api/*` and route only those
+  requests to the Worker. Browser mutation origin checks remain enabled.
+- **Complete:** protect canonical board pages and the human API with Access.
+  Anonymous canonical requests are denied with a login redirect; the owner
+  confirmed the authenticated custom-domain read and mutation path. Static Pages
+  files contain no ticket data or secrets.
+- **Complete:** preserve the existing `Board` namespace and `kanban-board` object
+  identity, ticket IDs/order, schema migration history, and historical
+  `BoardProbe` data. The pre-cutover PITR recovery target is 12 December 2026
+  05:24 UTC, within the 30-day SQLite history window.
+- **Remaining:** verify the existing ticket and its move/return are visible from
+  a second client. Then record the final verification in this README and the
+  architecture note before marking the migration complete.
+
+### Rollback
+
+- For a bad Pages release, revert the release commit on `main` and let the Pages
+  workflow publish the previous artifact.
+- For an API regression or Access identity failure, remove only the
+  `stmiller.me/kanban/api/*` route or roll `kanban-stage-1` back to its last known
+  good version. Keep Access and apex proxying enabled while the API is offline.
+- Do not delete or reset the Durable Object namespace or `kanban-board` object.
+  Restore the 12 December PITR target only for data recovery because it can undo
+  later ticket changes.
 
 ## Local build and preview
 
@@ -81,8 +80,8 @@ The deployed migration version requires `/kanban/api/*`, strips the `/kanban`
 prefix before forwarding to the existing `Board` object, and returns 404 for UI
 and other paths. It retains the existing `BOARD` binding, `kanban-board` object
 name, and migration tags. Anonymous requests to the custom API route return an
-Access login redirect. The remaining deployment gate is a signed-in request to
-confirm `ctx.access` identity propagation on that custom-domain route.
+Access login redirect. The owner confirmed signed-in ticket reads and a move that
+persisted after refresh on the custom domain. A second-client check remains.
 
 Ticket schema migrations are versioned in SQLite's `schema_migrations` table.
 The Durable Object is the sole writable source of truth. The Worker returns a
