@@ -7,7 +7,7 @@ narrow `/kanban/api/*` Worker route and a later `/kanban/agent-api/*` route.
 Frontend requests continue to the GitHub Pages origin; there is no catch-all
 `/kanban/*` Worker route in the target design.
 
-**Stage 2a migration in progress — 13 December 2026:** PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged, and Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. Worker `kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` handles only `/kanban/api/*` at `stmiller.me/kanban/api/*`. Apex A records are proxied; `www` and mail records are unchanged. Access protects `stmiller.me/kanban/*` and the existing workers.dev URL with the Cloudflare account-members Allow policy. Anonymous API and board requests redirect to Access. The owner confirmed the existing ticket loads, can be moved and returned to Ready, and persists after refresh. `/french/` returns HTTP 200 and `/` remains the pre-existing GitHub Pages 404. A second-client check is the remaining Stage 2a gate. See [Stage 2a in the plan](../plan.md#stage-2a--migrate-the-existing-poc-before-continuing).
+**Stage 2a migration complete — 13 December 2026:** PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged, and Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. Worker `kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` handles only `/kanban/api/*` at `stmiller.me/kanban/api/*`. Apex A records are proxied; `www` and mail records are unchanged. Access protects `stmiller.me/kanban/*` and the existing workers.dev URL with the Cloudflare account-members Allow policy. Anonymous API and board requests redirect to Access. The owner confirmed the existing ticket loads, can be moved and returned to Ready, and persists after refresh. `/french/` returns HTTP 200 and `/` remains the pre-existing GitHub Pages 404. The owner confirmed the same existing Ready ticket is visible from a second signed-in client. See [Stage 2a in the plan](../plan.md#stage-2a--migrate-the-existing-poc-before-continuing).
 
 ## Stage 2a completion checks
 
@@ -23,9 +23,8 @@ Frontend requests continue to the GitHub Pages origin; there is no catch-all
   identity, ticket IDs/order, schema migration history, and historical
   `BoardProbe` data. The pre-cutover PITR recovery target is 12 December 2026
   05:24 UTC, within the 30-day SQLite history window.
-- **Remaining:** verify the existing ticket and its move/return are visible from
-  a second client. Then record the final verification in this README and the
-  architecture note before marking the migration complete.
+- **Complete:** the owner confirmed the existing Ready ticket is visible from
+  a second signed-in client.
 
 ### Rollback
 
@@ -81,7 +80,7 @@ prefix before forwarding to the existing `Board` object, and returns 404 for UI
 and other paths. It retains the existing `BOARD` binding, `kanban-board` object
 name, and migration tags. Anonymous requests to the custom API route return an
 Access login redirect. The owner confirmed signed-in ticket reads and a move that
-persisted after refresh on the custom domain. A second-client check remains.
+persisted after refresh on the custom domain. The same ticket was visible on a second signed-in client.
 
 Ticket schema migrations are versioned in SQLite's `schema_migrations` table.
 The Durable Object is the sole writable source of truth. The Worker returns a

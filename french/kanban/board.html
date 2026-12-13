@@ -92,7 +92,7 @@
     .footer { text-align:center; color:#a0a69f; font-size:10px; margin-top:22px; }
     .board-error { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 12px; margin:0 0 12px; background:#fff4e9; border:1px solid #efddc6; color:#79542b; border-radius:9px; font-size:11px; }
     .board-error[hidden] { display:none; }
-    .board-stale { opacity:.5; pointer-events:none; }
+    .board-stale, .board-pending { opacity:.6; }
     .toast { position:fixed; left:50%; bottom:22px; transform:translate(-50%, 16px); padding:10px 14px; color:#fff; background:#293a32; border-radius:9px; font-size:12px; box-shadow:0 6px 24px #18231d30; opacity:0; pointer-events:none; transition: .2s; z-index:5; }
     .toast.show { opacity:1; transform:translate(-50%, 0); }
     dialog { width:min(440px, calc(100vw - 28px)); padding:0; border:0; border-radius:14px; box-shadow:0 24px 80px #111b1733; color:var(--ink); }
@@ -104,19 +104,21 @@
     .form { padding:20px 22px 22px; }
     .field { margin-bottom:15px; }
     .field label { display:block; font-size:11px; font-weight:650; margin-bottom:6px; color:#525a55; }
-    .field input, .field textarea { width:100%; border:1px solid #dfe3dc; border-radius:8px; padding:10px 11px; color:var(--ink); outline:none; font-size:12px; }
-    .field input:focus, .field textarea:focus { border-color:#75a087; box-shadow:0 0 0 3px #75a08722; }
+    .field input, .field textarea, .field select { width:100%; border:1px solid #dfe3dc; border-radius:8px; padding:10px 11px; color:var(--ink); font-size:12px; }
+    .field :is(input, textarea, select):focus { outline:2px solid #75a087; outline-offset:1px; }
     .field textarea { min-height:96px; resize:vertical; line-height:1.5; }
     .dialog-foot { display:flex;justify-content:flex-end;gap:8px;margin-top:19px; }
-    .limit-note { font-size:10px; color:#9a7251; margin:0 0 10px; }
+    .form-error { font-size:12px; color:#79542b; margin:0; }
+    .btn:disabled { cursor:wait; opacity:.65; }
     @media (max-width: 1400px) { .board { grid-template-columns:repeat(6, minmax(205px, 1fr)); } main { padding-left:24px;padding-right:24px; } }
-    @media (max-width: 1250px) { .board { display:flex; overflow-x:auto; padding:1px 1px 12px; scroll-snap-type:x mandatory; } .column { flex:0 0 245px; scroll-snap-align:start; } }
+    @media (max-width: 1350px) { .board { display:flex; overflow-x:auto; padding:1px 1px 12px; scroll-snap-type:x mandatory; } .column { flex:0 0 245px; scroll-snap-align:start; } }
     @media (max-width: 650px) {
       .topbar { height:58px;padding:0 16px; }.project-name,.crumb { display:none; }
       main { padding:25px 15px 20px; }.heading-row { align-items:flex-start; flex-direction:column; gap:15px; margin-bottom:18px; }
       .actions { width:100%; }.actions .btn-primary { margin-left:auto; }.toolbar-note { display:none; }
       .board { margin-right:-15px; padding-right:15px; }.column { flex-basis:82vw; min-height:430px; }
       .cards { min-height:340px; }.prototype-pill { font-size:10px; }.btn { height:36px; }
+      .field input, .field textarea, .field select { font-size:16px; }
     }
   </style>
 </head>
@@ -135,45 +137,150 @@
           <button class="btn btn-primary" id="newBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>New task</button>
         </div>
       </section>
-      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 3</span><span class="toolbar-note">Drag cards to move or reorder · Updates save to the shared board</span></div>
+      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 3</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
       <div class="board-error" id="boardError" role="alert" hidden><span id="boardErrorText"></span><button class="btn" id="retryLoad">Retry</button></div>
-      <section class="board" id="board" aria-label="Kanban board"><div class="empty" style="grid-column:1/-1;padding:42px">Loading the shared board…</div></section>
+      <section class="board" id="board" aria-label="Kanban board"><div class="empty" id="boardLoading" style="grid-column:1/-1;padding:42px">Loading the shared board…</div></section>
       <div class="footer"><a href="/french/" style="color:inherit">← Back to the French app</a></div>
     </main>
   </div>
-  <dialog id="createDialog">
+  <dialog id="createDialog" aria-labelledby="dialogTitle" aria-describedby="dialogSubtitle">
     <div class="dialog-head"><div><h2 id="dialogTitle">Create a task</h2><p id="dialogSubtitle">New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
-    <form class="form" id="createForm"><div class="field"><label for="taskTitle">Title <span style="color:#a35c4e">*</span></label><input id="taskTitle" name="title" maxlength="120" required placeholder="What needs to be done?"></div><div class="field"><label for="taskDescription">Description <span style="color:#a35c4e">*</span></label><textarea id="taskDescription" name="description" required placeholder="Add a little context for whoever picks this up…"></textarea></div><div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus" name="status"></select></div><p class="limit-note" id="limitNote" hidden>Three tasks are already in progress. You can still add this to Ready.</p><div class="dialog-foot"><button type="button" class="btn" id="cancelDialog">Cancel</button><button class="btn btn-primary" id="saveTask" type="submit">Create task</button></div></form>
+    <form class="form" id="createForm">
+      <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
+      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea></div>
+      <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
+      <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
+      <p class="form-error" id="formError" role="alert" hidden></p>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="cancelDialog">Cancel</button>
+        <button class="btn btn-primary" id="saveTask" type="submit">Create task</button>
+      </div>
+    </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
     const statuses = [{id:"todo",name:"To do"},{id:"ready",name:"Ready"},{id:"in_progress",name:"In progress"},{id:"blocked",name:"Blocked"},{id:"review",name:"Review"},{id:"done",name:"Done"}];
-    const basePath = location.pathname.startsWith("/kanban") ? "/kanban" : "";
     let tickets = [];
     let draggedId = null;
-    let editingId = null;
+    let editingTicket = null;
+    let activeRead = null;
+    let boardReady = false;
+    let saving = false;
     let toastTimer;
     const board = document.getElementById("board");
+    const boardError = document.getElementById("boardError");
+    const boardErrorText = document.getElementById("boardErrorText");
+    const newButton = document.getElementById("newBtn");
+    const retryLoad = document.getElementById("retryLoad");
+    const dialog = document.getElementById("createDialog");
+    const form = document.getElementById("createForm");
+    const titleInput = document.getElementById("taskTitle");
+    const descriptionInput = document.getElementById("taskDescription");
+    const statusSelect = document.getElementById("taskStatus");
+    const positionSelect = document.getElementById("taskPosition");
+    const saveButton = document.getElementById("saveTask");
+    const closeButton = document.getElementById("closeDialog");
+    const cancelButton = document.getElementById("cancelDialog");
+    const formError = document.getElementById("formError");
+
+    statusSelect.replaceChildren(...statuses.map(status => new Option(status.name, status.id)));
+
     function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
     function showToast(message) { const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600); }
-    async function request(path, options={}) {
+
+    async function request(path, { method = "GET", body } = {}) {
+      const reading = method === "GET";
+      const uncertain = "Could not confirm the save. Refresh the board and check the task before trying again.";
       let response;
-      try { response=await fetch(`${basePath}/api${path}`,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})},cache:"no-store"}); }
-      catch (_) { throw new Error("Could not reach the board. Check your connection and retry."); }
-      const body=await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error(body.message || "The board could not save that change.");
-      if(path==="/tickets"&&options.method!="POST"&&!Array.isArray(body))throw new Error("Could not read the board. Your sign-in may have expired; reload and sign in again.");
-      return body;
+      try {
+        response = await fetch("/kanban/api" + path, {
+          method,
+          body: body && JSON.stringify(body),
+          headers: body ? { "Content-Type": "application/json" } : undefined,
+          redirect: "manual",
+          cache: "no-store",
+        });
+      } catch {
+        throw new Error(reading ? "Could not reach the board. Check your connection and retry." : uncertain);
+      }
+
+      const data = await response.json().catch(() => null);
+      if (response.type === "opaqueredirect" || response.status === 401 || data?.error === "sign_in_required") {
+        const error = new Error("Your session has ended. Reload the page to sign in again.");
+        error.signInRequired = true;
+        throw error;
+      }
+      if (response.status === 403) throw new Error("You don’t have permission to use this board.");
+      if (response.status === 429) throw new Error("The board is receiving too many requests. Wait a moment and try again.");
+      if (response.status >= 500) throw new Error(reading ? "The board is temporarily unavailable. Try again shortly." : uncertain);
+      if (!response.ok) throw new Error(data?.message || "The board could not complete the request.");
+      if (reading ? !Array.isArray(data) : typeof data?.id !== "string") {
+        throw new Error(reading ? "The board returned an unexpected response. Try refreshing the page." : uncertain);
+      }
+      return data;
     }
-    async function refresh(silent=false) {
-      try { tickets=await request("/tickets"); render(); document.getElementById("boardError").hidden=true;board.classList.remove("board-stale");board.inert=false;if(!silent)showToast("Board is up to date"); }
-      catch(error) { document.getElementById("boardErrorText").textContent=`Board unavailable. The displayed data may be out of date. ${error.message}`;document.getElementById("boardError").hidden=false;board.classList.add("board-stale");board.inert=true; }
+
+    function syncControls() {
+      board.inert = !boardReady || saving;
+      board.classList.toggle("board-stale", !boardReady && !boardError.hidden);
+      board.classList.toggle("board-pending", saving);
+      newButton.disabled = !boardReady || saving;
+      saveButton.disabled = saving;
+      closeButton.disabled = saving;
+      cancelButton.disabled = saving;
+      titleInput.readOnly = saving;
+      descriptionInput.readOnly = saving;
+      statusSelect.disabled = saving;
+      positionSelect.disabled = saving;
+      saveButton.textContent = saving ? "Saving…" : editingTicket ? "Save changes" : "Create task";
     }
+
+    function refresh() {
+      if (activeRead) return activeRead;
+      const pending = (async () => {
+        try {
+          const next = await request("/tickets");
+          if (activeRead !== pending || draggedId) return false;
+          if (!boardReady || JSON.stringify(next) !== JSON.stringify(tickets)) {
+            tickets = next;
+            render();
+          }
+          boardReady = true;
+          boardError.hidden = true;
+          syncControls();
+          return true;
+        } catch (error) {
+          if (activeRead !== pending || draggedId) return false;
+          boardReady = false;
+          document.getElementById("boardLoading")?.remove();
+          boardErrorText.textContent = error.message;
+          retryLoad.textContent = error.signInRequired ? "Sign in again" : "Retry";
+          retryLoad.onclick = error.signInRequired ? () => location.reload() : refreshManually;
+          boardError.hidden = false;
+          syncControls();
+          return false;
+        } finally {
+          if (activeRead === pending) activeRead = null;
+        }
+      })();
+      activeRead = pending;
+      return pending;
+    }
+
+    async function refreshManually() {
+      if (!saving && !draggedId && await refresh()) showToast("Board is up to date");
+    }
+
+    function columnTickets(status, excludingId) {
+      return tickets.filter(ticket => ticket.status === status && ticket.id !== excludingId);
+    }
+
     function render() {
       document.getElementById("activeCount").textContent=`In progress ${tickets.filter(t=>t.status==="in_progress").length} / 3`;
+      const focusedId = document.activeElement?.dataset.id;
       board.innerHTML=statuses.map(status=>{
-        const list=tickets.filter(t=>t.status===status.id).sort((a,b)=>a.position-b.position||a.id.localeCompare(b.id));
-        const cards=list.map(t=>`<article class="card" draggable="true" data-id="${escapeHtml(t.id)}" tabindex="0" aria-label="${escapeHtml(t.title)}. Drag to move, or open to edit.">
+        const list=columnTickets(status.id);
+        const cards=list.map(t=>`<article class="card" draggable="true" data-id="${escapeHtml(t.id)}" tabindex="0" role="button" aria-label="Edit ${escapeHtml(t.title)}">
           <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more" aria-hidden="true">···</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${escapeHtml(t.description)}</p>
           <div class="card-foot">${t.claimed_by?`<span class="assignee" title="Claimed by ${escapeHtml(t.claimed_by)}">${escapeHtml(t.claimed_by.slice(0,2).toUpperCase())}</span>`:`<span class="ticket-id">${status.id==="ready"?"Ready to pick up":""}</span>`}${t.claim_expires_at?`<span class="lease">Lease active</span>`:""}</div></article>`).join("");
         return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${list.length}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Create a task" aria-label="Create task"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards||`<div class="empty">Drop a task here</div>`}</div></section>`;
@@ -183,37 +290,159 @@
         card.addEventListener("click",e=>{if(!card.classList.contains("dragging"))openEdit(card.dataset.id);});
         card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEdit(card.dataset.id);}});
         card.addEventListener("dragstart",e=>{draggedId=card.dataset.id;card.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",draggedId);});
-        card.addEventListener("dragend",()=>{card.classList.remove("dragging");document.querySelectorAll(".drag-over").forEach(x=>x.classList.remove("drag-over"));});
+        card.addEventListener("dragend",finishDrag);
+        if (card.dataset.id === focusedId) card.focus({ preventScroll: true });
       });
       board.querySelectorAll(".cards").forEach(list=>{
-        list.addEventListener("dragover",e=>{e.preventDefault();list.closest(".column").classList.add("drag-over");e.dataTransfer.dropEffect="move";});
+        list.addEventListener("dragover",e=>{if(!draggedId)return;e.preventDefault();list.closest(".column").classList.add("drag-over");e.dataTransfer.dropEffect="move";});
         list.addEventListener("dragleave",e=>{if(!list.contains(e.relatedTarget))list.closest(".column").classList.remove("drag-over");});
-        list.addEventListener("drop",async e=>{
-          e.preventDefault();list.closest(".column").classList.remove("drag-over");const id=e.dataTransfer.getData("text/plain")||draggedId;const ticket=tickets.find(t=>t.id===id);if(!ticket)return;
-          const status=list.dataset.drop;const visible=tickets.filter(t=>t.status===status&&t.id!==id).sort((a,b)=>a.position-b.position||a.id.localeCompare(b.id));
-          const target=e.target.closest(".card");let index=target?visible.findIndex(t=>t.id===target.dataset.id):visible.length;if(target&&e.clientY>target.getBoundingClientRect().top+target.offsetHeight/2)index++;
-          if(ticket.status==="blocked"&&status==="in_progress")index=0;
-          const payload={status};if(index<visible.length)payload.before_id=visible[index].id;else if(index>0)payload.after_id=visible[index-1].id;
-          cardPending(true);try{await request(`/tickets/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify(payload)});await refresh(true);showToast(ticket.status==="blocked"&&status==="in_progress"?"Moved to the top of In progress":"Task moved");}catch(error){await refresh(true);showToast(error.message);}finally{cardPending(false);}
+        list.addEventListener("drop", async event => {
+          if (!draggedId) return;
+          event.preventDefault();
+          const ticket = tickets.find(item => item.id === draggedId);
+          const target = event.target.closest(".card");
+          finishDrag();
+          if (!ticket || target?.dataset.id === ticket.id) return;
+          const status = list.dataset.drop;
+          const destination = columnTickets(status, ticket.id);
+          let index = target ? destination.findIndex(item => item.id === target.dataset.id) : destination.length;
+          if (target && event.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2) index++;
+          const body = { status };
+          if (destination[index]) body.before_id = destination[index].id;
+          else if (destination.length) body.after_id = destination.at(-1).id;
+          try {
+            await saveTicket(ticket.id, body);
+            showToast("Task moved");
+          } catch (error) {
+            showToast(error.message);
+          }
         });
       });
     }
-    function cardPending(pending){board.style.opacity=pending?".72":"1";board.style.pointerEvents=pending?"none":"";}
-    function showDialog(title,subtitle,button){document.getElementById("dialogTitle").textContent=title;document.getElementById("dialogSubtitle").textContent=subtitle;document.getElementById("saveTask").textContent=button;document.getElementById("createDialog").showModal();setTimeout(()=>document.getElementById("taskTitle").focus(),0);}
-    function openCreate(){editingId=null;document.getElementById("createForm").reset();document.getElementById("statusField").hidden=true;showDialog("Create a task","New tasks are added to the bottom of Ready.","Create task");}
-    function openEdit(id){const t=tickets.find(x=>x.id===id);if(!t)return;editingId=id;document.getElementById("taskTitle").value=t.title;document.getElementById("taskDescription").value=t.description;const select=document.getElementById("taskStatus");select.innerHTML=statuses.map(s=>`<option value="${s.id}">${s.name}</option>`).join("");select.value=t.status;document.getElementById("statusField").hidden=false;showDialog("Edit task",`Update ${id.slice(0,8)} or change its column.`,"Save changes");}
-    document.getElementById("newBtn").addEventListener("click",openCreate);
-    document.getElementById("refreshBtn").addEventListener("click",()=>refresh(false));
-    document.getElementById("retryLoad").addEventListener("click",()=>refresh(false));
-    document.getElementById("closeDialog").addEventListener("click",()=>document.getElementById("createDialog").close());
-    document.getElementById("cancelDialog").addEventListener("click",()=>document.getElementById("createDialog").close());
-    document.getElementById("createForm").addEventListener("submit",async e=>{
-      e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const payload={title:String(data.get("title")).trim(),description:String(data.get("description")).trim()};if(editingId)payload.status=String(data.get("status"));const submit=document.getElementById("saveTask");submit.disabled=true;submit.textContent="Saving…";
-      try{if(editingId)await request(`/tickets/${encodeURIComponent(editingId)}`,{method:"PATCH",body:JSON.stringify(payload)});else await request("/tickets",{method:"POST",body:JSON.stringify(payload)});document.getElementById("createDialog").close();form.reset();await refresh(true);showToast(editingId?"Task updated":"Task added to the bottom of Ready");editingId=null;}
-      catch(error){showToast(error.message);}finally{submit.disabled=false;submit.textContent=editingId?"Save changes":"Create task";}
+
+    function finishDrag() {
+      draggedId = null;
+      board.querySelectorAll(".dragging, .drag-over").forEach(element => element.classList.remove("dragging", "drag-over"));
+    }
+
+    async function saveTicket(id, body) {
+      saving = true;
+      activeRead = null;
+      syncControls();
+      try {
+        await request(id ? "/tickets/" + encodeURIComponent(id) : "/tickets", {
+          method: id ? "PATCH" : "POST",
+          body,
+        });
+      } finally {
+        await refresh();
+        saving = false;
+        syncControls();
+      }
+    }
+
+    function showDialog(title, subtitle) {
+      document.getElementById("dialogTitle").textContent = title;
+      document.getElementById("dialogSubtitle").textContent = subtitle;
+      formError.hidden = true;
+      syncControls();
+      dialog.showModal();
+      titleInput.focus();
+    }
+
+    function openCreate() {
+      editingTicket = null;
+      form.reset();
+      document.getElementById("statusField").hidden = true;
+      document.getElementById("positionField").hidden = true;
+      showDialog("Create a task", "New tasks are added to the bottom of Ready.");
+    }
+
+    function openEdit(id) {
+      editingTicket = tickets.find(ticket => ticket.id === id);
+      if (!editingTicket) return;
+      titleInput.value = editingTicket.title;
+      descriptionInput.value = editingTicket.description;
+      statusSelect.value = editingTicket.status;
+      document.getElementById("statusField").hidden = false;
+      document.getElementById("positionField").hidden = false;
+      updatePositionOptions();
+      showDialog("Edit task", "Task " + id.slice(0, 8));
+    }
+
+    function updatePositionOptions() {
+      const status = statusSelect.value;
+      const sameColumn = status === editingTicket.status;
+      const destination = columnTickets(status, editingTicket.id);
+      const options = [];
+      if (sameColumn) options.push(new Option("Keep current position", ""));
+      if (!sameColumn && status === "in_progress" && editingTicket.status === "blocked") {
+        options.push(new Option("Top of In progress", ""));
+      } else {
+        const bottomId = sameColumn && destination.length ? "bottom" : "";
+        if (!sameColumn || destination.length) options.push(new Option("Bottom of column", bottomId));
+        if (sameColumn || status !== "todo") {
+          options.push(...destination.map(ticket => new Option("Before " + ticket.title + " (" + ticket.id.slice(0, 8) + ")", ticket.id)));
+        }
+      }
+      positionSelect.replaceChildren(...options);
+    }
+
+    newButton.addEventListener("click", openCreate);
+    document.getElementById("refreshBtn").addEventListener("click", refreshManually);
+    statusSelect.addEventListener("change", updatePositionOptions);
+    closeButton.addEventListener("click", () => dialog.close());
+    cancelButton.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (saving) return;
+      const ticket = editingTicket;
+      const title = titleInput.value.trim();
+      const description = descriptionInput.value.trim();
+      const status = statusSelect.value;
+      const position = positionSelect.value;
+      const body = {};
+
+      formError.hidden = true;
+      if (!title || !description) {
+        formError.textContent = "Enter a title and description.";
+        formError.hidden = false;
+        (title ? descriptionInput : titleInput).focus();
+        return;
+      }
+      if (title !== ticket?.title) body.title = title;
+      if (description !== ticket?.description) body.description = description;
+      if (ticket && (status !== ticket.status || position)) body.status = status;
+      if (ticket && position === "bottom") {
+        body.after_id = columnTickets(status, ticket.id).at(-1)?.id;
+      } else if (ticket && position) {
+        body.before_id = position;
+      }
+      if (!Object.keys(body).length) {
+        dialog.close();
+        return;
+      }
+
+      try {
+        await saveTicket(ticket?.id, body);
+        dialog.close();
+        showToast(ticket ? "Task updated" : "Task added to the bottom of Ready");
+      } catch (error) {
+        formError.textContent = error.message;
+        formError.hidden = false;
+      }
     });
-    refresh(true);
-    setInterval(()=>{if(document.visibilityState==="visible"&&!document.getElementById("createDialog").open)refresh(true);},30000);
+
+    function refreshWhenIdle() {
+      if (document.visibilityState === "visible" && !dialog.open && !draggedId && !saving) refresh();
+    }
+
+    syncControls();
+    refresh();
+    document.addEventListener("visibilitychange", refreshWhenIdle);
+    setInterval(refreshWhenIdle, 30_000);
   </script>
 </body>
 </html>

@@ -41,7 +41,7 @@ Architecture correction — 12 December 2026: GitHub Pages is the frontend host;
 - Static files contain no tickets or secrets. Access protects the canonical board URL, but a directly accessible GitHub Pages origin may expose the static shell. All ticket reads and writes remain authenticated API operations, so the shell alone grants no access to board data.
 - Local-agent operations use HTTPS bearer tokens on `/kanban/agent-api/*`. A narrow Access public path override may let machine calls reach the Worker without a browser login; every such Worker request must require and validate the agent token. Never treat Access bypass as agent authentication. Cloudflare warns that public/bypass paths lose Access enforcement and logging, so scope this exception to the exact machine API path.
 
-### Migration gate and Stage 2a progress
+### Stage 2a migration evidence
 
 The former POC served its HTML from the Worker. Stage 2a moves the frontend to Pages and keeps the Rust Worker on a narrow API route. Current status, updated 13 December 2026:
 
@@ -50,7 +50,7 @@ The former POC served its HTML from the Worker. Stage 2a moves the frontend to P
 - Cloudflare Access application `Kanban board and API` protects the `stmiller.me/kanban/*` path and the existing Worker destination with the same **Cloudflare account members — Allow** policy. Anonymous HTTPS requests to `/kanban/api/tickets` and `/kanban/` receive HTTP 302 to Access. The owner confirmed a signed-in read and a move/return to Ready that persisted after refresh on the custom domain, confirming Access identity propagation to the Worker.
 - The four apex A records still point to GitHub Pages, but now resolve to Cloudflare proxy addresses (`172.67.167.106` and `104.21.65.216`). The `www` CNAME and mail DNS records were left unchanged.
 - The existing `BOARD` binding remains attached to SQLite namespace `kanban-stage-1_Board`, namespace ID `dd7a7f439e5e467c83a4d455ca7f4790`. It contains object `kanban-board`, ID `c4e1f788d04731698b9e206042636f9f642eac8db6ed8267ce3aec30a57954fd`. The pre-cutover authenticated API returned the existing single Ready ticket. Use 12 December 2026 05:24 UTC as the PITR recovery target; SQLite-backed Durable Objects retain 30 days of point-in-time history.
-- After deployment, `/french/` returned HTTP 200 and `/` returned the pre-existing GitHub Pages 404. A second-client check remains before Stage 2a closes.
+- After deployment, `/french/` returned HTTP 200 and `/` returned the pre-existing GitHub Pages 404. The owner confirmed that the same existing Ready ticket is visible from a second signed-in client, closing Stage 2a.
 
 ### Stage 2a rollback
 
