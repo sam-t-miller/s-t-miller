@@ -42,7 +42,7 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ## Staged implementation
 
-**Current stage — 13 December 2026: Stage 3, finish the hosted board.** The Stage 2a migration gate is complete.
+**Current stage — 13 December 2026: Stage 4, add the local-agent workflow.** The hosted board passed the Stage 3 check.
 
 ### Stage 1 — Verify Cloudflare backend and access
 
@@ -88,9 +88,11 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ### Stage 3 — Finish the hosted board after migration
 
-**In progress — 13 December 2026:** the Pages board and API-only Worker are deployed. Stage 3 work has started with touch- and keyboard-friendly reordering in the task dialog, coordinated refresh and save behavior, and actionable errors. These changes are local. The hosted Stage 3 acceptance check remains open.
+**Complete — 13 December 2026:** PR [#16](https://github.com/sam-t-miller/s-t-miller/pull/16) shipped touch and keyboard reordering, coordinated refresh and save behavior, and error recovery. GitHub Pages deployment run [49061212627](https://github.com/sam-t-miller/s-t-miller/actions/runs/49061212627) succeeded.
 
 Local browser checks against the Rust Worker and SQLite verified creation order, touch reordering, desktop dragging, keyboard editing, second-client refresh, reload persistence, rate-limit recovery, and session expiry handling. A delayed read also left the newer saved state intact.
+
+On the merged site, the signed-in editor moved the existing Ready ticket to To do and back. Both moves persisted after reload. Unauthenticated requests to the live board and ticket API redirected to Cloudflare Access. The owner confirmed the second-device check on the merged release.
 
 - Finish the GitHub Pages `/kanban/` web entry so it works on desktop and phone and links back to `/french/`.
 - Add the Rust Worker API and SQLite-backed Durable Object; keep credentials on the server.
@@ -105,11 +107,13 @@ Local browser checks against the Rust Worker and SQLite verified creation order,
 
 ### Stage 4 — Add the local-agent workflow
 
+**In progress — 13 December 2026:** the Worker and board implement scoped token issuance and rotation, atomic claims, renewals, owner release, and the Blocked-to-Review workflow. Local lifecycle checks cover concurrent claims, the three-ticket cap, lease expiry, and authorization. Production configuration and a live ticket walkthrough remain open.
+
 - Begin only after the Stage 2a migration and Stage 3 board gate are complete. Add the narrow `/kanban/agent-api/*` Worker route and machine authentication without changing frontend hosting.
 - Add repository agent instructions pointing to this plan and describing how to use the Kanban API with an agent token.
 - On an explicit request to take the next task, atomically claim the top Ready ticket, unless three tickets are already In progress.
 - Work in an isolated branch/worktree and reference the Kanban ticket ID in the pull request.
-- On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. After the user replies, resume work on the claimed ticket.
+- On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. After the user replies, the owner uses **Resume agent** to grant a new lease on the same ticket. The agent renews that lease before resuming work.
 - Move work to Review when the PR is ready. Leave merging and closing to the user; the user moves the ticket to Done after merge.
 - Never auto-start an agent just because a ticket is created or moved to Ready.
 

@@ -1,8 +1,12 @@
+use futures_util::StreamExt;
 use js_sys::Reflect;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use worker::*;
+
+mod agent;
+mod owner;
 
 fn authorized(ctx: &Context) -> bool {
     let raw: &JsValue = ctx.as_ref().as_ref();
@@ -30,14 +34,19 @@ fn api_error(status: u16, code: &str, message: &str) -> Result<Response> {
 
 #[event(fetch)]
 pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
+    let request_path = req.path();
+    if let Some(path) = request_path.strip_prefix("/kanban/agent-api/") {
+        return agent::route(req, &env, path).await;
+    }
     if !authorized(&ctx) {
         return api_error(403, "sign_in_required", "Sign in with Cloudflare Access to use the board API.");
     }
-    let request_path = req.path();
     if !request_path.starts_with("/kanban/api/") {
         return no_store(Response::error("Not found", 404)?);
     }
     let path = request_path.strip_prefix("/kanban").unwrap_or(&request_path).to_string();
+    let owner_path = path.trim_start_matches("/api/");
+    let owner_route = owner::is_route(req.method(), owner_path);
     if !matches!(req.method(), Method::Get | Method::Post | Method::Patch) {
         return api_error(405, "method_not_allowed", "This method is not supported.");
     }
@@ -47,12 +56,18 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
             return api_error(403, "same_origin_required", "Use the board from this origin to make changes.");
         }
     }
+    if owner_route && !owner::is_admin(&env, &ctx).await? {
+        return api_error(403, "agent_admin_required", "Only the configured Kanban administrator can manage agent tokens and claims.");
+    }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.
     } else if path == "/api/tickets" && req.method() == Method::Post {
         // Create ticket.
-    } else if path.starts_with("/api/tickets/") && req.method() == Method::Patch {
+    } else if path.starts_with("/api/tickets/") && req.method() == Method::Patch
+        && !path.trim_start_matches("/api/tickets/").contains('/') {
         // Ticket edit, move, and reorder.
+    } else if owner_route {
+        // Manage agent credentials or control a ticket's claim.
     } else {
         return api_error(404, "not_found", "API route not found.");
     }
@@ -61,8 +76,6 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         let bytes = req.bytes().await?;
         Some(String::from_utf8(bytes).map_err(|_| Error::RustError("Request body must be UTF-8 JSON".into()))?)
     } else { None };
-    let board = env.durable_object("BOARD")?;
-    let stub = board.id_from_name("kanban-board")?.get_stub()?;
     let mut init = RequestInit::new();
     init.with_method(req.method());
     if let Some(body) = body {
@@ -72,12 +85,31 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         init.with_headers(headers);
     }
     let internal_path = path.strip_prefix("/api").unwrap_or(&path);
-    let forwarded = Request::new_with_init(&format!("https://board.internal{internal_path}"), &init)?;
+    forward_to_board(&env, internal_path, &init).await
+}
+
+async fn read_small_json<T: DeserializeOwned>(req: &mut Request) -> Result<Option<T>> {
+    let Ok(mut stream) = req.stream() else { return Ok(None); };
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        if body.len() + chunk.len() > 4096 {
+            return Ok(None);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(serde_json::from_slice(&body).ok())
+}
+
+async fn forward_to_board(env: &Env, path: &str, init: &RequestInit) -> Result<Response> {
+    let board = env.durable_object("BOARD")?;
+    let stub = board.id_from_name("kanban-board")?.get_stub()?;
+    let forwarded = Request::new_with_init(&format!("https://board.internal{path}"), init)?;
     match stub.fetch_with_request(forwarded).await {
         // Responses returned from another Worker/Durable Object have immutable
         // headers. The Durable Object applies no-store before returning them.
         Ok(response) => Ok(response),
-        Err(_) => api_error(503, "service_unavailable", "The board could not be reached. Your change was not saved; please retry."),
+        Err(_) => api_error(503, "service_unavailable", "The board could not be reached. Check its state before retrying."),
     }
 }
 
@@ -117,9 +149,17 @@ struct Ticket {
     updated_at: i64,
     claimed_by: Option<String>,
     claim_expires_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resume_agent_id: Option<String>,
 }
 
 fn now_ms() -> i64 { js_sys::Date::now() as i64 }
+
+fn is_ticket_id(id: &str) -> bool {
+    id.len() == 36 && id.bytes().enumerate().all(|(index, byte)| {
+        if matches!(index, 8 | 13 | 18 | 23) { byte == b'-' } else { byte.is_ascii_hexdigit() }
+    })
+}
 
 fn new_id() -> Result<String> {
     let global = js_sys::global();
@@ -156,11 +196,17 @@ impl DurableObject for Board {
     async fn fetch(&self, mut req: Request) -> Result<Response> {
         self.migrate()?;
         let path = req.path();
+        if let Some(path) = path.strip_prefix("/agent/") {
+            return self.agent_request(&req, path);
+        }
+        if owner::is_route(req.method(), path.trim_start_matches('/')) {
+            return self.owner_request(&mut req, path.trim_start_matches('/')).await;
+        }
         if path == "/tickets" && req.method() == Method::Get {
             let tickets: Vec<Ticket> = self.transaction_sync(|board| {
                 board.expire_claims(now_ms())?;
                 board.sql.exec(
-                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at FROM tickets ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 WHEN 'review' THEN 4 ELSE 5 END, position, id",
+                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id FROM tickets ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 WHEN 'review' THEN 4 ELSE 5 END, position, id",
                     None,
                 )?.to_array()
             })?;
@@ -214,13 +260,25 @@ impl Board {
     fn migrate_inner(&self) -> Result<()> {
         self.sql.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)", None)?;
         let versions: Vec<MigrationVersion> = self.sql.exec("SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations", None)?.to_array()?;
-        if versions.first().map(|v| v.version).unwrap_or(0) < 1 {
+        let version = versions.first().map(|row| row.version).unwrap_or(0);
+        if version < 1 {
             self.sql.exec("CREATE TABLE tickets (id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) > 0), description TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('todo','ready','in_progress','blocked','review','done')), position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, claimed_by TEXT, claim_expires_at INTEGER, CHECK((claimed_by IS NULL) = (claim_expires_at IS NULL)), CHECK(claimed_by IS NULL OR status = 'in_progress'))", None)?;
             self.sql.exec("CREATE INDEX tickets_by_status_order ON tickets(status, position, id)", None)?;
             self.sql.exec("CREATE INDEX tickets_by_claim_expiry ON tickets(claim_expires_at) WHERE claim_expires_at IS NOT NULL", None)?;
             self.sql.exec("CREATE TABLE agent_tokens (token_hash BLOB PRIMARY KEY, agent_id TEXT NOT NULL, scopes TEXT NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER)", None)?;
             self.sql.exec("CREATE TABLE request_idempotency (principal TEXT NOT NULL, key TEXT NOT NULL, response_json TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(principal, key))", None)?;
             self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (1, ?)", Some(vec![now_ms().into()]))?;
+        }
+        if version < 2 {
+            self.sql.exec("CREATE INDEX request_idempotency_by_age ON request_idempotency(created_at)", None)?;
+            self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (2, ?)", Some(vec![now_ms().into()]))?;
+        }
+        if version < 3 {
+            self.sql.exec(
+                "ALTER TABLE tickets ADD COLUMN resume_agent_id TEXT CHECK(resume_agent_id IS NULL OR status='blocked')",
+                None,
+            )?;
+            self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (3, ?)", Some(vec![now_ms().into()]))?;
         }
         Ok(())
     }
@@ -237,6 +295,14 @@ impl Board {
     fn next_position(&self, status: &str) -> Result<i64> {
         let rows: Vec<PositionRow> = self.sql.exec("SELECT COALESCE(MAX(position), -1) + 1 AS position FROM tickets WHERE status=?", Some(vec![status.into()]))?.to_array()?;
         Ok(rows.first().map(|r| r.position).unwrap_or(0))
+    }
+
+    fn in_progress_is_full(&self) -> Result<bool> {
+        let rows: Vec<CountRow> = self.sql.exec(
+            "SELECT COUNT(*) AS count FROM tickets WHERE status='in_progress'",
+            None,
+        )?.to_array()?;
+        Ok(rows.first().is_some_and(|row| row.count >= 3))
     }
 
     fn create(&self, input: CreateTicket) -> Result<Response> {
@@ -280,11 +346,8 @@ impl Board {
             let mut status = ticket.status.clone();
             let mut position = ticket.position;
             if dest.as_str() != ticket.status {
-                if dest.as_str() == "in_progress" && ticket.status != "in_progress" {
-                    let counts: Vec<CountRow> = self.sql.exec("SELECT COUNT(*) AS count FROM tickets WHERE status='in_progress'", None)?.to_array()?;
-                    if counts.first().map(|c| c.count).unwrap_or(0) >= 3 {
-                        return api_error(409, "capacity", "Three tasks are already in progress.");
-                    }
+                if dest.as_str() == "in_progress" && self.in_progress_is_full()? {
+                    return api_error(409, "capacity", "Three tasks are already in progress.");
                 }
                 let mut ids = self.ids_for_status(dest.as_str(), Some(id))?;
                 let insertion = if ticket.status == "blocked" && dest.as_str() == "in_progress" { 0 }
@@ -294,7 +357,7 @@ impl Board {
                     else { ids.len() };
                 ids.insert(insertion.min(ids.len()), id.to_string());
                 for (i, ticket_id) in ids.iter().enumerate() {
-                    self.sql.exec("UPDATE tickets SET status=?, position=?, updated_at=CASE WHEN id=? THEN ? ELSE updated_at END, claimed_by=CASE WHEN id=? THEN NULL ELSE claimed_by END, claim_expires_at=CASE WHEN id=? THEN NULL ELSE claim_expires_at END WHERE id=?", Some(vec![dest.as_str().into(), (i as i64).into(), id.into(), now.into(), id.into(), id.into(), ticket_id.clone().into()]))?;
+                    self.sql.exec("UPDATE tickets SET status=?, position=?, updated_at=CASE WHEN id=? THEN ? ELSE updated_at END, claimed_by=CASE WHEN id=? THEN NULL ELSE claimed_by END, claim_expires_at=CASE WHEN id=? THEN NULL ELSE claim_expires_at END, resume_agent_id=CASE WHEN id=? THEN NULL ELSE resume_agent_id END WHERE id=?", Some(vec![dest.as_str().into(), (i as i64).into(), id.into(), now.into(), id.into(), id.into(), id.into(), ticket_id.clone().into()]))?;
                     if ticket_id == id { position = i as i64; }
                 }
                 status = dest.as_str().to_string();
@@ -328,7 +391,7 @@ impl Board {
     }
 
     fn load_ticket(&self, id: &str) -> Result<Option<Ticket>> {
-        let mut rows: Vec<Ticket> = self.sql.exec("SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at FROM tickets WHERE id=?", Some(vec![id.into()]))?.to_array()?;
+        let mut rows: Vec<Ticket> = self.sql.exec("SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id FROM tickets WHERE id=?", Some(vec![id.into()]))?.to_array()?;
         Ok(rows.pop())
     }
 

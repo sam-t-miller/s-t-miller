@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+
+const storage = await mkdtemp(join(tmpdir(), 'kanban-agent-'));
+const origin = 'https://stmiller.me';
+const boardPath = '/kanban/api/tickets';
+const readyPath = '/kanban/agent-api/ready';
+const claimPath = '/kanban/agent-api/claim-next';
+const registryPath = '/kanban/api/agent-tokens';
+const adminEmail = 'board-owner@example.com';
+const workerName = 'kanban-stage-1';
+const leaseMs = 24 * 60 * 60 * 1000;
+
+function localRuntime(email) {
+  return new Miniflare(convertV4MiniflareOptions({
+    name: workerName,
+    modules: [
+      {
+        type: 'ESModule',
+        path: resolve('build/agent-test-entry.js'),
+        // Miniflare's test-only SQL inspector needs an RPC-capable class.
+        contents: `
+          import { DurableObject } from 'cloudflare:workers';
+          import Worker, { Board as RustBoard } from './index.js';
+          export default Worker;
+          export class Board extends DurableObject {
+            constructor(state, env) {
+              super(state, env);
+              this.board = new RustBoard(state, env);
+            }
+            fetch(request) { return this.board.fetch(request); }
+          }
+        `,
+      },
+      { type: 'ESModule', path: resolve('build/index.js') },
+      { type: 'CompiledWasm', path: resolve('build/index_bg.wasm') },
+    ],
+    compatibilityDate: '2026-12-11',
+    durableObjects: { BOARD: { className: 'Board', useSQLite: true } },
+    resourcePersistencePath: storage,
+    unsafeInspectDurableObjects: true,
+    cf: false,
+    telemetry: { enabled: false },
+    bindings: { KANBAN_AGENT_ADMIN_EMAIL: adminEmail },
+    ...(email ? { access: { aud: 'local-verification', identity: { email } } } : {}),
+  }));
+}
+
+let runtime;
+async function send(path, { method = 'GET', headers, body, base = origin } = {}) {
+  const response = await runtime.dispatchFetch(base + path, { method, headers, body });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+  return { status: response.status, body: await response.json() };
+}
+
+async function requireStatus(expected, path, options) {
+  const response = await send(path, options);
+  assert.equal(response.status, expected, JSON.stringify(response.body));
+  return response.body;
+}
+
+const authorization = token => ({ Authorization: 'Bearer ' + token });
+const ready = token => requireStatus(200, readyPath, { headers: authorization(token) });
+const claim = (token, key) => requireStatus(200, claimPath, {
+  method: 'POST',
+  headers: { ...authorization(token), 'Idempotency-Key': key },
+});
+const lease = (token, id, expected = 200) => requireStatus(expected, '/kanban/agent-api/tickets/' + id + '/lease', {
+  method: 'POST', headers: authorization(token),
+});
+const status = (token, id, data, expected = 200) => requireStatus(expected, '/kanban/agent-api/tickets/' + id + '/status', {
+  method: 'PATCH', headers: { ...authorization(token), 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+});
+const ownerWrite = (method, data) => ({
+  method,
+  headers: { Origin: origin, 'Content-Type': 'application/json' },
+  body: JSON.stringify(data),
+});
+const titleOrder = tickets => tickets.map(ticket => ticket.title);
+const hash = token => createHash('sha256').update(token).digest('hex');
+
+try {
+  runtime = localRuntime(adminEmail);
+  const tickets = [];
+  for (const title of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
+    tickets.push(await requireStatus(201, boardPath, ownerWrite('POST', { title, description: 'Local test ticket' })));
+  }
+  const [alpha, , gamma, delta] = tickets;
+  await requireStatus(200, boardPath + '/' + gamma.id, ownerWrite('PATCH', { before_id: alpha.id }));
+
+  const sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
+  async function issue(agentId, scopes) {
+    const credential = await requireStatus(201, registryPath, ownerWrite('POST', { agent_id: agentId, scopes }));
+    assert.match(credential.token, /^[0-9a-f]{64}$/);
+    assert.equal(credential.token_id, hash(credential.token));
+    return credential;
+  }
+
+  const scopes = ['tickets:claim', 'tickets:read-ready', 'tickets:renew-claimed', 'tickets:update-claimed'];
+  const { token: agentA } = await issue('agent-a', scopes);
+  const { token: agentB } = await issue('agent-b', scopes);
+  const { token: agentC } = await issue('agent-c', scopes);
+  const { token: agentD } = await issue('agent-d', scopes);
+  const { token: readOnly } = await issue('reader', ['tickets:read-ready']);
+  const revoked = await issue('revoked', scopes);
+  const revoke = (tokenId) => requireStatus(200, registryPath + '/' + tokenId + '/revoke', ownerWrite('POST', {}));
+  const firstRevoke = await revoke(revoked.token_id);
+  assert.ok(firstRevoke.revoked_at);
+  assert.deepEqual(await revoke(revoked.token_id), firstRevoke);
+  const tokenList = await requireStatus(200, registryPath);
+  assert.equal(tokenList.length, 6);
+  assert.ok(tokenList.every(token => !('token' in token)), 'Only issuance shows the raw token');
+  assert.equal((await requireStatus(403, registryPath, {
+    ...ownerWrite('POST', { agent_id: 'forged', scopes }),
+    headers: { Origin: 'https://another.example.com', 'Content-Type': 'application/json' },
+  })).error, 'same_origin_required');
+  assert.equal((await requireStatus(400, registryPath, ownerWrite('POST', {
+    agent_id: 'invalid', scopes: ['tickets:all'],
+  }))).error, 'invalid_token_request');
+
+  // Exercise the migration with existing ticket and credential rows.
+  await sql.exec('DROP INDEX request_idempotency_by_age');
+  await sql.exec('ALTER TABLE tickets DROP COLUMN resume_agent_id');
+  await sql.exec('DELETE FROM schema_migrations WHERE version>=2');
+  assert.deepEqual(titleOrder(await ready(readOnly)), ['Gamma', 'Alpha', 'Beta', 'Delta']);
+  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 3);
+
+  assert.equal((await requireStatus(401, readyPath)).error, 'invalid_token');
+  assert.equal((await requireStatus(401, readyPath, { headers: authorization(revoked.token) })).error, 'invalid_token');
+  assert.equal((await requireStatus(401, readyPath, {
+    headers: { 'X-Kanban-Token-Digest': hash(agentA), ...authorization(randomBytes(32).toString('hex')) },
+  })).error, 'invalid_token');
+  await requireStatus(404, readyPath, { headers: authorization(agentA), base: 'https://staging.example.com' });
+  await requireStatus(404, readyPath, { headers: authorization(agentA), base: 'http://stmiller.me' });
+  assert.equal((await requireStatus(403, claimPath, {
+    method: 'POST', headers: { ...authorization(readOnly), 'Idempotency-Key': 'read-only' },
+  })).error, 'insufficient_scope');
+  assert.equal((await requireStatus(400, claimPath, {
+    method: 'POST', headers: authorization(agentA),
+  })).error, 'invalid_idempotency_key');
+
+  const [first, retry] = await Promise.all([claim(agentA, 'same-key'), claim(agentA, 'same-key')]);
+  assert.deepEqual(retry, first);
+  assert.equal(first.result, 'claimed');
+  assert.equal(first.ticket.id, gamma.id);
+  assert.equal(first.ticket.claimed_by, 'agent-a');
+  assert.equal(first.ticket.claim_expires_at - first.ticket.updated_at, leaseMs);
+  assert.equal((await lease(agentB, gamma.id, 409)).error, 'not_claimed');
+  assert.equal((await lease(readOnly, gamma.id, 403)).error, 'insufficient_scope');
+  assert.equal((await status(agentA, gamma.id, { status: 'done' }, 400)).error, 'invalid_status');
+  assert.equal((await status(agentA, gamma.id, { status: 'blocked', title: 'Forbidden edit' }, 400)).error, 'invalid_status');
+  assert.equal((await status(agentB, gamma.id, { status: 'review' }, 409)).error, 'not_claimed');
+  await sql.exec('UPDATE tickets SET claim_expires_at=? WHERE id=?', Date.now() + 60000, gamma.id);
+  const renewed = await lease(agentA, gamma.id);
+  assert.equal(renewed.claim_expires_at - renewed.updated_at, leaseMs);
+
+  const pending = await Promise.all([
+    claim(agentB, 'same-key'),
+    claim(agentC, 'same-key'),
+    claim(agentD, 'same-key'),
+  ]);
+  const newlyClaimed = pending.filter(result => result.result === 'claimed');
+  assert.deepEqual(newlyClaimed.map(result => result.ticket.title).sort(), ['Alpha', 'Beta']);
+  assert.equal(pending.filter(result => result.result === 'capacity').length, 1);
+  assert.deepEqual(titleOrder(await ready(agentA)), ['Delta']);
+  assert.equal((await requireStatus(409, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'in_progress' }))).error, 'capacity');
+
+  const paused = await status(agentA, gamma.id, { status: 'blocked' });
+  assert.equal(paused.status, 'blocked');
+  assert.equal(paused.claimed_by, null);
+  assert.equal(paused.claim_expires_at, null);
+  assert.equal(paused.resume_agent_id, 'agent-a');
+  assert.equal((await lease(agentA, gamma.id, 409)).error, 'not_claimed');
+  const ownerAction = (id, action, expected = 200) => requireStatus(expected, boardPath + '/' + id + '/' + action, ownerWrite('POST', {}));
+  await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'in_progress' }));
+  assert.equal((await ownerAction(gamma.id, 'resume', 409)).error, 'capacity');
+  await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'ready' }));
+  const resumed = await ownerAction(gamma.id, 'resume');
+  const board = await requireStatus(200, boardPath);
+  assert.equal(board.find(ticket => ticket.status === 'in_progress').id, gamma.id);
+  assert.equal(resumed.claimed_by, 'agent-a');
+  assert.equal(resumed.resume_agent_id, undefined);
+  assert.equal(resumed.claim_expires_at - resumed.updated_at, leaseMs);
+
+  const replacement = await issue('agent-a', scopes);
+  await revoke(hash(agentA));
+  assert.equal((await lease(agentA, gamma.id, 401)).error, 'invalid_token');
+  assert.equal((await lease(replacement.token, gamma.id)).claimed_by, 'agent-a');
+
+  const released = await ownerAction(gamma.id, 'release');
+  assert.equal(released.status, 'ready');
+  assert.equal(released.claimed_by, null);
+  assert.deepEqual(await ownerAction(gamma.id, 'release'), released);
+  assert.deepEqual(titleOrder(await ready(replacement.token)), ['Delta', 'Gamma']);
+
+  const claimantById = new Map([[ 'agent-b', agentB ], [ 'agent-c', agentC ], [ 'agent-d', agentD ]]);
+  const expiredTicket = newlyClaimed[0].ticket;
+  await sql.exec('UPDATE tickets SET claim_expires_at=? WHERE id=?', Date.now(), expiredTicket.id);
+  assert.equal((await lease(claimantById.get(expiredTicket.claimed_by), expiredTicket.id, 409)).error, 'not_claimed');
+  const afterExpiry = await ready(replacement.token);
+  assert.deepEqual(titleOrder(afterExpiry), ['Delta', 'Gamma', expiredTicket.title]);
+  assert.equal(afterExpiry.at(-1).claim_expires_at, null);
+
+  const picked = await claim(replacement.token, 'review-flow');
+  assert.equal(picked.ticket.id, delta.id);
+  const review = await status(replacement.token, delta.id, { status: 'review' });
+  assert.equal(review.status, 'review');
+  assert.equal(review.claimed_by, null);
+  const done = await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'done' }));
+  assert.equal(done.status, 'done');
+
+  for (const id of [gamma.id, expiredTicket.id]) {
+    await requireStatus(200, boardPath + '/' + id, ownerWrite('PATCH', { status: 'review' }));
+  }
+  assert.deepEqual(await claim(replacement.token, 'empty'), { result: 'empty' });
+  await requireStatus(201, boardPath, ownerWrite('POST', { title: 'Epsilon', description: 'Local test ticket' }));
+  assert.deepEqual(await claim(replacement.token, 'empty'), { result: 'empty' });
+  assert.deepEqual(titleOrder(await ready(replacement.token)), ['Epsilon']);
+
+  const retired = await claim(replacement.token, 'retired-agent');
+  await status(replacement.token, retired.ticket.id, { status: 'blocked' });
+  await revoke(replacement.token_id);
+  assert.equal((await ownerAction(retired.ticket.id, 'resume', 409)).error, 'agent_unavailable');
+  await ownerAction(retired.ticket.id, 'release');
+
+  await requireStatus(401, claimPath, {
+    method: 'POST', headers: { ...authorization(agentA), 'Idempotency-Key': 'same-key' },
+  });
+
+  await runtime.dispose();
+  runtime = localRuntime('board-member@example.com');
+  assert.equal((await requireStatus(403, registryPath, { headers: { 'Cf-Access-Authenticated-User-Email': adminEmail } })).error, 'agent_admin_required');
+  assert.equal((await requireStatus(403, registryPath, ownerWrite('POST', { agent_id: 'member', scopes }))).error, 'agent_admin_required');
+  assert.equal((await ownerAction(gamma.id, 'resume', 403)).error, 'agent_admin_required');
+  await runtime.dispose();
+  runtime = localRuntime();
+  assert.deepEqual(titleOrder(await ready(agentB)), ['Epsilon']);
+  assert.equal((await requireStatus(403, boardPath, { headers: authorization(agentB) })).error, 'sign_in_required');
+  assert.equal((await requireStatus(403, boardPath + '/' + gamma.id + '/resume', {
+    ...ownerWrite('POST', {}), headers: { Origin: origin, ...authorization(agentB) },
+  })).error, 'sign_in_required');
+  console.log('PASS: migration, owner identity, scoped issuance and rotation, claim replay, concurrent capacity, renewal, expiry, release, resume, and review through Done.');
+} finally {
+  await runtime?.dispose();
+  await rm(storage, { force: true, recursive: true });
+}

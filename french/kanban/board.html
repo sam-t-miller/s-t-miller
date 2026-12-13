@@ -107,8 +107,20 @@
     .field input, .field textarea, .field select { width:100%; border:1px solid #dfe3dc; border-radius:8px; padding:10px 11px; color:var(--ink); font-size:12px; }
     .field :is(input, textarea, select):focus { outline:2px solid #75a087; outline-offset:1px; }
     .field textarea { min-height:96px; resize:vertical; line-height:1.5; }
-    .dialog-foot { display:flex;justify-content:flex-end;gap:8px;margin-top:19px; }
+    .dialog-foot, .claim-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:19px; }
+    .claim-controls[hidden] { display:none; }
     .form-error { font-size:12px; color:#79542b; margin:0; }
+    .token-panel { padding:20px 22px 22px; }
+    .token-panel form { display:grid; gap:10px; margin-bottom:16px; }
+    .token-panel form[hidden] { display:none; }
+    .token-scopes { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; padding:8px; border:1px solid var(--line); border-radius:8px; font-size:12px; }
+    .token-panel .field { margin-bottom:0; }
+    .token-list { display:grid; gap:8px; padding:0; margin:0; list-style:none; }
+    .token-list li { display:flex; align-items:center; gap:10px; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); font-size:12px; overflow-wrap:anywhere; }
+    .token-list small { display:block; color:var(--muted); }
+    .issued-token { margin:0 0 16px; padding:10px; background:var(--green-soft); border-radius:8px; }
+    .issued-token p { margin:0 0 8px; font-size:12px; }
+    .issued-token input { width:100%; margin-bottom:8px; font-size:16px; }
     .btn:disabled { cursor:wait; opacity:.65; }
     @media (max-width: 1400px) { .board { grid-template-columns:repeat(6, minmax(205px, 1fr)); } main { padding-left:24px;padding-right:24px; } }
     @media (max-width: 1350px) { .board { display:flex; overflow-x:auto; padding:1px 1px 12px; scroll-snap-type:x mandatory; } .column { flex:0 0 245px; scroll-snap-align:start; } }
@@ -133,6 +145,7 @@
       <section class="heading-row">
         <div><div class="eyebrow">Workspace&nbsp; / &nbsp;Kanban</div><h1>Development tasks</h1><p class="subtitle">A calm place to see what’s moving and what needs attention.</p></div>
         <div class="actions">
+          <button class="btn" id="agentTokensBtn">Agent tokens</button>
           <button class="btn" id="refreshBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M4.8 7.2A5.8 5.8 0 1 1 4.2 11M4.5 3.7v3.8h3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Refresh</button>
           <button class="btn btn-primary" id="newBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>New task</button>
         </div>
@@ -151,11 +164,42 @@
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
       <p class="form-error" id="formError" role="alert" hidden></p>
+      <div class="claim-controls" id="claimControls" hidden>
+        <button type="button" class="btn" id="resumeClaim" hidden>Resume agent</button>
+        <button type="button" class="btn" id="releaseClaim">Release to Ready</button>
+      </div>
       <div class="dialog-foot">
         <button type="button" class="btn" id="cancelDialog">Cancel</button>
         <button class="btn btn-primary" id="saveTask" type="submit">Create task</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="agentTokensDialog" aria-labelledby="agentTokensTitle">
+    <div class="dialog-head">
+      <h2 id="agentTokensTitle">Agent tokens</h2>
+      <button type="button" class="close" id="closeAgentTokens" aria-label="Close">×</button>
+    </div>
+    <div class="token-panel">
+      <p class="form-error" id="tokenError" role="alert" hidden></p>
+      <form id="tokenForm" hidden>
+        <div class="field"><label for="agentId">Agent ID</label><input id="agentId" name="agentId" pattern="[A-Za-z0-9_.\-]+" maxlength="64" required></div>
+        <fieldset class="token-scopes">
+          <legend>Scopes</legend>
+          <label><input type="checkbox" name="scope" value="tickets:read-ready" checked> Read Ready</label>
+          <label><input type="checkbox" name="scope" value="tickets:claim" checked> Claim</label>
+          <label><input type="checkbox" name="scope" value="tickets:renew-claimed" checked> Renew lease</label>
+          <label><input type="checkbox" name="scope" value="tickets:update-claimed" checked> Block or review</label>
+        </fieldset>
+        <button type="submit" class="btn btn-primary" id="issueToken">Issue token</button>
+      </form>
+      <div class="issued-token" id="issuedToken" hidden>
+        <p id="tokenNotice" role="status">Copy this token now. It is shown once.</p>
+        <input type="password" id="issuedTokenValue" aria-label="New agent token" readonly autocomplete="off">
+        <button type="button" class="btn" id="copyAgentToken">Copy token</button>
+        <button type="button" class="btn" id="toggleAgentToken">Show token</button>
+      </div>
+      <ul class="token-list" id="agentTokenList" aria-label="Issued tokens"></ul>
+    </div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
@@ -182,6 +226,9 @@
     const closeButton = document.getElementById("closeDialog");
     const cancelButton = document.getElementById("cancelDialog");
     const formError = document.getElementById("formError");
+    const claimControls = document.getElementById("claimControls");
+    const resumeClaim = document.getElementById("resumeClaim");
+    const releaseClaim = document.getElementById("releaseClaim");
 
     statusSelect.replaceChildren(...statuses.map(status => new Option(status.name, status.id)));
 
@@ -210,11 +257,11 @@
         error.signInRequired = true;
         throw error;
       }
-      if (response.status === 403) throw new Error("You don’t have permission to use this board.");
+      if (response.status === 403) throw new Error(data?.message || "You don’t have permission to use this board.");
       if (response.status === 429) throw new Error("The board is receiving too many requests. Wait a moment and try again.");
       if (response.status >= 500) throw new Error(reading ? "The board is temporarily unavailable. Try again shortly." : uncertain);
       if (!response.ok) throw new Error(data?.message || "The board could not complete the request.");
-      if (reading ? !Array.isArray(data) : typeof data?.id !== "string") {
+      if (reading ? !Array.isArray(data) : typeof (data?.id ?? data?.token_id) !== "string") {
         throw new Error(reading ? "The board returned an unexpected response. Try refreshing the page." : uncertain);
       }
       return data;
@@ -228,6 +275,8 @@
       saveButton.disabled = saving;
       closeButton.disabled = saving;
       cancelButton.disabled = saving;
+      resumeClaim.disabled = saving;
+      releaseClaim.disabled = saving;
       titleInput.readOnly = saving;
       descriptionInput.readOnly = saving;
       statusSelect.disabled = saving;
@@ -326,14 +375,17 @@
     }
 
     async function saveTicket(id, body) {
+      return persistTicket(id ? "/tickets/" + encodeURIComponent(id) : "/tickets", {
+        method: id ? "PATCH" : "POST", body,
+      });
+    }
+
+    async function persistTicket(path, options) {
       saving = true;
       activeRead = null;
       syncControls();
       try {
-        await request(id ? "/tickets/" + encodeURIComponent(id) : "/tickets", {
-          method: id ? "PATCH" : "POST",
-          body,
-        });
+        await request(path, options);
       } finally {
         await refresh();
         saving = false;
@@ -345,6 +397,8 @@
       document.getElementById("dialogTitle").textContent = title;
       document.getElementById("dialogSubtitle").textContent = subtitle;
       formError.hidden = true;
+      claimControls.hidden = !editingTicket?.claimed_by && !editingTicket?.resume_agent_id;
+      resumeClaim.hidden = !editingTicket?.resume_agent_id;
       syncControls();
       dialog.showModal();
       titleInput.focus();
@@ -394,6 +448,27 @@
     closeButton.addEventListener("click", () => dialog.close());
     cancelButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
+    resumeClaim.addEventListener("click", () => changeClaim("resume", "Agent resumed"));
+    releaseClaim.addEventListener("click", () => changeClaim("release", "Task released to Ready"));
+
+    async function changeClaim(action, message) {
+      if (saving || !editingTicket) return;
+      formError.hidden = true;
+      if (titleInput.value.trim() !== editingTicket.title || descriptionInput.value.trim() !== editingTicket.description ||
+          statusSelect.value !== editingTicket.status || positionSelect.value) {
+        formError.textContent = "Save your edits before changing the claim.";
+        formError.hidden = false;
+        return;
+      }
+      try {
+        await persistTicket("/tickets/" + encodeURIComponent(editingTicket.id) + "/" + action, { method: "POST" });
+        dialog.close();
+        showToast(message);
+      } catch (error) {
+        formError.textContent = error.message;
+        formError.hidden = false;
+      }
+    }
 
     form.addEventListener("submit", async event => {
       event.preventDefault();
@@ -435,8 +510,143 @@
       }
     });
 
+    const tokenDialog = document.getElementById("agentTokensDialog");
+    const tokenForm = document.getElementById("tokenForm");
+    const tokenError = document.getElementById("tokenError");
+    const tokenList = document.getElementById("agentTokenList");
+    const tokenPanel = document.getElementById("issuedToken");
+    const tokenValue = document.getElementById("issuedTokenValue");
+    const tokenNotice = document.getElementById("tokenNotice");
+    const toggleToken = document.getElementById("toggleAgentToken");
+    const issueButton = document.getElementById("issueToken");
+    let changingToken = false;
+
+    function clearIssuedToken() {
+      tokenValue.value = "";
+      tokenValue.type = "password";
+      delete tokenPanel.dataset.id;
+      toggleToken.textContent = "Show token";
+      tokenNotice.textContent = "Copy this token now. It is shown once.";
+      tokenPanel.hidden = true;
+    }
+
+    function showTokenError(error) {
+      tokenError.textContent = error.message;
+      tokenError.hidden = false;
+    }
+
+    function renderTokens(tokens) {
+      tokenList.replaceChildren(...tokens.map(token => {
+        const item = document.createElement("li");
+        const details = document.createElement("div");
+        const title = document.createElement("strong");
+        const scopes = document.createElement("small");
+        title.textContent = token.agent_id + " · " + token.token_id.slice(0, 8);
+        scopes.textContent = token.scopes.split(" ").map(scope => scope.replace("tickets:", "")).join(", ");
+        details.append(title, scopes);
+        if (token.revoked_at) {
+          const revoked = document.createElement("span");
+          revoked.textContent = "Revoked";
+          item.append(details, revoked);
+        } else {
+          const revoke = document.createElement("button");
+          revoke.className = "btn";
+          revoke.type = "button";
+          revoke.textContent = "Revoke";
+          revoke.setAttribute("aria-label", "Revoke token for " + token.agent_id + " (" + token.token_id.slice(0, 8) + ")");
+          revoke.addEventListener("click", () => {
+            if (changingToken || !confirm("Revoke this token for " + token.agent_id + "?")) return;
+            if (tokenValue.value && tokenPanel.dataset.id === token.token_id) clearIssuedToken();
+            changeToken("/agent-tokens/" + token.token_id + "/revoke");
+          });
+          item.append(details, revoke);
+        }
+        return item;
+      }));
+    }
+
+    async function loadTokens() {
+      renderTokens(await request("/agent-tokens"));
+      tokenForm.hidden = false;
+    }
+
+    function setTokenPending(pending) {
+      changingToken = pending;
+      issueButton.disabled = pending;
+      tokenList.querySelectorAll("button").forEach(button => { button.disabled = pending; });
+      document.getElementById("closeAgentTokens").disabled = pending;
+    }
+
+    async function changeToken(path, body) {
+      tokenError.hidden = true;
+      setTokenPending(true);
+      try {
+        const result = await request(path, { method: "POST", body });
+        if (result.token) {
+          clearIssuedToken();
+          tokenValue.value = result.token;
+          tokenPanel.dataset.id = result.token_id;
+          tokenPanel.hidden = false;
+          tokenForm.reset();
+        }
+        await loadTokens();
+      } catch (error) {
+        showTokenError(error);
+      } finally {
+        setTokenPending(false);
+      }
+    }
+
+    document.getElementById("agentTokensBtn").addEventListener("click", async () => {
+      tokenError.hidden = true;
+      tokenForm.hidden = true;
+      tokenList.replaceChildren();
+      tokenDialog.showModal();
+      setTokenPending(true);
+      try {
+        await loadTokens();
+      } catch (error) {
+        showTokenError(error);
+      } finally {
+        setTokenPending(false);
+      }
+    });
+    document.getElementById("closeAgentTokens").addEventListener("click", () => {
+      clearIssuedToken();
+      tokenDialog.close();
+    });
+    tokenDialog.addEventListener("cancel", event => {
+      if (changingToken) event.preventDefault();
+      else clearIssuedToken();
+    });
+    tokenDialog.addEventListener("close", clearIssuedToken);
+    tokenForm.addEventListener("submit", event => {
+      event.preventDefault();
+      if (changingToken) return;
+      const fields = new FormData(tokenForm);
+      const scopes = fields.getAll("scope");
+      if (scopes.length === 0) {
+        showTokenError(new Error("Select at least one scope."));
+        return;
+      }
+      changeToken("/agent-tokens", { agent_id: fields.get("agentId"), scopes });
+    });
+    document.getElementById("copyAgentToken").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(tokenValue.value);
+        tokenNotice.textContent = "Token copied.";
+      } catch {
+        tokenNotice.textContent = "Clipboard access failed. Show and copy the token manually.";
+      }
+    });
+    toggleToken.addEventListener("click", () => {
+      const reveal = tokenValue.type === "password";
+      tokenValue.type = reveal ? "text" : "password";
+      toggleToken.textContent = reveal ? "Hide token" : "Show token";
+    });
+
     function refreshWhenIdle() {
-      if (document.visibilityState === "visible" && !dialog.open && !draggedId && !saving) refresh();
+      if (document.visibilityState === "visible" && !dialog.open && !tokenDialog.open && !draggedId && !saving) refresh();
     }
 
     syncControls();
