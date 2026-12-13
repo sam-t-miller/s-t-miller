@@ -95,7 +95,9 @@ as historical material and no longer targets the current routes.
 
 The Worker accepts machine requests addressed to
 `https://stmiller.me/kanban/agent-api/`. The owner browser API uses Cloudflare
-Access. The agent route is ready for deployment after the PR is merged.
+Access. The agent route is defined in `wrangler.toml`. See the
+[production operations runbook](../stage-5-production-operations.md) for
+release verification, credentials, and recovery.
 
 | Request | Scope | Result |
 | --- | --- | --- |
