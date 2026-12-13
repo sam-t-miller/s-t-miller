@@ -42,7 +42,7 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ## Staged implementation
 
-**Current stage — 13 December 2026: Stage 4, add the local-agent workflow.** The hosted board passed the Stage 3 check.
+**Current work — 13 December 2026:** Stage 5 deployment review and operations documentation have started. The Stage 4 code is merged; live agent activation and the ticket walkthrough remain open.
 
 ### Stage 1 — Verify Cloudflare backend and access
 
@@ -107,7 +107,7 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 
 ### Stage 4 — Add the local-agent workflow
 
-**In progress — 13 December 2026:** the Worker and board implement scoped token issuance and rotation, atomic claims, renewals, owner release, and the Blocked-to-Review workflow. Local lifecycle checks cover concurrent claims, the three-ticket cap, lease expiry, and authorization. Production configuration and a live ticket walkthrough remain open.
+**In progress — 13 December 2026:** [PR #17](https://github.com/sam-t-miller/s-t-miller/pull/17) is merged. The Worker and board implement scoped token issuance and rotation, atomic claims, renewals, owner release, and the Blocked-to-Review workflow. Local lifecycle checks cover concurrent claims, the three-ticket cap, lease expiry, and authorization. Production configuration and a live ticket walkthrough remain open.
 
 - Begin only after the Stage 2a migration and Stage 3 board gate are complete. Add the narrow `/kanban/agent-api/*` Worker route and machine authentication without changing frontend hosting.
 - Add repository agent instructions pointing to this plan and describing how to use the Kanban API with an agent token.
@@ -120,6 +120,8 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 **Exit criteria:** an agent can claim the correct top ticket, concurrent agents do not exceed three active tasks or duplicate a claim, and ticket status remains accurate through PR review and merge.
 
 ### Stage 5 — Finalize production deployment and operations
+
+**Started — 13 December 2026:** see the [production operations runbook](stage-5-production-operations.md) for deployment, Access, credentials, recovery, and verification. Anonymous desktop and mobile requests reach Access for the board and both APIs. The agent API still needs to return the Worker's token challenge, and signed-in desktop and phone verification remains open.
 
 - Finalize the deployment setup established during Stage 2a: GitHub Pages serves `/kanban/` and its assets; narrow Cloudflare Worker routes serve `/kanban/api/*` and `/kanban/agent-api/*`. Review route and Access policies after enabling agents, preserving the personal site, `/french/`, and custom-domain configuration.
 - Document Cloudflare secrets, owner login, and per-agent token issuance/rotation without committing credentials.

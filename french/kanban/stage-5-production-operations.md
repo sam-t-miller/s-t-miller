@@ -1,0 +1,121 @@
+# Kanban production operations
+
+## Current deployment
+
+On 13 December 2026, GitHub Pages published the [Stage 4 merge](https://github.com/sam-t-miller/s-t-miller/pull/17) in [Pages run 49066186509](https://github.com/sam-t-miller/s-t-miller/actions/runs/49066186509). Anonymous HTTPS checks returned the same results with desktop and mobile user agents.
+
+| Canonical path | Observed | Expected after activation |
+| --- | --- | --- |
+| `/` | Existing GitHub Pages 404 | Existing GitHub Pages 404 |
+| `/french/` | 200 | 200 |
+| `/kanban/` | 302 to Cloudflare Access | 302 to Access without a session, board HTML after sign-in |
+| `/kanban/api/tickets` | 302 to Cloudflare Access | 302 to Access without a session, 200 JSON after sign-in |
+| `/kanban/agent-api/ready` | 302 to Cloudflare Access | Worker 401 `invalid_token` without a token, 200 JSON with a token granted `tickets:read-ready` |
+
+The agent activation and live ticket walkthrough are open. These probes verify routing as an anonymous client. Signed-in desktop and phone checks are pending.
+
+## Release and Access configuration
+
+1. Confirm the [Pages workflow](../../.github/workflows/pages.yml) succeeded
+   for the intended commit on `main`. Its artifact includes `CNAME`,
+   `/french/`, and the board at `/kanban/`. Keep `stmiller.me` on the
+   existing GitHub Pages custom-domain setup and preserve the zone's DNS
+   records and apex proxy configuration.
+2. Record the current Worker version and deployment time before releasing a
+   reviewed build. From `french/kanban/worker`, follow the
+   [local build instructions](worker/README.md#local-build-and-preview), then
+   run `npm run verify:agent`. The owner deploys the reviewed Worker with
+   `npm run deploy` from that directory. Keep the existing `kanban-stage-1`
+   Worker, `BOARD` binding, `Board` SQLite namespace, `kanban-board` object,
+   and migration tags.
+3. In Workers & Pages, verify that the only custom-domain routes on the
+   Worker are `stmiller.me/kanban/api/*` and
+   `stmiller.me/kanban/agent-api/*`. Pages serves the board. Keep Access
+   protection on the staging `workers.dev` hostname and keep preview URLs
+   disabled.
+4. In Zero Trust, open **Access controls → Applications → Kanban board and API**.
+   Check that the existing Allow policy protects `stmiller.me/kanban/*`,
+   including the human API. Once the token-checking Worker is deployed on the
+   agent route, open **Destinations → Public path overrides → Manage public
+   paths**, add `/kanban/agent-api/*` for `stmiller.me`, then apply and save.
+   Worker bearer authorization protects the agent API on that path.
+   [Cloudflare Access path overrides](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public)
+5. Recheck the anonymous routes above before using credentials. If the agent
+   endpoint redirects to Access, check the saved override. If it returns a
+   Pages response, check the Worker route. If a board or browser API request
+   returns data without sign-in, restore Access protection before proceeding.
+
+## Owner login and agent credentials
+
+- Sign in at [the canonical board](https://stmiller.me/kanban/) with an identity
+  allowed by the `Kanban board and API` Access application. The owner uses the
+  same verified email configured as `KANBAN_AGENT_ADMIN_EMAIL` in the Worker's
+  **Settings → Variables and Secrets**. Keep the binding value in Cloudflare
+  and confirm **Agent tokens** opens when signed in as that account.
+  [Worker secret bindings](https://developers.cloudflare.com/workers/configuration/secrets/)
+- In **Agent tokens**, issue a token for a stable agent ID with only the scopes
+  it needs. The repository claim workflow uses all four scopes in the
+  [agent API contract](worker/README.md#stage-4-agent-api). Save the token
+  when it appears in the dialog. The database stores its hash.
+- Store the `Authorization: Bearer` header in an owner-readable file outside
+  the checkout with mode `0600`, and set `KANBAN_AGENT_HEADER_FILE` to the file
+  path. Keep raw tokens, header files, and Access assertions out of Git,
+  browser assets, URLs, chat, shell tracing, and logs.
+- To rotate a token, issue a replacement for the same agent ID with the needed
+  scopes. Update the private header file, check the new token, revoke the old
+  token in **Agent tokens**, then verify the old token returns 401 and remove
+  its local copy. For a suspected leak, revoke the exposed token immediately.
+  If the agent has a live claim, check whether it should be released from the board.
+
+Use this request to test a token granted `tickets:read-ready` without claiming a
+ticket or printing the ticket list. Omit the header option for the anonymous
+check and inspect the error code `invalid_token` if the status is 401.
+
+```sh
+curl -q --silent --show-error --proto '=https' \
+  --header @"$KANBAN_AGENT_HEADER_FILE" \
+  --output /dev/null --write-out '%{http_code}\n' \
+  'https://stmiller.me/kanban/agent-api/ready'
+```
+
+## Production acceptance
+
+- Open the board on a signed-in desktop browser and a signed-in phone. Confirm
+  both load the same tickets after refresh, the human API returns 200, and the
+  board links back to `/french/`. Confirm the administrator can open **Agent
+  tokens** and an unauthorized browser receives no ticket data.
+- Confirm the agent endpoint returns 401 without a token and 200 with an
+  issued token granted `tickets:read-ready`. Follow the
+  [Stage 4 walkthrough](worker/README.md#stage-4-production-activation) for a
+  live claim only after the owner asks to start work on the intended Ready
+  ticket.
+- Record the Pages run, Worker version, date, devices, and outcomes. Keep
+  credentials and ticket contents out of deployment evidence.
+
+## Rollback and data recovery
+
+- **Pages release.** Revert the bad release commit through the usual PR
+  workflow and confirm Pages publishes the replacement artifact.
+- **Worker release or routing.** Restore the last compatible Worker version and
+  recheck the routes and Access behavior. To disable machine access quickly,
+  remove the agent public path override and the exact agent Worker route.
+  If the browser API must be taken offline, remove its exact Worker route and
+  keep board Access protection and apex proxying enabled. Retain the existing
+  Durable Object and migration history. [Cloudflare Worker rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+- **Backup.** The owner can export the existing object using Cloudflare's
+  `cf` CLI with `durable-objects export --worker kanban-stage-1 --class Board
+  --name kanban-board --output <private-file>`. Use a private, encrypted
+  location outside the checkout. The database contains ticket descriptions,
+  claim state, and agent token hashes. [Cloudflare SQLite export](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#export-a-sqlite-database)
+- **Point-in-time recovery.** Use SQLite PITR for confirmed data loss within
+  the 30-day history window. Rehearse on a separate hosted staging object
+  first. Production recovery requires owner approval and an operator path to
+  the object's storage API. Pause user and agent writes, export the current
+  data, and choose the last known good timestamp. Resolve it with
+  `getBookmarkForTime`, schedule recovery with
+  `onNextSessionRestoreBookmark`, and retain the returned undo bookmark before
+  restarting the object. Verify ticket IDs, order, leases, and token revocations
+  before resuming access. A restore can undo a revocation, so reconcile
+  credential changes made since the recovery point while the agent route is
+  disabled. The staging restore rehearsal is pending.
+  [Cloudflare SQLite point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)
