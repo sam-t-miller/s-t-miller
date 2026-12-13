@@ -100,55 +100,6 @@
     <p class="subtitle">Build your vocabulary from the most common words. French and English stay side by side as you browse.</p>
   </header>
 
-  <section class="browse" aria-labelledby="browse-title">
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow section-kicker">First exposure</p>
-        <h2 id="browse-title">Browse words</h2>
-      </div>
-      <p class="sample-note">{top1000Vocabulary.length.toLocaleString()} words</p>
-    </div>
-
-    <div class="tier-picker">
-      <p id="tier-label" class="tier-label">Show the top</p>
-      <div class="tier-options" role="group" aria-labelledby="tier-label">
-        {#each vocabularyTiers as tier}
-          <button class:active={selectedTier === tier} type="button" aria-pressed={selectedTier === tier} disabled={!availableTiers.includes(tier)} aria-label={`Top ${tier.toLocaleString()} words`} onclick={() => (selectedTier = tier)}>
-            {tier.toLocaleString()}
-          </button>
-        {/each}
-      </div>
-      <span class="tier-suffix">words</span>
-    </div>
-
-    {#if vocabularyResult.isOk()}
-      <p class="count" aria-live="polite"><strong>{entries.length}</strong> words in this tier</p>
-      <div class="word-list">
-        <table aria-label="French and English vocabulary">
-          <thead><tr class="list-head"><th scope="col">Français</th><th scope="col">English</th></tr></thead>
-          <tbody>
-            {#each entries as entry (entry.id)}
-              <tr class="word-row">
-                <td class="french-cell">
-                  <p class="word-meta"><span class="part-of-speech">{entry.partOfSpeech}</span><span class="rank">#{entry.frequencyRank}</span></p>
-                  <p class="french-word">{#if entry.article}<span class="article">{entry.article}</span>{/if}{entry.lemma}</p>
-                  {#if entry.gender}<p class="gender">{entry.gender}</p>{/if}
-                  {#if entry.forms.length}<p class="form-hint">Forms: {#each entry.forms as form, index}{#if index > 0}<span aria-hidden="true"> · </span>{/if}<span>{form.form}</span>{/each}</p>{/if}
-                </td>
-                <td class="english-cell">{#each entry.glosses as gloss, index}{#if index > 0}<span aria-hidden="true"> · </span>{/if}<span>{gloss.text}</span>{#if gloss.senseCue}<span class="sense"> ({gloss.senseCue})</span>{/if}{/each}</td>
-              </tr>
-            {:else}
-              <tr><td colspan="2" class="empty-state">No sample words in this tier yet.</td></tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <p class="sample-caption">Adapted from the <a href="https://noosflashcards.com/resources/frequency-lists/french" target="_blank" rel="noreferrer">Noos French frequency list</a> (OpenSubtitles 2018 / <a href="https://github.com/hermitdave/FrequencyWords" target="_blank" rel="noreferrer">FrequencyWords</a>; meanings from <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noreferrer">Wiktionary via Kaikki</a>). Vocabulary data: CC BY-SA 4.0.</p>
-    {:else}
-      <p class="error" role="alert">The sample vocabulary could not be validated: {vocabularyResult.error.message}</p>
-    {/if}
-  </section>
-
   <section class="practice" aria-labelledby="practice-title">
     <div class="section-heading">
       <div><p class="eyebrow section-kicker">Active recall</p><h2 id="practice-title">Practise</h2></div>
@@ -218,6 +169,55 @@
       </div>
     {:else}
       <div class="quiz-result"><h3>No questions in this tier yet.</h3><p class="result-summary">Choose a larger tier or another direction.</p><button class="text-button" type="button" onclick={() => (sessionStarted = false)}>Back to quiz setup</button></div>
+    {/if}
+  </section>
+
+  <section class="browse" aria-labelledby="browse-title">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow section-kicker">First exposure</p>
+        <h2 id="browse-title">Browse words</h2>
+      </div>
+      <p class="sample-note">{top1000Vocabulary.length.toLocaleString()} words</p>
+    </div>
+
+    <div class="tier-picker">
+      <p id="tier-label" class="tier-label">Show the top</p>
+      <div class="tier-options" role="group" aria-labelledby="tier-label">
+        {#each vocabularyTiers as tier}
+          <button class:active={selectedTier === tier} type="button" aria-pressed={selectedTier === tier} disabled={!availableTiers.includes(tier)} aria-label={`Top ${tier.toLocaleString()} words`} onclick={() => (selectedTier = tier)}>
+            {tier.toLocaleString()}
+          </button>
+        {/each}
+      </div>
+      <span class="tier-suffix">words</span>
+    </div>
+
+    {#if vocabularyResult.isOk()}
+      <p class="count" aria-live="polite"><strong>{entries.length}</strong> words in this tier</p>
+      <div class="word-list">
+        <table aria-label="French and English vocabulary">
+          <thead><tr class="list-head"><th scope="col">Français</th><th scope="col">English</th></tr></thead>
+          <tbody>
+            {#each entries as entry (entry.id)}
+              <tr class="word-row">
+                <td class="french-cell">
+                  <p class="word-meta"><span class="part-of-speech">{entry.partOfSpeech}</span><span class="rank">#{entry.frequencyRank}</span></p>
+                  <p class="french-word">{#if entry.article}<span class="article">{entry.article}</span>{/if}{entry.lemma}</p>
+                  {#if entry.gender}<p class="gender">{entry.gender}</p>{/if}
+                  {#if entry.forms.length}<p class="form-hint">Forms: {#each entry.forms as form, index}{#if index > 0}<span aria-hidden="true"> · </span>{/if}<span>{form.form}</span>{/each}</p>{/if}
+                </td>
+                <td class="english-cell">{#each entry.glosses as gloss, index}{#if index > 0}<span aria-hidden="true"> · </span>{/if}<span>{gloss.text}</span>{#if gloss.senseCue}<span class="sense"> ({gloss.senseCue})</span>{/if}{/each}</td>
+              </tr>
+            {:else}
+              <tr><td colspan="2" class="empty-state">No sample words in this tier yet.</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="sample-caption">Adapted from the <a href="https://noosflashcards.com/resources/frequency-lists/french" target="_blank" rel="noreferrer">Noos French frequency list</a> (OpenSubtitles 2018 / <a href="https://github.com/hermitdave/FrequencyWords" target="_blank" rel="noreferrer">FrequencyWords</a>; meanings from <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noreferrer">Wiktionary via Kaikki</a>). Vocabulary data: CC BY-SA 4.0.</p>
+    {:else}
+      <p class="error" role="alert">The sample vocabulary could not be validated: {vocabularyResult.error.message}</p>
     {/if}
   </section>
 </main>
