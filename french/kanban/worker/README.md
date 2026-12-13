@@ -37,6 +37,27 @@ Frontend requests continue to the GitHub Pages origin; there is no catch-all
   Restore the 12 December PITR target only for data recovery because it can undo
   later ticket changes.
 
+## Coordinated production releases
+
+The Pages workflow builds and tests both components from the same Git commit.
+The production job promotes the tested Worker bundle, checks that Cloudflare
+reports that exact version at 100% traffic, then publishes the Pages artifact.
+Production jobs run in order. Pull request checks run separately and cannot
+interrupt a production deployment. If the Worker fails verification, the
+current Pages release stays live.
+
+Before enabling the workflow, add a Cloudflare API token named
+`KANBAN_WORKER_DEPLOY_TOKEN` as a secret in the repository's `github-pages`
+environment. Grant **Editor** on the existing `kanban-stage-1` Worker only.
+The release uses Worker version uploads and deployments. Route and Access
+changes belong to infrastructure configuration. [Cloudflare Worker roles](https://developers.cloudflare.com/workers/authorization/workers/) · [GitHub environment secrets](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#environment-secrets).
+
+Keep API changes backward-compatible with the board already published and with
+open browser tabs. Add new routes or response fields before adopting them in
+Pages. Retain the existing contract when introducing a new API version, and use
+capability checks for new controls while the rollout propagates. Release
+rollbacks through the workflow using a reviewed revert of the compatible pair.
+
 ## Local build and preview
 
 Install Node 22.19+ (Node 24 is recommended), Rust's `wasm32-unknown-unknown`

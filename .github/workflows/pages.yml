@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -118,6 +118,58 @@ jobs:
         with:
           path: french/_site
 
+  kanban-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: french/kanban/worker
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: french/kanban/worker/package-lock.json
+      - name: Install Worker build tools
+        run: |
+          npm ci
+          rustup target add wasm32-unknown-unknown
+          cargo install worker-build --version 0.9.0 --locked
+      - name: Build and test the Worker
+        run: |
+          npm run dry-run
+          npm run verify:agent
+          node --test scripts/release-worker.test.mjs
+          git diff --exit-code -- Cargo.lock
+      - name: Check the release bundle
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          try:
+              import tomllib
+          except ModuleNotFoundError:
+              import tomli as tomllib
+
+          config = tomllib.loads(Path("wrangler.toml").read_text())
+          config.pop("build", None)
+          config["main"] = "index.js"
+          Path("build/wrangler.release.json").write_text(json.dumps(config))
+          PY
+          npm exec -- wrangler versions upload --config build/wrangler.release.json --no-bundle --keep-vars --dry-run
+      - name: Upload validated Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: kanban-worker-${{ github.sha }}
+          path: |
+            french/kanban/worker/build/index.js
+            french/kanban/worker/build/index_bg.wasm
+            french/kanban/worker/build/wrangler.release.json
+          if-no-files-found: error
+
   ui-tests:
     runs-on: ubuntu-latest
     steps:
@@ -153,7 +205,7 @@ jobs:
 
   ci-summary:
     if: always()
-    needs: [type-check, unit-tests, mutation-tests, production-build, ui-tests]
+    needs: [type-check, unit-tests, mutation-tests, production-build, kanban-worker, ui-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Summarize required job results
@@ -162,6 +214,7 @@ jobs:
           UNIT_TESTS: ${{ needs.unit-tests.result }}
           MUTATION_TESTS: ${{ needs.mutation-tests.result }}
           BUILD: ${{ needs.production-build.result }}
+          WORKER: ${{ needs.kanban-worker.result }}
           UI_TESTS: ${{ needs.ui-tests.result }}
         working-directory: .
         run: |
@@ -174,23 +227,54 @@ jobs:
             echo "| Unit tests | ${UNIT_TESTS} |"
             echo "| Mutation tests | ${MUTATION_TESTS} |"
             echo "| Production build | ${BUILD} |"
+            echo "| Kanban Worker | ${WORKER} |"
             echo "| Browser UI tests | ${UI_TESTS} |"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$TYPE_CHECK" != success || "$UNIT_TESTS" != success || "$MUTATION_TESTS" != success || "$BUILD" != success || "$UI_TESTS" != success ]]; then
+          if [[ "$TYPE_CHECK" != success || "$UNIT_TESTS" != success || "$MUTATION_TESTS" != success || "$BUILD" != success || "$WORKER" != success || "$UI_TESTS" != success ]]; then
             exit 1
           fi
 
   deploy:
-    if: github.event_name != 'pull_request'
-    needs: [type-check, unit-tests, mutation-tests, production-build, ui-tests, ci-summary]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [ci-summary, kanban-worker]
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: french/kanban/worker
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: french/kanban/worker/package-lock.json
+      - name: Install Wrangler
+        run: npm ci
+      - name: Download validated Worker bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: kanban-worker-${{ github.sha }}
+          path: french/kanban/worker/build
+      - name: Reject a superseded release
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "::error::This run no longer matches main. Release the latest commit instead."
+            exit 1
+          fi
+      - name: Activate and verify the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KANBAN_WORKER_DEPLOY_TOKEN }}
+        run: node scripts/release-worker.mjs
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
