@@ -12,22 +12,21 @@ On 13 December 2026, GitHub Pages published the [Stage 4 merge](https://github.c
 | `/kanban/api/tickets` | 302 to Cloudflare Access | 302 to Access without a session, 200 JSON after sign-in |
 | `/kanban/agent-api/ready` | 302 to Cloudflare Access | Worker 401 `invalid_token` without a token, 200 JSON with a token granted `tickets:read-ready` |
 
-The agent activation and live ticket walkthrough are open. These probes verify routing as an anonymous client. Signed-in desktop and phone checks are pending.
+Worker version `acf0675b-48c6-4ee7-8fc9-ca7b3aa1742c` was subsequently deployed on
+13 December 2026. The signed-in desktop token form loaded. Machine access, the
+live ticket walkthrough, and the signed-in phone check remain open.
 
 ## Release and Access configuration
 
-1. Confirm the [Pages workflow](../../.github/workflows/pages.yml) succeeded
-   for the intended commit on `main`. Its artifact includes `CNAME`,
-   `/french/`, and the board at `/kanban/`. Keep `stmiller.me` on the
-   existing GitHub Pages custom-domain setup and preserve the zone's DNS
-   records and apex proxy configuration.
-2. Record the current Worker version and deployment time before releasing a
-   reviewed build. From `french/kanban/worker`, follow the
-   [local build instructions](worker/README.md#local-build-and-preview), then
-   run `npm run verify:agent`. The owner deploys the reviewed Worker with
-   `npm run deploy` from that directory. Keep the existing `kanban-stage-1`
-   Worker, `BOARD` binding, `Board` SQLite namespace, `kanban-board` object,
-   and migration tags.
+1. Configure the [coordinated release credential](worker/README.md#coordinated-production-releases)
+   before merging the workflow. The [Pages workflow](../../.github/workflows/pages.yml)
+   builds both components from the intended commit on `main`. It verifies that
+   the tested Worker version serves 100% of traffic before publishing Pages.
+2. Record the Pages run, Worker version, and deployment time. The Pages artifact
+   includes `CNAME`, `/french/`, and `/kanban/`. Keep the existing GitHub Pages
+   domain and Cloudflare DNS and proxy settings. Preserve the `kanban-stage-1`
+   Worker, `BOARD` binding, `Board` SQLite namespace, `kanban-board` object, and
+   migration tags.
 3. In Workers & Pages, verify that the only custom-domain routes on the
    Worker are `stmiller.me/kanban/api/*` and
    `stmiller.me/kanban/agent-api/*`. Pages serves the board. Keep Access
@@ -94,10 +93,12 @@ curl -q --silent --show-error --proto '=https' \
 
 ## Rollback and data recovery
 
-- **Pages release.** Revert the bad release commit through the usual PR
-  workflow and confirm Pages publishes the replacement artifact.
-- **Worker release or routing.** Restore the last compatible Worker version and
-  recheck the routes and Access behavior. To disable machine access quickly,
+- **Coordinated release.** Revert the bad release through the usual PR
+  workflow. Verify the replacement Worker before confirming the replacement
+  Pages artifact is live.
+- **Emergency Worker or routing recovery.** If an immediate rollback is
+  needed, restore a Worker version compatible with the Pages board already
+  live and recheck routes and Access. To disable machine access quickly,
   remove the agent public path override and the exact agent Worker route.
   If the browser API must be taken offline, remove its exact Worker route and
   keep board Access protection and apex proxying enabled. Retain the existing
