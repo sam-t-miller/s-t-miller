@@ -42,7 +42,7 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ## Staged implementation
 
-**Next required step — 12 December 2026: Stage 2a, migrate the existing POC to the agreed hosting architecture.** Stage 3 and every later stage must wait until its exit criteria pass. The current Worker-hosted UI is a POC deviation, not the selected frontend hosting model.
+**Current stage — 13 December 2026: Stage 3, finish the hosted board.** The Stage 2a migration gate is complete.
 
 ### Stage 1 — Verify Cloudflare backend and access
 
@@ -75,20 +75,22 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ### Stage 2a — Migrate the existing POC before continuing
 
-**In progress — 13 December 2026:** PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged. GitHub Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. The frontend is staged at `/kanban/`, and Worker source accepts only `/kanban/api/*`. Cloudflare Access protects `stmiller.me/kanban/*` and the staging Worker with the existing Cloudflare-account-members Allow policy. The four apex A records resolve to Cloudflare proxy addresses; `www` and mail records remain unchanged. Worker `kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` is deployed with only the `stmiller.me/kanban/api/*` route. Anonymous requests to the canonical API and board path receive HTTP 302 to Access. The existing SQLite namespace is `kanban-stage-1_Board` (`dd7a7f439e5e467c83a4d455ca7f4790`), with the `kanban-board` object (`c4e1f788d04731698b9e206042636f9f642eac8db6ed8267ce3aec30a57954fd`). Before cutover, the authenticated API returned the existing Ready ticket on 12 December at 05:24 UTC; the owner has now confirmed that ticket loads on the migrated board, can be moved and returned to Ready, and remains after refresh. Cloudflare SQLite history retains 30 days, making that timestamp a recovery target. `/french/` still returns HTTP 200 and `/` remains the pre-existing GitHub Pages 404. A second-client check is the remaining Stage 2a gate.
+**Complete — 13 December 2026:** PR [#14](https://github.com/sam-t-miller/s-t-miller/pull/14) is merged. GitHub Pages deployment run [49058943523](https://github.com/sam-t-miller/s-t-miller/actions/runs/49058943523) succeeded. The frontend is staged at `/kanban/`, and Worker source accepts only `/kanban/api/*`. Cloudflare Access protects `stmiller.me/kanban/*` and the staging Worker with the existing Cloudflare-account-members Allow policy. The four apex A records resolve to Cloudflare proxy addresses; `www` and mail records remain unchanged. Worker `kanban-stage-1` version `e2664816-9e62-4492-b876-c46ddbfbd11a` is deployed with only the `stmiller.me/kanban/api/*` route. Anonymous requests to the canonical API and board path receive HTTP 302 to Access. The existing SQLite namespace is `kanban-stage-1_Board` (`dd7a7f439e5e467c83a4d455ca7f4790`), with the `kanban-board` object (`c4e1f788d04731698b9e206042636f9f642eac8db6ed8267ce3aec30a57954fd`). Before cutover, the authenticated API returned the existing Ready ticket on 12 December at 05:24 UTC; the owner has now confirmed that ticket loads on the migrated board, can be moved and returned to Ready, and remains after refresh. Cloudflare SQLite history retains 30 days, making that timestamp a recovery target. `/french/` still returns HTTP 200 and `/` remains the pre-existing GitHub Pages 404. The owner confirmed that the same existing ticket appears on a second signed-in client.
 
 - **Complete:** inventory and record the POC, route, Access policy, DNS, Worker version, and pre-cutover recovery target.
 - **Complete:** publish the board at `/kanban/` through Pages and route only `/kanban/api/*` to the Worker. The Worker serves no HTML; same-origin checks remain on mutations.
 - **Complete:** protect the canonical board path and API with Access. The owner confirmed a signed-in custom-domain read and a move/return that persisted after refresh; anonymous API and board requests redirect to Access.
 - **Complete:** preserve the existing `Board` namespace, `kanban-board` object identity, ticket data, and migration history. Do not reset storage to change hosting.
-- **Remaining:** verify the same ticket from a second client. Then record the final verification and close Stage 2a before resuming Stage 3.
+- **Complete:** the owner confirmed the existing Ready ticket is visible from a second signed-in client.
 - **Rollback:** for a bad Pages release, revert the Pages deployment commit and let the `main` workflow publish the previous artifact. For an API regression or auth failure, remove the exact `stmiller.me/kanban/api/*` route or roll back the Worker deployment to the last known good version; this fails closed without changing Durable Object data. Keep the Access policy and apex proxy enabled while the board is offline. Never delete the namespace or `kanban-board` object. Use the recorded 12 December PITR target only for data recovery, because restoring it can undo later ticket changes.
 
 **Exit criteria:** the existing board runs from GitHub Pages at `https://stmiller.me/kanban/`, the Worker serves only the API, authentication protects board data on every endpoint, and existing tickets and ordering are preserved. The migrated flow and existing site paths have been verified, and rollback is documented. Only then resume Stage 3.
 
 ### Stage 3 — Finish the hosted board after migration
 
-**Waiting for the Stage 2a cross-client gate — 13 December 2026:** the Pages board and API-only Worker are deployed. The owner confirmed signed-in board access and move/refresh persistence on the custom domain. Verify the same ticket from a second client and close Stage 2a before Stage 3 work. The POC history above remains useful context: the deploy preserved the original `BoardProbe` class and data while adding the SQLite-backed `Board`, and the earlier immutable-header and form-await bugs were fixed before this migration.
+**In progress — 13 December 2026:** the Pages board and API-only Worker are deployed. Stage 3 work has started with touch- and keyboard-friendly reordering in the task dialog, coordinated refresh and save behavior, and actionable errors. These changes are local. The hosted Stage 3 acceptance check remains open.
+
+Local browser checks against the Rust Worker and SQLite verified creation order, touch reordering, desktop dragging, keyboard editing, second-client refresh, reload persistence, rate-limit recovery, and session expiry handling. A delayed read also left the newer saved state intact.
 
 - Finish the GitHub Pages `/kanban/` web entry so it works on desktop and phone and links back to `/french/`.
 - Add the Rust Worker API and SQLite-backed Durable Object; keep credentials on the server.
