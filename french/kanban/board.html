@@ -110,6 +110,8 @@
     .dialog-foot, .claim-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:19px; }
     .claim-controls[hidden] { display:none; }
     .form-error { font-size:12px; color:#79542b; margin:0; }
+    .agent-token-availability { font-size:12px; color:var(--muted); margin:0 0 12px; }
+    .btn[hidden] { display:none; }
     .token-panel { padding:20px 22px 22px; }
     .token-panel form { display:grid; gap:10px; margin-bottom:16px; }
     .token-panel form[hidden] { display:none; }
@@ -145,13 +147,14 @@
       <section class="heading-row">
         <div><div class="eyebrow">Workspace&nbsp; / &nbsp;Kanban</div><h1>Development tasks</h1><p class="subtitle">A calm place to see what’s moving and what needs attention.</p></div>
         <div class="actions">
-          <button class="btn" id="agentTokensBtn">Agent tokens</button>
+          <button class="btn" id="agentTokensBtn" hidden>Agent tokens</button>
           <button class="btn" id="refreshBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M4.8 7.2A5.8 5.8 0 1 1 4.2 11M4.5 3.7v3.8h3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Refresh</button>
           <button class="btn btn-primary" id="newBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>New task</button>
         </div>
       </section>
       <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 3</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
       <div class="board-error" id="boardError" role="alert" hidden><span id="boardErrorText"></span><button class="btn" id="retryLoad">Retry</button></div>
+      <p class="agent-token-availability" id="agentTokenAvailability" role="status" hidden></p>
       <section class="board" id="board" aria-label="Kanban board"><div class="empty" id="boardLoading" style="grid-column:1/-1;padding:42px">Loading the shared board…</div></section>
       <div class="footer"><a href="/french/" style="color:inherit">← Back to the French app</a></div>
     </main>
@@ -257,10 +260,15 @@
         error.signInRequired = true;
         throw error;
       }
-      if (response.status === 403) throw new Error(data?.message || "You don’t have permission to use this board.");
       if (response.status === 429) throw new Error("The board is receiving too many requests. Wait a moment and try again.");
       if (response.status >= 500) throw new Error(reading ? "The board is temporarily unavailable. Try again shortly." : uncertain);
-      if (!response.ok) throw new Error(data?.message || "The board could not complete the request.");
+      if (!response.ok) {
+        const fallback = response.status === 403 ? "You don’t have permission to use this board." : "The board could not complete the request.";
+        const error = new Error(data?.message || fallback);
+        error.status = response.status;
+        error.code = data?.error;
+        throw error;
+      }
       if (reading ? !Array.isArray(data) : typeof (data?.id ?? data?.token_id) !== "string") {
         throw new Error(reading ? "The board returned an unexpected response. Try refreshing the page." : uncertain);
       }
@@ -277,6 +285,7 @@
       cancelButton.disabled = saving;
       resumeClaim.disabled = saving;
       releaseClaim.disabled = saving;
+      syncAgentTokenAvailability();
       titleInput.readOnly = saving;
       descriptionInput.readOnly = saving;
       statusSelect.disabled = saving;
@@ -290,13 +299,15 @@
         try {
           const next = await request("/tickets");
           if (activeRead !== pending || draggedId) return false;
-          if (!boardReady || JSON.stringify(next) !== JSON.stringify(tickets)) {
+          const becameAvailable = !boardReady;
+          if (becameAvailable || JSON.stringify(next) !== JSON.stringify(tickets)) {
             tickets = next;
             render();
           }
           boardReady = true;
           boardError.hidden = true;
           syncControls();
+          if (becameAvailable) checkAgentTokens();
           return true;
         } catch (error) {
           if (activeRead !== pending || draggedId) return false;
@@ -317,7 +328,10 @@
     }
 
     async function refreshManually() {
-      if (!saving && !draggedId && await refresh()) showToast("Board is up to date");
+      if (!saving && !draggedId && await refresh()) {
+        checkAgentTokens();
+        showToast("Board is up to date");
+      }
     }
 
     function columnTickets(status, excludingId) {
@@ -397,8 +411,6 @@
       document.getElementById("dialogTitle").textContent = title;
       document.getElementById("dialogSubtitle").textContent = subtitle;
       formError.hidden = true;
-      claimControls.hidden = !editingTicket?.claimed_by && !editingTicket?.resume_agent_id;
-      resumeClaim.hidden = !editingTicket?.resume_agent_id;
       syncControls();
       dialog.showModal();
       titleInput.focus();
@@ -465,7 +477,9 @@
         dialog.close();
         showToast(message);
       } catch (error) {
-        formError.textContent = error.message;
+        const missingRoute = agentRouteIsMissing(error);
+        if (missingRoute) setAgentTokenAvailability(false, agentRolloutMessage);
+        formError.textContent = missingRoute ? agentRolloutMessage : error.message;
         formError.hidden = false;
       }
     }
@@ -510,6 +524,8 @@
       }
     });
 
+    const tokenButton = document.getElementById("agentTokensBtn");
+    const tokenAvailability = document.getElementById("agentTokenAvailability");
     const tokenDialog = document.getElementById("agentTokensDialog");
     const tokenForm = document.getElementById("tokenForm");
     const tokenError = document.getElementById("tokenError");
@@ -520,6 +536,28 @@
     const toggleToken = document.getElementById("toggleAgentToken");
     const issueButton = document.getElementById("issueToken");
     let changingToken = false;
+    let tokenRead = null;
+    let canManageAgentTokens = false;
+    let tokenAvailabilityMessage = "";
+    const agentRolloutMessage = "Agent controls need the current Kanban Worker. Try Refresh after it is deployed.";
+
+    function syncAgentTokenAvailability() {
+      tokenButton.hidden = !boardReady || !canManageAgentTokens;
+      tokenAvailability.hidden = !boardReady || !tokenAvailabilityMessage;
+      tokenAvailability.textContent = tokenAvailabilityMessage;
+      claimControls.hidden = tokenButton.hidden || (!editingTicket?.claimed_by && !editingTicket?.resume_agent_id);
+      resumeClaim.hidden = !editingTicket?.resume_agent_id;
+    }
+
+    function setAgentTokenAvailability(available, message = "") {
+      canManageAgentTokens = available;
+      tokenAvailabilityMessage = message;
+      syncAgentTokenAvailability();
+    }
+
+    function agentRouteIsMissing(error) {
+      return error.status === 404 && (!error.code || error.code === "not_found");
+    }
 
     function clearIssuedToken() {
       tokenValue.value = "";
@@ -531,7 +569,12 @@
     }
 
     function showTokenError(error) {
-      tokenError.textContent = error.message;
+      if (agentRouteIsMissing(error)) {
+        setAgentTokenAvailability(false, agentRolloutMessage);
+        tokenForm.hidden = true;
+        tokenList.replaceChildren();
+      }
+      tokenError.textContent = agentRouteIsMissing(error) ? agentRolloutMessage : error.message;
       tokenError.hidden = false;
     }
 
@@ -565,9 +608,29 @@
       }));
     }
 
-    async function loadTokens() {
-      renderTokens(await request("/agent-tokens"));
-      tokenForm.hidden = false;
+    function loadTokens() {
+      if (tokenRead) return tokenRead;
+      tokenRead = request("/agent-tokens").then(tokens => {
+        renderTokens(tokens);
+        tokenForm.hidden = false;
+        setAgentTokenAvailability(true);
+      }, error => {
+        if (error.status === 403 || error.signInRequired) {
+          setAgentTokenAvailability(false);
+        } else {
+          setAgentTokenAvailability(false, agentRouteIsMissing(error)
+            ? agentRolloutMessage
+            : "Agent tokens are temporarily unavailable. Try Refresh.");
+        }
+        tokenForm.hidden = true;
+        tokenList.replaceChildren();
+        throw error;
+      }).finally(() => { tokenRead = null; });
+      return tokenRead;
+    }
+
+    function checkAgentTokens() {
+      loadTokens().catch(() => {});
     }
 
     function setTokenPending(pending) {
@@ -597,7 +660,7 @@
       }
     }
 
-    document.getElementById("agentTokensBtn").addEventListener("click", async () => {
+    tokenButton.addEventListener("click", async () => {
       tokenError.hidden = true;
       tokenForm.hidden = true;
       tokenList.replaceChildren();
