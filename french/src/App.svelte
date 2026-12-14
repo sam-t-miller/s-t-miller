@@ -8,8 +8,10 @@
 
   const vocabularyResult = validateVocabulary(top1000Vocabulary);
   const availableTiers = availableVocabularyTiers(top1000Vocabulary);
+  const pageSize = 50;
   const initialProgress = loadProgress();
   let selectedTier = $state<VocabularyTier>(availableTiers[0] ?? 100);
+  let vocabularyPage = $state(1);
   let mode = $state<QuizMode>('reading');
   let progress = $state(initialProgress.unwrapOr({}));
   let storageIssue = $state(initialProgress.isErr() ? initialProgress.error : null);
@@ -24,6 +26,10 @@
   let sessionFinished = $state(false);
 
   const entries = $derived(vocabularyResult.isOk() ? entriesForTier(vocabularyResult.value, selectedTier) : []);
+  const pageCount = $derived(Math.max(1, Math.ceil(entries.length / pageSize)));
+  const visibleEntries = $derived(entries.slice((vocabularyPage - 1) * pageSize, vocabularyPage * pageSize));
+  const firstVisibleEntry = $derived(entries.length === 0 ? 0 : (vocabularyPage - 1) * pageSize + 1);
+  const lastVisibleEntry = $derived(Math.min(vocabularyPage * pageSize, entries.length));
   const currentQuestion = $derived(session[questionIndex]);
   const isWriting = $derived(mode === 'writing');
 
@@ -85,6 +91,11 @@
 
   function questionCorrection(question: QuizQuestion): string {
     return isWriting ? question.acceptedAnswers[0] ?? question.french : question.readingAnswer;
+  }
+
+  function selectTier(tier: VocabularyTier) {
+    selectedTier = tier;
+    vocabularyPage = 1;
   }
 </script>
 
@@ -185,7 +196,7 @@
       <p id="tier-label" class="tier-label">Show the top</p>
       <div class="tier-options" role="group" aria-labelledby="tier-label">
         {#each vocabularyTiers as tier}
-          <button class:active={selectedTier === tier} type="button" aria-pressed={selectedTier === tier} disabled={!availableTiers.includes(tier)} aria-label={`Top ${tier.toLocaleString()} words`} onclick={() => (selectedTier = tier)}>
+          <button class:active={selectedTier === tier} type="button" aria-pressed={selectedTier === tier} disabled={!availableTiers.includes(tier)} aria-label={`Top ${tier.toLocaleString()} words`} onclick={() => selectTier(tier)}>
             {tier.toLocaleString()}
           </button>
         {/each}
@@ -194,12 +205,17 @@
     </div>
 
     {#if vocabularyResult.isOk()}
-      <p class="count" aria-live="polite"><strong>{entries.length}</strong> words in this tier</p>
+      <p class="count" aria-live="polite">Showing <strong>{firstVisibleEntry}–{lastVisibleEntry}</strong> of {entries.length} words in this tier</p>
+      <nav class="vocabulary-pagination" aria-label="Vocabulary pages">
+        <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
+        <span aria-live="polite">Page {vocabularyPage} of {pageCount}</span>
+        <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>
+      </nav>
       <div class="word-list">
         <table aria-label="French and English vocabulary">
           <thead><tr class="list-head"><th scope="col">Français</th><th scope="col">English</th></tr></thead>
           <tbody>
-            {#each entries as entry (entry.id)}
+            {#each visibleEntries as entry (entry.id)}
               <tr class="word-row">
                 <td class="french-cell">
                   <p class="word-meta"><span class="part-of-speech">{entry.partOfSpeech}</span><span class="rank">#{entry.frequencyRank}</span></p>
@@ -215,6 +231,11 @@
           </tbody>
         </table>
       </div>
+      <nav class="vocabulary-pagination pagination-bottom" aria-label="Vocabulary pages">
+        <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
+        <span>Page {vocabularyPage} of {pageCount}</span>
+        <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>
+      </nav>
       <p class="sample-caption">Adapted from the <a href="https://noosflashcards.com/resources/frequency-lists/french" target="_blank" rel="noreferrer">Noos French frequency list</a> (OpenSubtitles 2018 / <a href="https://github.com/hermitdave/FrequencyWords" target="_blank" rel="noreferrer">FrequencyWords</a>; meanings from <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noreferrer">Wiktionary via Kaikki</a>). Vocabulary data: CC BY-SA 4.0.</p>
     {:else}
       <p class="error" role="alert">The sample vocabulary could not be validated: {vocabularyResult.error.message}</p>
