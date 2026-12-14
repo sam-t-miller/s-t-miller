@@ -206,7 +206,7 @@
 
     {#if vocabularyResult.isOk()}
       <p class="count" aria-live="polite">Showing <strong>{firstVisibleEntry}–{lastVisibleEntry}</strong> of {entries.length} words in this tier</p>
-      <nav class="vocabulary-pagination" aria-label="Vocabulary pages">
+      <nav class="vocabulary-pagination" aria-label="Vocabulary pages above list">
         <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
         <span aria-live="polite">Page {vocabularyPage} of {pageCount}</span>
         <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>
@@ -231,7 +231,7 @@
           </tbody>
         </table>
       </div>
-      <nav class="vocabulary-pagination pagination-bottom" aria-label="Vocabulary pages">
+      <nav class="vocabulary-pagination pagination-bottom" aria-label="Vocabulary pages below list">
         <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
         <span>Page {vocabularyPage} of {pageCount}</span>
         <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>
