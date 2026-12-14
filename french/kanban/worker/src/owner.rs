@@ -228,7 +228,7 @@ impl Board {
             );
         };
         if self.in_progress_is_full()? {
-            return api_error(409, "capacity", "Three tasks are already in progress.");
+            return api_error(409, "capacity", "Five tasks are already in progress.");
         }
         let active: Vec<super::CountRow> = self
             .sql
