@@ -124,6 +124,12 @@ h2 {
 .tier-options button:focus-visible { outline: 3px solid #abc5a9; outline-offset: 2px; }
 .count { margin: 0; padding: 0.8rem 1.25rem 0.45rem; color: var(--muted); font-size: 0.72rem; }
 .count strong { color: var(--ink); }
+.vocabulary-pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 1.25rem 0.65rem; color: var(--muted); font-size: 0.72rem; }
+.page-button { min-height: 2.4rem; padding: 0.45rem 0.8rem; border: 1px solid #d7dbd0; border-radius: 999px; background: #fffefa; color: var(--green); cursor: pointer; font: inherit; font-weight: 600; }
+.page-button:hover:not(:disabled) { border-color: #99aa93; background: #f7f9f3; }
+.page-button:disabled { cursor: not-allowed; opacity: 0.45; }
+.page-button:focus-visible { outline: 3px solid #abc5a9; outline-offset: 2px; }
+.pagination-bottom { margin-top: 0.65rem; margin-bottom: 1rem; }
 .tier-availability { margin: 0.4rem 1.25rem 0.7rem; color: var(--muted); font-size: 0.72rem; }
 
 .word-list { padding: 0 1.25rem; }
@@ -243,6 +249,7 @@ h2 {
   .quiz-setup, .quiz-result, .quiz-card { padding: 1.55rem 1.65rem 1.7rem; }
   .tier-picker { padding-inline: 1.65rem; }
   .count { padding-inline: 1.65rem; }
+  .vocabulary-pagination { margin-inline: 1.65rem; }
   .word-list { padding-inline: 1.65rem; }
   .word-list th:first-child, .word-list td:first-child { width: 48%; }
   .word-list th:last-child, .word-list td:last-child { width: 52%; }
