@@ -18,17 +18,19 @@ test('tier controls show vocabulary in 50 word pages', async ({ page }) => {
   // The range and tier total are siblings; assert against their shared label.
   const count = page.locator('.count');
   const rows = page.locator('.word-row');
+  const pagination = page.getByRole('navigation', { name: 'Vocabulary pages above list' });
+  const pageLabel = pagination.locator('span');
   const tier100 = page.getByRole('button', { name: 'Top 100 words' });
   await expect(tier100).toBeEnabled();
   await expect(tier100).toHaveAttribute('aria-pressed', 'true');
   await expect(count).toContainText('Showing 1–50 of 100');
   await expect(rows).toHaveCount(50);
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Next', exact: true }).first().click();
+  await expect(pageLabel).toHaveText('Page 1 of 2');
+  await pagination.getByRole('button', { name: 'Next' }).click();
   await expect(count).toContainText('Showing 51–100 of 100');
   await expect(rows).toHaveCount(50);
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Previous', exact: true }).first().click();
+  await expect(pageLabel).toHaveText('Page 2 of 2');
+  await pagination.getByRole('button', { name: 'Previous' }).click();
 
   for (const tier of [250, 500, 1000]) {
     const button = page.getByRole('button', { name: `Top ${tier.toLocaleString()} words` });
