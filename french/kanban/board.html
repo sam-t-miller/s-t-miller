@@ -173,7 +173,7 @@
           <button class="btn btn-primary" id="newBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>New task</button>
         </div>
       </section>
-      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 3</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
+      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 5</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
       <div class="board-error" id="boardError" role="alert" hidden><span id="boardErrorText"></span><button class="btn" id="retryLoad">Retry</button></div>
       <p class="agent-token-availability" id="agentTokenAvailability" role="status" hidden></p>
       <nav class="mobile-column-nav" id="mobileColumnNav" aria-label="Board columns"></nav>
@@ -391,7 +391,7 @@
     }
 
     function render() {
-      document.getElementById("activeCount").textContent=`In progress ${tickets.filter(t=>t.status==="in_progress").length} / 3`;
+      document.getElementById("activeCount").textContent=`In progress ${tickets.filter(t=>t.status==="in_progress").length} / 5`;
       mobileColumnNav.querySelectorAll("[data-column]").forEach(button => {
         const status = button.dataset.column;
         const count = tickets.filter(ticket => ticket.status === status).length;
