@@ -24,6 +24,7 @@ export interface Question {
   readonly clues: readonly [TextClue, ...TextClue[]];
   readonly answer: TypedAnswer;
   readonly flagCode?: string;
+  readonly mapCode?: string;
 }
 
 const worldCapitals: Category = {
@@ -36,6 +37,29 @@ export const worldFlags: Category = {
   id: 'world-flags',
   name: 'World flags',
   metacategory: { id: 'geography', name: 'Geography' },
+};
+
+const worldCountries: Category = {
+  id: 'world-countries',
+  name: 'Guess the country',
+  metacategory: { id: 'geography', name: 'Geography' },
+};
+
+const countryNameAliases: Readonly<Record<string, readonly string[]>> = {
+  BS: ['Bahamas'],
+  CD: ['Democratic Republic of the Congo', 'DR Congo', 'DRC'],
+  CG: ['Republic of the Congo', 'Congo-Brazzaville'],
+  CI: ["Côte d'Ivoire", 'Côte d’Ivoire'],
+  CV: ['Cabo Verde'],
+  CZ: ['Czechia'],
+  FM: ['Federated States of Micronesia'],
+  GB: ['UK', 'United Kingdom of Great Britain and Northern Ireland'],
+  MM: ['Burma'],
+  TL: ['Timor-Leste', 'Timor Leste'],
+  TR: ['Türkiye'],
+  AE: ['UAE'],
+  US: ['United States of America', 'USA', 'US'],
+  VA: ['Vatican', 'Holy See'],
 };
 
 export const worldCapitalQuestions: readonly Question[] = Array.from(
@@ -52,20 +76,36 @@ export const worldCapitalQuestions: readonly Question[] = Array.from(
   },
 );
 
-export const worldFlagQuestions: readonly Question[] = capitals.filter((_, index) => index % 2 === 0).map(country => {
-  const code = countryCodes[country];
-  if (!code) throw new Error(`Missing ISO country code for ${country}`);
+const countries = capitals.filter((_, index) => index % 2 === 0).map(name => {
+  const code = countryCodes[name];
+  if (!code) throw new Error(`Missing ISO country code for ${name}`);
+  return { name, code };
+});
+
+export const worldFlagQuestions: readonly Question[] = countries.map(({ name, code }) => {
   return {
     id: `flag-${code.toLowerCase()}`,
     category: worldFlags,
     flagCode: code.toLowerCase(),
     clues: [{ id: 'country-flag', kind: 'text', text: `Which country does this flag belong to?` }] as const,
-    answer: { kind: 'typed', accepted: [country] as const },
+    answer: { kind: 'typed', accepted: [name] as const },
   } satisfies Question;
 });
 
-export const quizCategories = [worldCapitals, worldFlags] as const;
-export const allQuizQuestions: readonly Question[] = [...worldCapitalQuestions, ...worldFlagQuestions];
+export const worldCountryQuestions: readonly Question[] = countries.map(({ name, code }) => {
+  return {
+    id: `map-${code.toLowerCase()}`,
+    category: worldCountries,
+    mapCode: code,
+    clues: [{ id: 'country-map', kind: 'text', text: 'Which country is highlighted?' }] as const,
+    answer: { kind: 'typed', accepted: [name, ...(countryNameAliases[code] ?? [])] as const },
+  } satisfies Question;
+});
+
+export const quizCategories = [worldCapitals, worldFlags, worldCountries] as const;
+export const allQuizQuestions: readonly Question[] = [
+  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions,
+];
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 

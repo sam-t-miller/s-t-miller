@@ -34,6 +34,10 @@
     .crumb { color: #a1a6a0; font-size: 14px; }
     .project-name { color: #626a65; font-size: 14px; }
     .top-spacer { flex: 1; }
+    .home-link { display: inline-grid; flex: none; width: 44px; height: 44px; place-items: center; border: 1px solid #c8d7d0; border-radius: 10px; color: var(--green); }
+    .home-link:hover { background: var(--green-soft); }
+    .home-link:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .home-link svg { width: 21px; height: 21px; }
     .prototype-pill { font-size: 11px; font-weight: 650; letter-spacing: .035em; color: #77613a; background: #f8f0dc; padding: 6px 9px; border-radius: 999px; }
     .avatar { border: 0; border-radius: 50%; width: 32px; height: 32px; display: grid; place-items: center; color: #35594b; background: #dce9df; font-size: 11px; font-weight: 700; }
     main { max-width: 1800px; margin: 0 auto; padding: 34px 32px 28px; }
@@ -134,7 +138,7 @@
     @media (max-width: 1400px) { .board { grid-template-columns:repeat(6, minmax(205px, 1fr)); } main { padding-left:24px;padding-right:24px; } }
     @media (max-width: 1350px) { .board { display:flex; overflow-x:auto; padding:1px 1px 12px; scroll-snap-type:x mandatory; } .column { flex:0 0 245px; scroll-snap-align:start; } }
     @media (max-width: 650px) {
-      .topbar { position:sticky;top:0;z-index:4;height:56px;padding:0 16px; }.project-name,.crumb { display:none; }
+      .topbar { position:sticky;top:0;z-index:4;height:56px;padding:0 16px;gap:8px; }.project-name,.crumb { display:none; }
       main { padding:22px 15px 20px; }.heading-row { align-items:flex-start; flex-direction:column; gap:14px; margin-bottom:17px; }
       .heading-row > div:first-child { max-width:36rem; }.subtitle { line-height:1.5; }
       .actions { width:100%;gap:8px; }.actions .btn-primary { margin-left:auto; }.toolbar-note { display:none; }
@@ -166,7 +170,13 @@
     <header class="topbar">
       <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4 5.5h12M4 10h8M4 14.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15.5" cy="10" r="1.4" fill="currentColor"/></svg></div>
       <span class="brand">Kanban</span><span class="crumb">/</span><span class="project-name">French App development board</span>
-      <div class="top-spacer"></div><span class="prototype-pill">PRIVATE BOARD</span><button class="avatar" title="Cloudflare Access session">AC</button>
+      <div class="top-spacer"></div>
+      <a class="home-link" href="/" aria-label="Home" title="Home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.75 12 3l9 7.75M5.5 10v10h4.25v-5.75h4.5V20h4.25V10" />
+        </svg>
+      </a>
+      <span class="prototype-pill">PRIVATE BOARD</span><button class="avatar" title="Cloudflare Access session">AC</button>
     </header>
     <main>
       <section class="heading-row">
@@ -666,6 +676,13 @@
     dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
     resumeClaim.addEventListener("click", () => changeClaim("resume", "Agent resumed"));
     releaseClaim.addEventListener("click", () => changeClaim("release", "Task released to Ready"));
+
+    form.addEventListener("keydown", event => {
+      if ((event.target !== titleInput && event.target !== descriptionInput) ||
+          !(event.metaKey || event.ctrlKey) || event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      if (!event.repeat && !saving) form.requestSubmit(saveButton);
+    });
 
     async function changeClaim(action, message) {
       if (saving || !editingTicket) return;

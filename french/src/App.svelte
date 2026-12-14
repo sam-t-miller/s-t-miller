@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HomeLink from './shared/HomeLink.svelte';
   import { recordAnswer } from './vocabulary/mastery';
   import { buildQuizSession, gradeAnswer, type QuizMode, type QuizQuestion } from './vocabulary/quiz';
   import { loadProgress, resetProgress, saveProgress } from './vocabulary/progress-storage';
@@ -106,7 +107,10 @@
 
 <main>
   <header class="page-header">
-    <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true">F</span> French vocabulary</p>
+    <div class="page-header-top">
+      <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true">F</span> French vocabulary</p>
+      <HomeLink />
+    </div>
     <h1>A little French,<br />word by word.</h1>
     <p class="subtitle">Build your vocabulary from the most common words. French and English stay side by side as you browse.</p>
   </header>
@@ -206,7 +210,7 @@
 
     {#if vocabularyResult.isOk()}
       <p class="count" aria-live="polite">Showing <strong>{firstVisibleEntry}–{lastVisibleEntry}</strong> of {entries.length} words in this tier</p>
-      <nav class="vocabulary-pagination" aria-label="Vocabulary pages">
+      <nav class="vocabulary-pagination" aria-label="Vocabulary pages above list">
         <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
         <span aria-live="polite">Page {vocabularyPage} of {pageCount}</span>
         <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>
@@ -231,7 +235,7 @@
           </tbody>
         </table>
       </div>
-      <nav class="vocabulary-pagination pagination-bottom" aria-label="Vocabulary pages">
+      <nav class="vocabulary-pagination pagination-bottom" aria-label="Vocabulary pages below list">
         <button class="page-button" type="button" disabled={vocabularyPage === 1} onclick={() => (vocabularyPage -= 1)}>Previous</button>
         <span>Page {vocabularyPage} of {pageCount}</span>
         <button class="page-button" type="button" disabled={vocabularyPage === pageCount} onclick={() => (vocabularyPage += 1)}>Next</button>

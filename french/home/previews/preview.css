@@ -1,0 +1,94 @@
+.stickers {
+  --paper: #fff8e9;
+  --accent: #8b3c6a;
+  background-image: radial-gradient(#e4cdb5 0.8px, transparent 0.8px);
+  background-size: 16px 16px;
+}
+
+.stickers h1 {
+  font-family: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+  letter-spacing: -0.065em;
+}
+
+.stickers .tile {
+  border: 1.5px solid var(--ink);
+  border-radius: 1.75rem;
+  box-shadow: 3px 4px 0 var(--ink);
+  background: #fffdfa;
+}
+
+.stickers .tile__drawing::before {
+  position: absolute;
+  z-index: -1;
+  inset: 14% 11% 12%;
+  transform: rotate(-8deg);
+  border-radius: 56% 44% 48% 52% / 47% 54% 46% 53%;
+  background: var(--sticker);
+  content: "";
+}
+
+.ink {
+  --paper: #f5efe3;
+  --accent: #755642;
+  background-image: repeating-linear-gradient(
+    112deg, rgb(43 35 24 / 3%) 0 1px, transparent 1px 5px
+  );
+}
+
+.ink h1 {
+  font-weight: 400;
+}
+
+.ink h1::after {
+  width: min(11rem, 60%);
+  height: 1px;
+  margin-left: 0;
+  transform: none;
+}
+
+.ink .tile {
+  --edge: #aa9883;
+  border-radius: 0.2rem;
+  box-shadow: 0 2px 0 var(--edge);
+  background: #fff9ed;
+}
+
+.ink .tile__drawing {
+  align-self: stretch;
+  border-bottom: 1px solid #d8cbb9;
+}
+
+.ink .tile__drawing img {
+  filter: saturate(0.72);
+}
+
+.ink .tile__label {
+  font-family: Georgia, serif;
+}
+
+@media (hover: hover) {
+  .stickers .tile:hover {
+    box-shadow: 3px 7px 0 var(--ink);
+  }
+
+  .ink .tile:hover {
+    box-shadow: 0 5px 0 var(--edge);
+  }
+}
+
+.preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.2rem;
+  margin-top: 2rem;
+  font-size: 0.875rem;
+}
+
+.preview-links a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+.preview-links [aria-current] {
+  font-weight: 700;
+}

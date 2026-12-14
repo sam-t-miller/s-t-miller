@@ -77,3 +77,43 @@ test('the flags category shows a flag and accepts a case-insensitive country nam
   await page.getByRole('button', { name: 'Change category' }).click();
   await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
 });
+
+test('the map quiz renders the highlighted country and grades a typed answer', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  // Preserve catalog order to exercise the first two countries predictably.
+  await page.addInitScript(() => { Math.random = () => .9999; });
+  await page.goto('./');
+  await page.getByLabel('Category').selectOption({ label: 'Guess the country' });
+  await page.getByRole('button', { name: 'Start quiz' }).click();
+
+  const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
+  await expect(map).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Which country is highlighted?' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const drawing = map.locator('canvas');
+  const firstMap = await drawing.evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let highlighted = 0;
+    let surroundingLand = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] === 27 && pixels[index + 1] === 104 && pixels[index + 2] === 83) highlighted++;
+      if (pixels[index] === 239 && pixels[index + 1] === 238 && pixels[index + 2] === 229) surroundingLand++;
+    }
+    return { highlighted, surroundingLand, image: canvas.toDataURL() };
+  });
+  expect(firstMap.highlighted).toBeGreaterThan(100);
+  expect(firstMap.surroundingLand).toBeGreaterThan(100);
+
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  await expect(answer).toHaveValue('');
+  await answer.fill(' afghanistan ');
+  await answer.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Correct! The answer is Afghanistan.');
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByText('Question 2 of 10')).toBeVisible();
+  expect(await drawing.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())).not.toBe(firstMap.image);
+
+  await answer.fill('Afghanistan');
+  await answer.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Not quite. The correct answer is Albania.');
+});
