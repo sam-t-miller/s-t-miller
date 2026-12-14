@@ -94,6 +94,7 @@ try {
   await requireStatus(200, boardPath + '/' + gamma.id, ownerWrite('PATCH', { before_id: alpha.id }));
 
   let sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
+  const migrationVersion = (await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version;
   async function issue(agentId, scopes) {
     const credential = await requireStatus(201, registryPath, ownerWrite('POST', { agent_id: agentId, scopes }));
     assert.match(credential.token, /^[0-9a-f]{64}$/);
@@ -125,7 +126,10 @@ try {
 
   // Exercise the migration with existing ticket and credential rows.
   await sql.exec('DROP INDEX request_idempotency_by_age');
-  await sql.exec('ALTER TABLE tickets DROP COLUMN resume_agent_id');
+  for (const column of ['pr_url', 'resume_agent_id']) {
+    const columns = await sql.exec('PRAGMA table_info(tickets)');
+    if (columns.some(entry => entry.name === column)) await sql.exec(`ALTER TABLE tickets DROP COLUMN ${column}`);
+  }
   await sql.exec('DELETE FROM schema_migrations WHERE version>=2');
   // Restart the runtime so the migration runs on a fresh Durable Object
   // instance, as it does after a Worker deploy or process restart.
@@ -133,7 +137,7 @@ try {
   runtime = localRuntime(adminEmail);
   sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
   assert.deepEqual(titleOrder(await ready(readOnly)), ['Gamma', 'Alpha', 'Beta', 'Delta']);
-  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 3);
+  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, migrationVersion);
 
   assert.equal((await requireStatus(401, readyPath)).error, 'invalid_token');
   assert.equal((await requireStatus(401, readyPath, { headers: authorization(revoked.token) })).error, 'invalid_token');
