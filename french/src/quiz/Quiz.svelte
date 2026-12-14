@@ -63,27 +63,25 @@
   function restart() {
     startQuiz();
   }
-
-  function changeCategory() {
-    started = false;
-  }
 </script>
 
 <main>
-  <header>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <ellipse cx="12" cy="12" rx="4.5" ry="10" />
-      <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
-    </svg>
-    {#if started && question}
-      {question.category.metacategory.name}
-      <span aria-hidden="true">/</span>
-      {question.category.name}
-    {:else}
-      Geography <span aria-hidden="true">/</span> Quiz
-    {/if}
-  </header>
+  <a class="home-link" href="/quiz/" aria-label="Geography quiz home">
+    <header>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+        <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
+      </svg>
+      {#if started && question}
+        {question.category.metacategory.name}
+        <span aria-hidden="true">/</span>
+        {question.category.name}
+      {:else}
+        Geography <span aria-hidden="true">/</span> Quiz
+      {/if}
+    </header>
+  </a>
 
   <article>
     {#if !started}
@@ -104,7 +102,6 @@
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
         <button type="button" onclick={restart}>Play again</button>
-        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
       </section>
     {:else}
       {#if question.flagCode}
@@ -141,7 +138,7 @@
             The answer is {question.answer.accepted[0]}.
           {/if}
         </p>
-        <button>
+        <button class="quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
@@ -152,9 +149,6 @@
           {/if}
         </button>
       </form>
-      <div class="quiz-actions">
-        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
-      </div>
     {/if}
   </article>
 </main>
@@ -179,6 +173,8 @@
   }
   header { margin: 0 .25rem 1rem; font-size: .9rem; }
   header span { color: #85988c; font-weight: 400; }
+  .home-link { display: inline-block; color: inherit; text-decoration: none; }
+  .home-link:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   svg { width: 1.35rem; height: 1.35rem; }
   article {
     overflow: hidden;
@@ -190,7 +186,6 @@
   form { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
-  .quiz-actions { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;
@@ -233,6 +228,8 @@
     background: #185445;
     cursor: pointer;
   }
+  button.quiz-submit { min-height: 2.75rem; padding-block: .65rem; line-height: 1.2; white-space: nowrap; flex-wrap: nowrap; }
+  button.quiz-submit svg { flex: 0 0 auto; }
   button:enabled:hover { background: #0e4135; }
   button.secondary-button { margin-top: .65rem; border: 1px solid #869c92; color: #185445; background: transparent; }
   button.secondary-button:hover { background: #edf6ed; }
