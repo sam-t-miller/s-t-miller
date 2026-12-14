@@ -1,0 +1,150 @@
+:root {
+  color-scheme: light;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-synthesis: none;
+  --ink: #25262d;
+  --paper: #fbf7ee;
+  --accent: #9f422e;
+  --rule: rgb(98 80 51 / 7%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.launcher {
+  width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
+  margin-inline: auto;
+  padding-block: clamp(3.25rem, 10vw, 7rem) 3rem;
+}
+
+h1 {
+  margin: 0 0 clamp(1.75rem, 5vw, 3rem);
+  font: 700 clamp(3.6rem, 10vw, 6rem) / 0.95 Georgia, serif;
+  letter-spacing: -0.075em;
+}
+
+h1::after {
+  display: block;
+  width: 0.88em;
+  height: 0.085em;
+  margin: 0.16em 0 0 0.035em;
+  transform: rotate(-4deg);
+  border-radius: 65% 42% 57% 35%;
+  background: var(--accent);
+  content: "";
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  aspect-ratio: 1;
+  padding: clamp(0.7rem, 2.5vw, 1.25rem);
+  border: 1px solid var(--edge);
+  border-radius: 1.15rem 1.25rem 1.1rem 1.3rem;
+  box-shadow: 0 3px 0 var(--edge);
+  color: var(--ink);
+  background: var(--tile);
+  text-decoration: none;
+  transition: translate 160ms ease, box-shadow 160ms ease;
+}
+
+.tile--french {
+  --tile: #f5ddcf;
+  --edge: #b67b68;
+  --sticker: #f8beaa;
+}
+
+.tile--quizzes {
+  --tile: #e9e0f4;
+  --edge: #9881b1;
+  --sticker: #d8c0f2;
+}
+
+.tile--kanban {
+  --tile: #e3ecd8;
+  --edge: #7f9474;
+  --sticker: #c5e0a9;
+}
+
+.tile__drawing {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  place-items: center;
+}
+
+.tile__drawing img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.tile__label {
+  display: flex;
+  min-height: 2.2em;
+  align-items: flex-end;
+  padding-right: 1.1em;
+  font-size: clamp(0.92rem, 2.5vw, 1.33rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.tile__arrow {
+  position: absolute;
+  right: clamp(0.7rem, 2.5vw, 1.25rem);
+  bottom: clamp(0.7rem, 2.5vw, 1.25rem);
+  font-size: clamp(1rem, 3vw, 1.5rem);
+  line-height: 1;
+}
+
+.tile:focus-visible,
+.preview-links a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .tile:hover {
+    translate: 0 -3px;
+    box-shadow: 0 6px 0 var(--edge);
+  }
+}
+
+@media (min-width: 46rem) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+}

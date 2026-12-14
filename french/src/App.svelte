@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HomeLink from './shared/HomeLink.svelte';
   import { recordAnswer } from './vocabulary/mastery';
   import { buildQuizSession, gradeAnswer, type QuizMode, type QuizQuestion } from './vocabulary/quiz';
   import { loadProgress, resetProgress, saveProgress } from './vocabulary/progress-storage';
@@ -106,7 +107,10 @@
 
 <main>
   <header class="page-header">
-    <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true">F</span> French vocabulary</p>
+    <div class="page-header-top">
+      <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true">F</span> French vocabulary</p>
+      <HomeLink />
+    </div>
     <h1>A little French,<br />word by word.</h1>
     <p class="subtitle">Build your vocabulary from the most common words. French and English stay side by side as you browse.</p>
   </header>
