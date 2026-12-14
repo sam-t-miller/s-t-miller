@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -165,12 +166,31 @@ async function deploy() {
     },
   }), { flag: "wx" });
 
-  const output = execFileSync(process.execPath, [
-    wrangler, "preview", "--config", config, "--name", `pr-${number}`,
-    "--ignore-base-config", "--json", "--tag", runSha,
-  ], { cwd: modules, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-  const result = JSON.parse(output);
-  const url = new URL(result.preview?.urls?.[0]);
+  // Wrangler can print progress to stdout even with --json. Its output file
+  // contains one structured record per event, including the stable preview URL.
+  const outputDir = await mkdtemp(path.join(tmpdir(), "pr-preview-"));
+  const outputFile = path.join(outputDir, "events.jsonl");
+  const previewName = `pr-${number}`;
+  let url;
+  try {
+    execFileSync(process.execPath, [
+      wrangler, "preview", "--config", config, "--name", previewName,
+      "--ignore-base-config", "--tag", runSha,
+    ], {
+      cwd: modules,
+      env: { ...process.env, WRANGLER_OUTPUT_FILE_PATH: outputFile },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const output = await readFile(outputFile, "utf8");
+    const previews = output.trim().split("\n").map(line => JSON.parse(line))
+      .filter(event => event.type === "preview" && event.worker_name === worker && event.preview_name === previewName);
+    if (previews.length !== 1 || !previews[0].preview_urls?.length) {
+      throw new Error(`Wrangler did not report a unique URL for ${previewName}.`);
+    }
+    url = new URL(previews[0].preview_urls[0]);
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
   if (url.protocol !== "https:" || !/^pr-\d+-s-t-miller-pr\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname) ||
       !url.hostname.startsWith(`pr-${number}-`)) {
     throw new Error("Cloudflare did not return a workers.dev URL for this PR preview.");

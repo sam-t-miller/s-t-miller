@@ -52,7 +52,10 @@ export default {
     if (pathname.startsWith("/kanban/api/")) {
       const email = await accessEmail(request, env);
       if (!email) {
-        return Response.json({ error: "sign_in_required", message: "Sign in with Cloudflare Access to use this preview." }, {
+        const message = request.headers.has("Cf-Access-Jwt-Assertion")
+          ? "The preview could not verify your sign-in. Check the Cloudflare Access team and audience for this preview."
+          : "Cloudflare Access did not supply a sign-in. Check that Access protects this Worker’s previews, then reload the board.";
+        return Response.json({ error: "preview_access_unavailable", message }, {
           status: 403,
           headers: { "Cache-Control": "no-store" },
         });
