@@ -27,15 +27,21 @@ async function verifyAccess(request, { PREVIEW_ACCESS_TEAM, PREVIEW_ACCESS_AUD }
     if (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf > now)) return { failure: "start-time" };
     if (typeof claims.email !== "string" || !claims.email) return { failure: "email" };
 
-    stage = "signing-keys";
+    stage = "key-fetch";
     if (signingKeys?.issuer !== issuer || signingKeys.expires < now || !signingKeys.keys.some((key) => key.kid === kid)) {
-      const response = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: "error" });
-      if (!response.ok) return { failure: stage };
+      // The preview compatibility date predates fetch_redirect_error.
+      // Reject redirects here without following them to another key source.
+      const response = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: "manual" });
+      if (!response.ok) return { failure: `key-fetch-${response.status}` };
+      stage = "key-format";
       const { keys } = await response.json();
+      if (!Array.isArray(keys)) return { failure: stage };
       signingKeys = { issuer, keys, expires: now + 300 };
     }
+    stage = "key-selection";
     const jwk = signingKeys.keys.find((key) => key.kid === kid);
     if (!jwk) return { failure: stage };
+    stage = "key-import";
     const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
     const key = await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
     stage = "signature";
