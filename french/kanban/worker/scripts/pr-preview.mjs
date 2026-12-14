@@ -133,7 +133,7 @@ async function deploy() {
     return;
   }
 
-  for (const app of ["french", "kanban"]) {
+  for (const app of ["french", "quiz", "kanban"]) {
     if (!(await lstat(path.join(site, app, "index.html"))).isFile()) {
       throw new Error(`Missing ${app}/index.html in the preview site.`);
     }
@@ -186,6 +186,7 @@ async function deploy() {
     "Cloudflare preview",
     "",
     `- [French app](${new URL("/french/", url)})`,
+    `- [Quiz](${new URL("/quiz/", url)})`,
     `- [Kanban board](${new URL("/kanban/", url)})`,
     "",
     `Built from \`${runSha.slice(0, 12)}\`. The Kanban database belongs to this PR and is deleted on close.`,

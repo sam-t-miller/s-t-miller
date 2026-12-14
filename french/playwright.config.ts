@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const port = process.env.PLAYWRIGHT_PORT ?? '4173';
+const quizPort = process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174';
 
 export default defineConfig({
   testDir: './visual-tests',
@@ -16,9 +17,13 @@ export default defineConfig({
       : {},
     viewport: { width: 390, height: 844 },
   },
-  webServer: {
+  webServer: [{
     command: `pnpm preview --host 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}/french/`,
     reuseExistingServer: !process.env.CI,
-  },
+  }, {
+    command: `pnpm preview:quiz --host 127.0.0.1 --port ${quizPort}`,
+    url: `http://127.0.0.1:${quizPort}/quiz/`,
+    reuseExistingServer: !process.env.CI,
+  }],
 });
