@@ -13,11 +13,12 @@ const STATUS_HEADER: &str = "X-Kanban-Target-Status";
 const PR_URL_HEADER: &str = "X-Kanban-PR-URL";
 pub(super) const LEASE_MS: i64 = 24 * 60 * 60 * 1000;
 const REPLAY_WINDOW_MS: i64 = 2 * LEASE_MS;
-pub(super) const SCOPES: [&str; 4] = [
+pub(super) const SCOPES: [&str; 5] = [
     "tickets:claim",
     "tickets:read-ready",
     "tickets:renew-claimed",
     "tickets:update-claimed",
+    "tickets:complete-merged",
 ];
 
 enum Operation {
@@ -25,6 +26,7 @@ enum Operation {
     ClaimNext,
     Renew(String),
     UpdateStatus(String),
+    CompleteMerged(String),
 }
 
 impl Operation {
@@ -40,6 +42,7 @@ impl Operation {
         }
         match (method, action) {
             (Method::Post, "lease") => Some(Self::Renew(id.to_string())),
+            (Method::Post, "complete-merged") => Some(Self::CompleteMerged(id.to_string())),
             (Method::Patch, "status") => Some(Self::UpdateStatus(id.to_string())),
             _ => None,
         }
@@ -51,6 +54,7 @@ impl Operation {
             Self::ClaimNext => "tickets:claim",
             Self::Renew(_) => "tickets:renew-claimed",
             Self::UpdateStatus(_) => "tickets:update-claimed",
+            Self::CompleteMerged(_) => "tickets:complete-merged",
         }
     }
 }
@@ -203,6 +207,7 @@ impl Board {
                     board.claim_next(&agent.agent_id, &digest, &key, now)
                 }
                 Operation::Renew(id) => board.renew_lease(&agent.agent_id, &id, now),
+                Operation::CompleteMerged(id) => board.complete_merged(&id, now),
                 Operation::UpdateStatus(id) => {
                     let Some(status @ ("blocked" | "review")) = destination.as_deref() else {
                         return api_error(400, "invalid_status", "Send a status of blocked or review.");
@@ -344,6 +349,24 @@ impl Board {
                 Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), id.into()]),
             )?;
         }
+        no_store(self.ticket_response(id, 200)?)
+    }
+
+    fn complete_merged(&self, id: &str, now: i64) -> Result<Response> {
+        let Some(ticket) = self.load_ticket(id)? else {
+            return api_error(404, "ticket_not_found", "That task no longer exists.");
+        };
+        if ticket.status == "done" {
+            return no_store(Response::from_json(&ticket)?);
+        }
+        if ticket.status != "review" {
+            return api_error(409, "not_in_review", "Only a ticket in Review can be completed after a merged pull request.");
+        }
+        let position = self.next_position("done")?;
+        self.sql.exec(
+            "UPDATE tickets SET status='done', position=?, updated_at=?, claimed_by=NULL, claim_expires_at=NULL, resume_agent_id=NULL WHERE id=? AND status='review'",
+            Some(vec![position.into(), now.into(), id.into()]),
+        )?;
         no_store(self.ticket_response(id, 200)?)
     }
 }

@@ -17,7 +17,7 @@ The board does not start agents. When the user asks an agent to take work, the a
 - The columns are **To do**, **Ready**, **In progress**, **Blocked**, **Review**, and **Done**. The first column may also be labeled Backlog if that fits better in the UI.
 - Dragging a card changes its workflow status and its position in the destination column.
 - Moving a ticket into To do puts it at the bottom. Moving a ticket from Blocked back to In progress puts it at the top.
-- Agents do not merge pull requests; the user reviews and merges. The user moves a ticket to Done after accepting the work.
+- Agents do not merge pull requests; the user reviews and merges. A merged PR whose description links the ticket moves it from Review to Done automatically using the dedicated `tickets:complete-merged` capability.
 - At most five tickets may be In progress concurrently.
 - When asked to take the next task, an agent selects the top Ready ticket, claims it, and implements it unless it becomes unsure. If unsure, it stops, moves the ticket to Blocked, and asks the user. Once the user replies, it resumes work on that ticket.
 - Up to three agents may work in parallel, each on a different ticket and branch.
@@ -114,7 +114,7 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 - On an explicit request to take the next task, atomically claim the top Ready ticket, unless five tickets are already In progress.
 - Work in an isolated branch/worktree and reference the Kanban ticket ID in the pull request.
 - On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. After the user replies, the owner uses **Resume agent** to grant a new lease on the same ticket. The agent renews that lease before resuming work.
-- Move work to Review when the PR is ready. Leave merging and closing to the user; the user moves the ticket to Done after merge.
+- Move work to Review when the PR is ready. Leave merging and closing to the user; a merged PR moves its linked ticket from Review to Done automatically.
 - Never auto-start an agent just because a ticket is created or moved to Ready.
 
 **Exit criteria:** an agent can claim the correct top ticket, concurrent agents do not exceed three active tasks or duplicate a claim, and ticket status remains accurate through PR review and merge.
