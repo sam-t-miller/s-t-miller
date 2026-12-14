@@ -66,7 +66,7 @@
     .cards { display:flex; flex-direction:column; gap:8px; min-height:300px; }
     .card { background:var(--paper); border:1px solid #e9eae4; border-radius:9px; padding:12px 11px 10px; box-shadow:var(--shadow); cursor:grab; transition:transform .15s, box-shadow .15s, opacity .15s; user-select:none; }
     .card:hover { transform:translateY(-2px); box-shadow:0 6px 15px #20272511, 0 2px 4px #2027250a; }
-    .card.dragging { opacity:.35; transform:rotate(1deg); }
+    .card.dragging { position:fixed; left:-10000px; pointer-events:none; }
     .drop-placeholder { flex:none; min-height:64px; border:1px dashed #83ab92; border-radius:9px; background:#dce9df80; }
     .column.drag-over .empty { display:none; }
     .card-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
@@ -407,18 +407,17 @@
         card.addEventListener("dragstart",e=>{
           draggedId=card.dataset.id;
           draggedCard=card;
-          dragOrigin={
-            parent:card.parentElement,
-            status:card.parentElement.dataset.drop,
-            beforeId:card.previousElementSibling?.dataset.id ?? null,
-            afterId:card.nextElementSibling?.dataset.id ?? null,
-          };
+          dragOrigin = { status: card.parentElement.dataset.drop, next: card.nextElementSibling };
           dragPlaceholder=document.createElement("div");
           dragPlaceholder.className="drop-placeholder";
           dragPlaceholder.style.height=`${card.getBoundingClientRect().height}px`;
           dragPlaceholder.setAttribute("aria-hidden","true");
-          card.classList.add("dragging");
-          card.replaceWith(dragPlaceholder);
+          // Keep the native drag source attached until dragend.
+          requestAnimationFrame(() => {
+            if (draggedCard !== card || dragPlaceholder.isConnected) return;
+            card.classList.add("dragging");
+            card.before(dragPlaceholder);
+          });
           e.dataTransfer.effectAllowed="move";
           e.dataTransfer.setData("text/plain",draggedId);
         });
@@ -427,20 +426,17 @@
       });
       board.querySelectorAll(".cards").forEach(list=>{
         list.addEventListener("dragover",e=>{
-          if(!draggedId)return;
+          if (!draggedId) return;
           e.preventDefault();
+          if (!dragPlaceholder.isConnected) return;
           list.closest(".column").classList.add("drag-over");
           e.dataTransfer.dropEffect="move";
-          if (e.target.closest(".drop-placeholder")) return;
-          const target=e.target.closest(".card");
-          let before=null;
-          if(target){
-            const rect=target.getBoundingClientRect();
-            before=e.clientY < rect.top + rect.height / 2 ? target : target.nextElementSibling;
-          } else if (list.querySelector(".empty")) {
-            before=list.querySelector(".empty");
-          }
-          movePlaceholder(list,before);
+          const cards = [...list.querySelectorAll(".card:not(.dragging)")];
+          const before = cards.find(card => {
+            const rect = card.getBoundingClientRect();
+            return e.clientY < rect.top + rect.height / 2;
+          });
+          movePlaceholder(list, before ?? null);
         });
         list.addEventListener("dragleave",e=>{if(!list.contains(e.relatedTarget))list.closest(".column").classList.remove("drag-over");});
         list.addEventListener("drop", async event => {
@@ -448,14 +444,16 @@
           event.preventDefault();
           const ticket = tickets.find(item => item.id === draggedId);
           const status = list.dataset.drop;
-          const beforeId=dragPlaceholder?.previousElementSibling?.dataset.id ?? null;
-          const afterId=dragPlaceholder?.nextElementSibling?.dataset.id ?? null;
-          const unchanged=dragOrigin?.status===status && dragOrigin.beforeId===beforeId && dragOrigin.afterId===afterId;
-          finishDrag(true);
+          if (dragPlaceholder.parentElement !== list) return finishDrag();
+          const next = dragPlaceholder.nextElementSibling === draggedCard
+            ? draggedCard.nextElementSibling : dragPlaceholder.nextElementSibling;
+          const unchanged = dragOrigin.status === status && dragOrigin.next === next;
+          finishDrag();
           if (!ticket || unchanged) return;
           const body = { status };
-          if (afterId) body.before_id = afterId;
-          else if (beforeId) body.after_id = beforeId;
+          const last = columnTickets(status, ticket.id).at(-1);
+          if (next?.dataset.id) body.before_id = next.dataset.id;
+          else if (last) body.after_id = last.id;
           try {
             await saveTicket(ticket.id, body);
             showToast("Task moved");
@@ -479,17 +477,9 @@
       }
     }
 
-    function finishDrag(commit=false) {
+    function finishDrag() {
       if (!draggedCard) return;
-      if (dragPlaceholder?.parentElement) {
-        if (commit) dragPlaceholder.replaceWith(draggedCard);
-        else {
-          const {parent,nextSibling}=dragOrigin;
-          if (nextSibling?.parentElement===parent) parent.insertBefore(draggedCard,nextSibling);
-          else parent.append(draggedCard);
-          dragPlaceholder.remove();
-        }
-      }
+      dragPlaceholder.remove();
       draggedCard.classList.remove("dragging");
       draggedId = null;
       draggedCard=null;
