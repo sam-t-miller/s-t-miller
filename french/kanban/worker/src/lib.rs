@@ -358,7 +358,7 @@ impl Board {
     }
 
     fn update(&self, id: &str, input: UpdateTicket) -> Result<Response> {
-        if input.title.as_ref().is_some_and(|s| s.trim().is_empty() || s.chars().count() > 120) || input.description.as_ref().is_some_and(|s| s.trim().is_empty()) || input.pr_url.as_ref().is_some_and(|s| !valid_pr_url(s.trim())) {
+        if input.title.as_ref().is_some_and(|s| s.trim().is_empty() || s.chars().count() > 120) || input.description.as_ref().is_some_and(|s| s.trim().is_empty()) || input.pr_url.as_ref().is_some_and(|s| !s.trim().is_empty() && !valid_pr_url(s.trim())) {
             return api_error(400, "invalid_ticket", "Title and description must contain text, title is limited to 120 characters, and pull request URLs must point to a GitHub pull request.");
         }
         let ticket_id = id.to_string();
