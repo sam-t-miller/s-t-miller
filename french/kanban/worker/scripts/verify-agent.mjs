@@ -126,9 +126,10 @@ try {
   // Exercise the migration with existing ticket and credential rows.
   await sql.exec('DROP INDEX request_idempotency_by_age');
   await sql.exec('ALTER TABLE tickets DROP COLUMN resume_agent_id');
+  await sql.exec('ALTER TABLE tickets DROP COLUMN pr_url');
   await sql.exec('DELETE FROM schema_migrations WHERE version>=2');
   assert.deepEqual(titleOrder(await ready(readOnly)), ['Gamma', 'Alpha', 'Beta', 'Delta']);
-  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 3);
+  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 4);
 
   assert.equal((await requireStatus(401, readyPath)).error, 'invalid_token');
   assert.equal((await requireStatus(401, readyPath, { headers: authorization(revoked.token) })).error, 'invalid_token');
