@@ -1,14 +1,10 @@
 <script lang="ts">
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import { chooseQuizQuestions, type Question } from './questions';
+  import { chooseQuizQuestions, quizCategories, type Question } from './questions';
   import landscape from './landscape.svg';
 
-  let { questions: initialQuestions }: { questions: Question[] } = $props();
   let questions = $state<Question[]>([]);
-  $effect.pre(() => {
-    questions = [...initialQuestions];
-  });
   let current = $state(0);
   let question = $derived(questions[current]);
   let score = $state(0);
@@ -17,6 +13,19 @@
   let input = $state<HTMLInputElement>();
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
+  let selectedCategory = $state('random');
+  let started = $state(false);
+
+  function startQuiz() {
+    questions = chooseQuizQuestions(10, Math.random, selectedCategory);
+    current = 0;
+    score = 0;
+    finished = false;
+    countedCorrect = false;
+    result = undefined;
+    response = '';
+    started = true;
+  }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -52,13 +61,7 @@
   }
 
   function restart() {
-    questions = chooseQuizQuestions();
-    current = 0;
-    score = 0;
-    finished = false;
-    countedCorrect = false;
-    result = undefined;
-    response = '';
+    startQuiz();
   }
 </script>
 
@@ -69,20 +72,41 @@
       <ellipse cx="12" cy="12" rx="4.5" ry="10" />
       <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
     </svg>
-    {question.category.metacategory.name}
-    <span aria-hidden="true">/</span>
-    {question.category.name}
+    {#if started && question}
+      {question.category.metacategory.name}
+      <span aria-hidden="true">/</span>
+      {question.category.name}
+    {:else}
+      Geography <span aria-hidden="true">/</span> Quiz
+    {/if}
   </header>
 
   <article>
-    {#if finished}
+    {#if !started}
+      <section class="setup" aria-labelledby="setup-heading">
+        <p class="progress">Geography quiz</p>
+        <h1 id="setup-heading">Choose your quiz</h1>
+        <label for="category">Category</label>
+        <select id="category" bind:value={selectedCategory}>
+          <option value="random">Random mix</option>
+          {#each quizCategories as category (category.id)}
+            <option value={category.id}>{category.name}</option>
+          {/each}
+        </select>
+        <button type="button" onclick={startQuiz}>Start quiz</button>
+      </section>
+    {:else if finished}
       <section class="results" aria-labelledby="results-heading">
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
         <button type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
-      <img src={landscape} alt="" />
+      {#if question.flagCode}
+        <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
+      {:else}
+        <img src={landscape} alt="" />
+      {/if}
       <form onsubmit={submit}>
         <p class="progress">Question {current + 1} of {questions.length}</p>
         <h1 id="prompt">
@@ -157,6 +181,8 @@
   img { display: block; width: 100%; }
   form { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;
     font-size: .74rem;
@@ -173,7 +199,7 @@
   }
   h1 span, label { display: block; }
   label { font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
-  input, button {
+  input, select, button {
     box-sizing: border-box;
     width: 100%;
     border: 1px solid #869c92;
@@ -185,6 +211,7 @@
   :focus-visible { outline: 3px solid #27776b; outline-offset: 3px; }
   input[aria-invalid="true"] { border-color: #a24225; }
   input:read-only { background: #edf6ed; }
+  select { display: block; background: white; }
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }
