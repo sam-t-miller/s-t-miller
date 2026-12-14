@@ -17,6 +17,10 @@ describe('typed answers', () => {
   it('matches a curated alternative with equivalent Unicode and spacing', () => {
     const answer = { kind: 'typed', accepted: ['Mexico City', 'Ciudad de México'] } as const;
     expect(gradeTypedAnswer(answer, 'ciudad  de Me\u0301xico')).toBe(true);
-    expect(gradeTypedAnswer(answer, 'Ciudad de Mexico')).toBe(false);
+    expect(gradeTypedAnswer(answer, 'Ciudad de Mexico')).toBe(true);
+  });
+
+  it('ignores accents in canonical answers', () => {
+    expect(gradeTypedAnswer({ kind: 'typed', accepted: ['Chișinău'] }, 'Chisinau')).toBe(true);
   });
 });
