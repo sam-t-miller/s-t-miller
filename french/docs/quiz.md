@@ -1,10 +1,8 @@
 # Geography quiz proof of concept
 
 From `french/`, run `pnpm dev:quiz` and open the printed `/quiz/` URL.
-Try Auckland, then Wellington. The first answer invites a retry, the second
-offers replay. Refreshing starts over. The quiz runs in the browser with
-bundled answers, so it suits self-study and provides no protection against
-looking up answers.
+Choose a category or a random mix to start a ten-question round. Refreshing
+starts over. The quiz runs in the browser with bundled answers.
 
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.
@@ -12,16 +10,33 @@ Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
 
 ## What ships
 
-- `src/quiz/questions.ts` defines one question with a stable ID. Its category
-  (World capitals) belongs to a metacategory (Geography). Labels can change
-  without invalidating IDs.
-- The question supplies an ordered list of clues and a separate answer
-  specification. The country-name clue includes the complete question.
-  The landscape is decorative and carries no information needed for grading.
+- `src/quiz/questions.ts` defines stable question IDs for World capitals,
+  World flags and Guess the country. All three belong to Geography.
+- Each question supplies clues and a separate answer specification.
 - `Quiz.svelte` renders the clues and owns the current attempt. `grade.ts`
   compares a typed response to the accepted answers. The first accepted
-  spelling is the one shown after success. Case and extra whitespace are
-  ignored. Spelling and accents matter.
+  spelling is the one shown after success. Case, extra whitespace and
+  accents are ignored.
+
+## Country maps
+
+**Guess the country** uses the same country catalog as World flags. Each
+question shows an unlabeled regional map and asks for the highlighted
+country's name. Common alternative names can be added by country code in
+`src/quiz/questions.ts`.
+
+The bundled atlas is derived from [Natural Earth's 1:50m Admin 0 countries
+(version 5.1.1)](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/).
+The data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
+To regenerate it, extract the archive and run the following from `french/`
+with Mapshaper installed.
+
+```sh
+mapshaper /path/to/ne_50m_admin_0_countries.shp \
+  -each 'code = ISO_A2_EH === "-99" || (ISO_A2_EH === "AU" && ADM0_A3 !== "AUS") ? ADM0_A3 : ISO_A2_EH' \
+  -filter-fields code -rename-layers countries \
+  -o format=topojson id-field=code quantization=1000000 src/quiz/maps/world-countries.json
+```
 
 ## Extending the model
 

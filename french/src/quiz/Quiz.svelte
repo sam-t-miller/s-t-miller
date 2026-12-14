@@ -2,6 +2,7 @@
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
   import { chooseQuizQuestions, quizCategories, type Question } from './questions';
+  import CountryMap from './maps/CountryMap.svelte';
   import landscape from './landscape.svg';
 
   let questions = $state<Question[]>([]);
@@ -107,7 +108,9 @@
         <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
       </section>
     {:else}
-      {#if question.flagCode}
+      {#if question.mapCode}
+        <CountryMap code={question.mapCode} />
+      {:else if question.flagCode}
         <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
       {:else}
         <img src={landscape} alt="" />
