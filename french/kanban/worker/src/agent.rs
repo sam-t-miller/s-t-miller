@@ -3,13 +3,14 @@ use sha2::{Digest, Sha256};
 use worker::{Env, Error, Headers, Method, Request, RequestInit, Response, Result};
 
 use super::{
-    api_error, forward_to_board, is_ticket_id, no_store, now_ms, read_small_json, Board, IdRow,
+    api_error, forward_to_board, is_ticket_id, no_store, now_ms, read_small_json, valid_pr_url, Board, IdRow,
     Ticket,
 };
 
 const TOKEN_DIGEST_HEADER: &str = "X-Kanban-Token-Digest";
 const IDEMPOTENCY_HEADER: &str = "Idempotency-Key";
 const STATUS_HEADER: &str = "X-Kanban-Target-Status";
+const PR_URL_HEADER: &str = "X-Kanban-PR-URL";
 pub(super) const LEASE_MS: i64 = 24 * 60 * 60 * 1000;
 const REPLAY_WINDOW_MS: i64 = 2 * LEASE_MS;
 pub(super) const SCOPES: [&str; 5] = [
@@ -62,6 +63,8 @@ impl Operation {
 #[serde(deny_unknown_fields)]
 struct StatusUpdate {
     status: AgentStatus,
+    #[serde(default)]
+    pr_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -103,7 +106,16 @@ pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: 
     }
     if matches!(operation, Operation::UpdateStatus(_)) {
         if let Some(input) = read_small_json::<StatusUpdate>(&mut request).await? {
+            if input.pr_url.as_ref().is_some_and(|url| !valid_pr_url(url.trim())) {
+                return api_error(400, "invalid_ticket", "Pull request URLs must point to a GitHub pull request.");
+            }
+            if input.pr_url.is_some() && !matches!(&input.status, AgentStatus::Review) {
+                return api_error(400, "invalid_ticket", "A pull request URL can only be supplied when moving a ticket to Review.");
+            }
             headers.set(STATUS_HEADER, input.status.as_str())?;
+            if let Some(url) = input.pr_url {
+                headers.set(PR_URL_HEADER, url.trim())?;
+            }
         }
     }
 
@@ -172,6 +184,7 @@ impl Board {
         };
         let key = request.headers().get(IDEMPOTENCY_HEADER)?;
         let destination = request.headers().get(STATUS_HEADER)?;
+        let pr_url = request.headers().get(PR_URL_HEADER)?;
 
         self.transaction_sync(move |board| {
             // Resolve credentials and scope inside the same transaction as the operation.
@@ -199,7 +212,7 @@ impl Board {
                     let Some(status @ ("blocked" | "review")) = destination.as_deref() else {
                         return api_error(400, "invalid_status", "Send a status of blocked or review.");
                     };
-                    board.finish_claim(&agent.agent_id, &id, status, now)
+                    board.finish_claim(&agent.agent_id, &id, status, pr_url.as_deref(), now)
                 }
             }
         })
@@ -315,7 +328,7 @@ impl Board {
         no_store(self.ticket_response(id, 200)?)
     }
 
-    fn finish_claim(&self, agent_id: &str, id: &str, status: &str, now: i64) -> Result<Response> {
+    fn finish_claim(&self, agent_id: &str, id: &str, status: &str, pr_url: Option<&str>, now: i64) -> Result<Response> {
         if !self.owns_claim(agent_id, id)? {
             return api_error(
                 409,
@@ -325,10 +338,17 @@ impl Board {
         }
         let position = self.next_position(status)?;
         let resume_agent = (status == "blocked").then_some(agent_id);
-        self.sql.exec(
-            "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=? WHERE id=?",
-            Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), id.into()]),
-        )?;
+        if let Some(pr_url) = pr_url {
+            self.sql.exec(
+                "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=?, pr_url=? WHERE id=?",
+                Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), pr_url.into(), id.into()]),
+            )?;
+        } else {
+            self.sql.exec(
+                "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=? WHERE id=?",
+                Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), id.into()]),
+            )?;
+        }
         no_store(self.ticket_response(id, 200)?)
     }
 

@@ -66,7 +66,9 @@
     .cards { display:flex; flex-direction:column; gap:8px; min-height:300px; }
     .card { background:var(--paper); border:1px solid #e9eae4; border-radius:9px; padding:12px 11px 10px; box-shadow:var(--shadow); cursor:grab; transition:transform .15s, box-shadow .15s, opacity .15s; user-select:none; }
     .card:hover { transform:translateY(-2px); box-shadow:0 6px 15px #20272511, 0 2px 4px #2027250a; }
-    .card.dragging { opacity:.35; transform:rotate(1deg); }
+    .card.dragging { position:fixed; left:-10000px; pointer-events:none; }
+    .drop-placeholder { flex:none; min-height:64px; border:1px dashed #83ab92; border-radius:9px; background:#dce9df80; }
+    .column.drag-over .empty { display:none; }
     .card-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
     .ticket-id { color:#909791; font-size:10px; font-weight:650; letter-spacing:.035em; }
     .more { color:#a2a7a2; font-size:16px; line-height:12px; }
@@ -185,6 +187,7 @@
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
       <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
+      <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
       <p class="form-error" id="formError" role="alert" hidden></p>
       <div class="claim-controls" id="claimControls" hidden>
@@ -212,6 +215,7 @@
           <label><input type="checkbox" name="scope" value="tickets:claim" checked> Claim</label>
           <label><input type="checkbox" name="scope" value="tickets:renew-claimed" checked> Renew lease</label>
           <label><input type="checkbox" name="scope" value="tickets:update-claimed" checked> Block or review</label>
+          <label><input type="checkbox" name="scope" value="tickets:complete-merged"> Complete merged PRs</label>
         </fieldset>
         <button type="submit" class="btn btn-primary" id="issueToken">Issue token</button>
       </form>
@@ -229,6 +233,9 @@
     const statuses = [{id:"todo",name:"To do"},{id:"ready",name:"Ready"},{id:"in_progress",name:"In progress"},{id:"blocked",name:"Blocked"},{id:"review",name:"Review"},{id:"done",name:"Done"}];
     let tickets = [];
     let draggedId = null;
+    let draggedCard = null;
+    let dragPlaceholder = null;
+    let dragOrigin = null;
     let editingTicket = null;
     let activeRead = null;
     let boardReady = false;
@@ -245,6 +252,9 @@
     const titleInput = document.getElementById("taskTitle");
     const descriptionInput = document.getElementById("taskDescription");
     const statusSelect = document.getElementById("taskStatus");
+    const prUrlInput = document.getElementById("prUrl");
+    const prUrlField = document.getElementById("prUrlField");
+    const prLink = document.getElementById("prLink");
     const positionSelect = document.getElementById("taskPosition");
     const saveButton = document.getElementById("saveTask");
     const closeButton = document.getElementById("closeDialog");
@@ -399,27 +409,56 @@
       board.querySelectorAll(".card").forEach(card=>{
         card.addEventListener("click",e=>{if(!card.classList.contains("dragging"))openEdit(card.dataset.id);});
         card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEdit(card.dataset.id);}});
-        card.addEventListener("dragstart",e=>{draggedId=card.dataset.id;card.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",draggedId);});
+        card.addEventListener("dragstart",e=>{
+          draggedId=card.dataset.id;
+          draggedCard=card;
+          dragOrigin = { status: card.parentElement.dataset.drop, next: card.nextElementSibling };
+          dragPlaceholder=document.createElement("div");
+          dragPlaceholder.className="drop-placeholder";
+          dragPlaceholder.style.height=`${card.getBoundingClientRect().height}px`;
+          dragPlaceholder.setAttribute("aria-hidden","true");
+          // Keep the native drag source attached until dragend.
+          requestAnimationFrame(() => {
+            if (draggedCard !== card || dragPlaceholder.isConnected) return;
+            card.classList.add("dragging");
+            card.before(dragPlaceholder);
+          });
+          e.dataTransfer.effectAllowed="move";
+          e.dataTransfer.setData("text/plain",draggedId);
+        });
         card.addEventListener("dragend",finishDrag);
         if (card.dataset.id === focusedId) card.focus({ preventScroll: true });
       });
       board.querySelectorAll(".cards").forEach(list=>{
-        list.addEventListener("dragover",e=>{if(!draggedId)return;e.preventDefault();list.closest(".column").classList.add("drag-over");e.dataTransfer.dropEffect="move";});
+        list.addEventListener("dragover",e=>{
+          if (!draggedId) return;
+          e.preventDefault();
+          if (!dragPlaceholder.isConnected) return;
+          list.closest(".column").classList.add("drag-over");
+          e.dataTransfer.dropEffect="move";
+          const cards = [...list.querySelectorAll(".card:not(.dragging)")];
+          const before = cards.find(card => {
+            const rect = card.getBoundingClientRect();
+            return e.clientY < rect.top + rect.height / 2;
+          });
+          movePlaceholder(list, before ?? null);
+        });
         list.addEventListener("dragleave",e=>{if(!list.contains(e.relatedTarget))list.closest(".column").classList.remove("drag-over");});
         list.addEventListener("drop", async event => {
           if (!draggedId) return;
           event.preventDefault();
           const ticket = tickets.find(item => item.id === draggedId);
-          const target = event.target.closest(".card");
-          finishDrag();
-          if (!ticket || target?.dataset.id === ticket.id) return;
           const status = list.dataset.drop;
-          const destination = columnTickets(status, ticket.id);
-          let index = target ? destination.findIndex(item => item.id === target.dataset.id) : destination.length;
-          if (target && event.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2) index++;
+          if (dragPlaceholder.parentElement !== list) return finishDrag();
+          const next = dragPlaceholder.nextElementSibling === draggedCard
+            ? draggedCard.nextElementSibling : dragPlaceholder.nextElementSibling;
+          const unchanged = dragOrigin.status === status && dragOrigin.next === next;
+          finishDrag();
+          if (!ticket || unchanged) return;
           const body = { status };
-          if (destination[index]) body.before_id = destination[index].id;
-          else if (destination.length) body.after_id = destination.at(-1).id;
+          const last = columnTickets(status, ticket.id).at(-1);
+          if (next?.dataset.id) body.before_id = next.dataset.id;
+          else if (last) body.after_id = last.id;
           try {
             await saveTicket(ticket.id, body);
             showToast("Task moved");
@@ -430,9 +469,28 @@
       });
     }
 
+    function movePlaceholder(list,before) {
+      if (!dragPlaceholder || dragPlaceholder.parentElement===list && dragPlaceholder.nextElementSibling===before) return;
+      const cards=[...board.querySelectorAll(".card:not(.dragging)")];
+      cards.forEach(card=>card.getAnimations().forEach(animation=>animation.cancel()));
+      const previousPositions=new Map(cards.map(card=>[card,card.getBoundingClientRect().top]));
+      list.insertBefore(dragPlaceholder,before);
+      for (const card of cards) {
+        const delta=previousPositions.get(card)-card.getBoundingClientRect().top;
+        if (Math.abs(delta)<1) continue;
+        card.animate([{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}],{duration:160,easing:"ease-out"});
+      }
+    }
+
     function finishDrag() {
+      if (!draggedCard) return;
+      dragPlaceholder.remove();
+      draggedCard.classList.remove("dragging");
       draggedId = null;
-      board.querySelectorAll(".dragging, .drag-over").forEach(element => element.classList.remove("dragging", "drag-over"));
+      draggedCard=null;
+      dragPlaceholder=null;
+      dragOrigin=null;
+      board.querySelectorAll(".drag-over").forEach(element => element.classList.remove("drag-over"));
     }
 
     async function saveTicket(id, body) {
@@ -476,7 +534,10 @@
       if (!editingTicket) return;
       titleInput.value = editingTicket.title;
       descriptionInput.value = editingTicket.description;
+      prUrlInput.value = editingTicket.pr_url || "";
+      syncPrLink();
       statusSelect.value = editingTicket.status;
+      prUrlField.hidden = statusSelect.value !== "review";
       document.getElementById("statusField").hidden = false;
       document.getElementById("positionField").hidden = false;
       updatePositionOptions();
@@ -504,6 +565,15 @@
     newButton.addEventListener("click", openCreate);
     document.getElementById("refreshBtn").addEventListener("click", refreshManually);
     statusSelect.addEventListener("change", updatePositionOptions);
+    statusSelect.addEventListener("change", () => { prUrlField.hidden = statusSelect.value !== "review"; });
+    prUrlInput.addEventListener("input", syncPrLink);
+
+    function syncPrLink() {
+      const url = prUrlInput.value.trim();
+      const valid = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#].*)?$/.test(url);
+      prLink.hidden = !valid;
+      if (valid) prLink.href = url;
+    }
     closeButton.addEventListener("click", () => dialog.close());
     cancelButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
@@ -550,6 +620,7 @@
       }
       if (title !== ticket?.title) body.title = title;
       if (description !== ticket?.description) body.description = description;
+      if (ticket && prUrlInput.value.trim() !== (ticket.pr_url || "")) body.pr_url = prUrlInput.value.trim();
       if (ticket && (status !== ticket.status || position)) body.status = status;
       if (ticket && position === "bottom") {
         body.after_id = columnTickets(status, ticket.id).at(-1)?.id;

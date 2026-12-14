@@ -9,7 +9,9 @@
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:quiz": "vite --mode quiz",
+    "build": "vite build && vite build --mode quiz",
+    "preview:quiz": "vite preview --mode quiz",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",

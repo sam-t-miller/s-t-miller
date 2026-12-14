@@ -108,6 +108,12 @@ The Durable Object is the sole writable source of truth. The Worker returns a
 clear error response when the board is unavailable; it does not report a
 failed save as success. Automatic retries are not enabled.
 
+Ticket responses include an optional `pr_url`. The owner `PATCH /tickets/{id}`
+request accepts `pr_url` as an HTTPS GitHub pull request URL; sending an empty
+string clears it. The board exposes this field while a ticket is in Review and
+shows a direct **Open pull request** link when it is set. Existing tickets
+migrate with an empty value.
+
 The Stage 1 probe deployment and verification evidence remain recorded in
 `../stage-1-architecture.md`. The Stage 1-only local probe verifier is retained
 as historical material and no longer targets the current routes.
@@ -128,7 +134,7 @@ release verification, credentials, and recovery.
 | `GET /kanban/agent-api/ready` | `tickets:read-ready` | Ready tickets ordered by position and ticket ID. |
 | `POST /kanban/agent-api/claim-next` | `tickets:claim` | JSON with `result` equal to `claimed`, `empty`, or `capacity`. A successful claim includes the ticket and its lease expiry. |
 | `POST /kanban/agent-api/tickets/{id}/lease` | `tickets:renew-claimed` | Renew the caller's live claim for 24 hours and return the ticket. |
-| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. |
+| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
 | `POST /kanban/agent-api/tickets/{id}/complete-merged` | `tickets:complete-merged` | Move a ticket from Review to Done after its linked pull request is merged; repeated calls for a Done ticket succeed. |
 
 ### Complete tickets after a pull request merge
