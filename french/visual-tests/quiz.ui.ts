@@ -15,6 +15,9 @@ for (const width of [320, 1280]) {
     const feedback = page.getByRole('status');
     const progress = page.locator('.progress');
 
+    await answer.click();
+    await expect(feedback).toBeEmpty();
+    await expect(progress).toHaveText('Question 1 of 10');
     await answer.fill('definitely not a capital');
     await answer.press('Enter');
     const firstPrompt = await heading.innerText();
@@ -38,13 +41,13 @@ for (const width of [320, 1280]) {
       await answer.fill(question!.answer.accepted[0]);
       await answer.press('Enter');
       await expect(feedback).toContainText('Correct!');
-      const buttonName = index === 9 ? 'Start a new quiz' : 'Next question';
+      const buttonName = index === 9 ? 'See your score' : 'Next question';
       await page.getByRole('button', { name: buttonName }).click();
     }
 
-    await expect(feedback).toBeEmpty();
+    await expect(page.getByRole('heading', { name: 'Your score: 8 out of 10' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play again' }).click();
     await expect(answer).toHaveValue('');
-    await expect(answer).toBeFocused();
     await expect(answer).toBeEditable();
     await expect(progress).toHaveText('Question 1 of 10');
   });

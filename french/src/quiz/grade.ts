@@ -1,7 +1,7 @@
 import type { TypedAnswer } from './questions';
 
 function normalize(text: string): string {
-  return text.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/gu, ' ').toLowerCase();
 }
 
 export function gradeTypedAnswer(answer: TypedAnswer, response: string): boolean {

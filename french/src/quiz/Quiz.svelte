@@ -11,7 +11,10 @@
   });
   let current = $state(0);
   let question = $derived(questions[current]);
-  let input: HTMLInputElement;
+  let score = $state(0);
+  let finished = $state(false);
+  let countedCorrect = $state(false);
+  let input = $state<HTMLInputElement>();
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
 
@@ -19,14 +22,14 @@
     event.preventDefault();
     if (result) {
       if (current === questions.length - 1) {
-        questions = chooseQuizQuestions();
-        current = 0;
+        finished = true;
       } else {
         current++;
+        countedCorrect = false;
+        result = undefined;
+        response = '';
+        input?.focus();
       }
-      result = undefined;
-      response = '';
-      input.focus();
       return;
     }
 
@@ -36,16 +39,26 @@
     }
     const correct = gradeTypedAnswer(question.answer, response);
     result = correct ? 'correct' : 'incorrect';
+    if (correct && !countedCorrect) {
+      score++;
+      countedCorrect = true;
+    }
     logger.info('quiz', 'graded', { questionId: question.id, correct });
     if (!correct) {
       result = 'incorrect';
-      input.focus();
-      input.select();
+      input?.focus();
+      input?.select();
     }
   }
 
-  function revealOnEmptyClick() {
-    if (!response.trim() && !result) result = 'revealed';
+  function restart() {
+    questions = chooseQuizQuestions();
+    current = 0;
+    score = 0;
+    finished = false;
+    countedCorrect = false;
+    result = undefined;
+    response = '';
   }
 </script>
 
@@ -62,48 +75,55 @@
   </header>
 
   <article>
-    <img src={landscape} alt="" />
-    <form onsubmit={submit}>
-      <p class="progress">Question {current + 1} of {questions.length}</p>
-      <h1 id="prompt">
-        {#each question.clues as clue (clue.id)}
-          <span>{clue.text}</span>
-        {/each}
-      </h1>
-      <label for="answer">Your answer</label>
-      <input
-        id="answer"
-        bind:this={input}
-        bind:value={response}
-        onclick={revealOnEmptyClick}
-        oninput={() => result = undefined}
-        readonly={result === 'correct'}
-        aria-describedby="prompt feedback"
-        aria-invalid={result === 'incorrect'}
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Type your answer"
-      />
-      <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
-        {#if result === 'correct'}
-          Correct! The answer is {question.answer.accepted[0]}.
-        {:else if result === 'incorrect'}
-          Not quite. The correct answer is {question.answer.accepted[0]}.
-        {:else if result === 'revealed'}
-          The answer is {question.answer.accepted[0]}.
-        {/if}
-      </p>
-      <button>
-        {#if result}
-          {current === questions.length - 1 ? 'Start a new quiz' : 'Next question'}
-        {:else}
-          Check answer
-          <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
-            <path d="M3 12h17m-7-7 7 7-7 7" />
-          </svg>
-        {/if}
-      </button>
-    </form>
+    {#if finished}
+      <section class="results" aria-labelledby="results-heading">
+        <p class="progress">Quiz complete</p>
+        <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
+        <button type="button" onclick={restart}>Play again</button>
+      </section>
+    {:else}
+      <img src={landscape} alt="" />
+      <form onsubmit={submit}>
+        <p class="progress">Question {current + 1} of {questions.length}</p>
+        <h1 id="prompt">
+          {#each question.clues as clue (clue.id)}
+            <span>{clue.text}</span>
+          {/each}
+        </h1>
+        <label for="answer">Your answer</label>
+        <input
+          id="answer"
+          bind:this={input}
+          bind:value={response}
+          oninput={() => result = undefined}
+          readonly={result === 'correct'}
+          aria-describedby="prompt feedback"
+          aria-invalid={result === 'incorrect'}
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Type your answer"
+        />
+        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+          {#if result === 'correct'}
+            Correct! The answer is {question.answer.accepted[0]}.
+          {:else if result === 'incorrect'}
+            Not quite. The correct answer is {question.answer.accepted[0]}.
+          {:else if result === 'revealed'}
+            The answer is {question.answer.accepted[0]}.
+          {/if}
+        </p>
+        <button>
+          {#if result}
+            {current === questions.length - 1 ? 'See your score' : 'Next question'}
+          {:else}
+            Check answer
+            <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7" />
+            </svg>
+          {/if}
+        </button>
+      </form>
+    {/if}
   </article>
 </main>
 
@@ -136,6 +156,7 @@
   }
   img { display: block; width: 100%; }
   form { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .progress {
     margin: 0;
     font-size: .74rem;
