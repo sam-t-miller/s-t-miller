@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
   import { chooseQuizQuestions, quizCategories, type Question } from './questions';
@@ -71,18 +72,21 @@
 
 <main>
   <header>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <ellipse cx="12" cy="12" rx="4.5" ry="10" />
-      <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
-    </svg>
-    {#if started && question}
-      {question.category.metacategory.name}
-      <span aria-hidden="true">/</span>
-      {question.category.name}
-    {:else}
-      Geography <span aria-hidden="true">/</span> Quiz
-    {/if}
+    <div class="quiz-breadcrumb">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+        <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
+      </svg>
+      <span>
+        {#if started && question}
+          {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
+        {:else}
+          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
+        {/if}
+      </span>
+    </div>
+    <HomeLink />
   </header>
 
   <article>
@@ -177,9 +181,10 @@
     gap: .65rem;
     font-weight: 600;
   }
-  header { margin: 0 .25rem 1rem; font-size: .9rem; }
-  header span { color: #85988c; font-weight: 400; }
-  svg { width: 1.35rem; height: 1.35rem; }
+  header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
+  .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; }
+  .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
+  .breadcrumb-divider { margin-inline: .25rem; color: #85988c; font-weight: 400; }
   article {
     overflow: hidden;
     border-radius: 1.4rem;
