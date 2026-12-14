@@ -1,4 +1,4 @@
-import kanban from "./index.js";
+import Kanban from "./index.js";
 
 export { Board } from "./index.js";
 
@@ -57,7 +57,7 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith("/kanban/agent-api/")) {
-      return kanban.fetch(request, env, ctx);
+      return new Kanban(ctx, env).fetch(request);
     }
     if (pathname.startsWith("/kanban/api/")) {
       const { email, failure } = await verifyAccess(request, env);
@@ -71,7 +71,8 @@ export default {
           headers: { "Cache-Control": "no-store" },
         });
       }
-      return kanban.fetch(request, { ...env, KANBAN_PREVIEW_USER: email }, ctx);
+      const bindings = { ...env, KANBAN_PREVIEW_USER: email };
+      return new Kanban(ctx, bindings).fetch(request);
     }
     return env.ASSETS.fetch(request);
   },
