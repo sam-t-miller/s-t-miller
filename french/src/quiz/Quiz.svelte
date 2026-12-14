@@ -63,6 +63,10 @@
   function restart() {
     startQuiz();
   }
+
+  function changeCategory() {
+    started = false;
+  }
 </script>
 
 <main>
@@ -100,6 +104,7 @@
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
         <button type="button" onclick={restart}>Play again</button>
+        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
       </section>
     {:else}
       {#if question.flagCode}
@@ -147,6 +152,9 @@
           {/if}
         </button>
       </form>
+      <div class="quiz-actions">
+        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
+      </div>
     {/if}
   </article>
 </main>
@@ -182,6 +190,7 @@
   form { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .quiz-actions { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;
@@ -225,5 +234,7 @@
     cursor: pointer;
   }
   button:enabled:hover { background: #0e4135; }
+  button.secondary-button { margin-top: .65rem; border: 1px solid #869c92; color: #185445; background: transparent; }
+  button.secondary-button:hover { background: #edf6ed; }
   button:disabled { background: #566e65; cursor: default; }
 </style>

@@ -52,6 +52,11 @@ for (const width of [320, 1280]) {
     await expect(answer).toHaveValue('');
     await expect(answer).toBeEditable();
     await expect(progress).toHaveText('Question 1 of 10');
+    await page.getByRole('button', { name: 'Change category' }).click();
+    await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
+    await page.getByLabel('Category').selectOption('world-flags');
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await expect(page.getByRole('img', { name: 'Country flag' })).toBeVisible();
   });
 }
 
@@ -69,4 +74,6 @@ test('the flags category shows a flag and accepts a case-insensitive country nam
   await page.getByRole('textbox', { name: 'Your answer' }).fill(question!.answer.accepted[0].toUpperCase());
   await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
   await expect(page.getByRole('status')).toContainText('Correct!');
+  await page.getByRole('button', { name: 'Change category' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
 });
