@@ -51,6 +51,7 @@
     .filter { display:flex; align-items:center; gap:7px; border:1px solid #e5e7e1; background:#fff; border-radius:8px; padding:7px 10px; font-size:11px; color:#69716c; }
     .filter svg { width:14px; height:14px; }
     .toolbar-note { font-size:11px; color:#9aa09b; margin-left:auto; }
+    .mobile-column-nav { display:none; }
     .board { display:grid; grid-template-columns:repeat(6, minmax(210px, 1fr)); gap:13px; align-items:start; min-width: 0; }
     .column { min-width:0; background:#eeeee9; border:1px solid #e8e8e2; border-radius:12px; padding:10px; min-height: 390px; transition:background .15s, outline-color .15s; }
     .column.drag-over { outline:2px solid #83ab92; background:#e7eee8; }
@@ -129,12 +130,30 @@
     @media (max-width: 1400px) { .board { grid-template-columns:repeat(6, minmax(205px, 1fr)); } main { padding-left:24px;padding-right:24px; } }
     @media (max-width: 1350px) { .board { display:flex; overflow-x:auto; padding:1px 1px 12px; scroll-snap-type:x mandatory; } .column { flex:0 0 245px; scroll-snap-align:start; } }
     @media (max-width: 650px) {
-      .topbar { height:58px;padding:0 16px; }.project-name,.crumb { display:none; }
-      main { padding:25px 15px 20px; }.heading-row { align-items:flex-start; flex-direction:column; gap:15px; margin-bottom:18px; }
-      .actions { width:100%; }.actions .btn-primary { margin-left:auto; }.toolbar-note { display:none; }
-      .board { margin-right:-15px; padding-right:15px; }.column { flex-basis:82vw; min-height:430px; }
-      .cards { min-height:340px; }.prototype-pill { font-size:10px; }.btn { height:36px; }
+      .topbar { position:sticky;top:0;z-index:4;height:56px;padding:0 16px; }.project-name,.crumb { display:none; }
+      main { padding:22px 15px 20px; }.heading-row { align-items:flex-start; flex-direction:column; gap:14px; margin-bottom:17px; }
+      .heading-row > div:first-child { max-width:36rem; }.subtitle { line-height:1.5; }
+      .actions { width:100%;gap:8px; }.actions .btn-primary { margin-left:auto; }.toolbar-note { display:none; }
+      .toolbar { position:sticky;top:56px;z-index:3;margin:0 -15px;padding:8px 15px 10px;overflow-x:auto;background:var(--canvas);scrollbar-width:none; }
+      .toolbar::-webkit-scrollbar,.mobile-column-nav::-webkit-scrollbar { display:none; }
+      .filter { flex:none;min-height:36px;white-space:nowrap; }
+      .mobile-column-nav { position:sticky;top:110px;z-index:3;display:flex;gap:6px;margin:0 -15px;padding:3px 15px 11px;overflow-x:auto;background:var(--canvas);scrollbar-width:none;scroll-padding-inline:15px; }
+      .mobile-column-nav button { min-height:38px;flex:none;padding:0 12px;border:1px solid #e5e7e1;border-radius:999px;background:#fff;color:#69716c;font-size:12px;font-weight:650;white-space:nowrap; }
+      .mobile-column-nav button[aria-current="true"] { border-color:#b8cfc0;background:var(--green-soft);color:var(--green); }
+      .mobile-column-nav button:focus-visible { outline:2px solid #75a087;outline-offset:2px; }
+      .board { gap:10px;margin:0 -15px;padding:0 15px 14px;scroll-padding-inline:15px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch; }
+      .column { flex:0 0 calc(100vw - 30px);min-height:min(62vh,560px);padding:12px;scroll-snap-align:start;scroll-snap-stop:always;border-radius:15px; }
+      .column-head { padding:3px 2px 12px; }.column-name { font-size:13px; }.count { font-size:12px; }
+      .column-add { width:36px;height:36px;border-radius:10px;background:#e5e9e2;color:#53645a; }
+      .cards { min-height:min(54vh,470px);gap:10px; }.card { padding:14px 13px 12px;border-radius:12px;touch-action:pan-y; }
+      .card-title { font-size:14px;line-height:1.45; }.card-description { font-size:12px;line-height:1.55;-webkit-line-clamp:3; }
+      .ticket-id { font-size:11px; }.card-foot { margin-top:12px;padding-top:10px; }
+      .footer { margin-top:12px;padding:12px 0 max(12px,env(safe-area-inset-bottom)); }
+      .prototype-pill { font-size:10px; }.btn { min-height:40px;height:auto;padding:0 12px; }
       .field input, .field textarea, .field select { font-size:16px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior:auto !important;transition-duration:.01ms !important; }
     }
   </style>
 </head>
@@ -157,6 +176,7 @@
       <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 3</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
       <div class="board-error" id="boardError" role="alert" hidden><span id="boardErrorText"></span><button class="btn" id="retryLoad">Retry</button></div>
       <p class="agent-token-availability" id="agentTokenAvailability" role="status" hidden></p>
+      <nav class="mobile-column-nav" id="mobileColumnNav" aria-label="Board columns"></nav>
       <section class="board" id="board" aria-label="Kanban board"><div class="empty" id="boardLoading" style="grid-column:1/-1;padding:42px">Loading the shared board…</div></section>
       <div class="footer"><a href="/french/" style="color:inherit">← Back to the French app</a></div>
     </main>
@@ -220,6 +240,7 @@
     let saving = false;
     let toastTimer;
     const board = document.getElementById("board");
+    const mobileColumnNav = document.getElementById("mobileColumnNav");
     const boardError = document.getElementById("boardError");
     const boardErrorText = document.getElementById("boardErrorText");
     const newButton = document.getElementById("newBtn");
@@ -239,6 +260,27 @@
     const releaseClaim = document.getElementById("releaseClaim");
 
     statusSelect.replaceChildren(...statuses.map(status => new Option(status.name, status.id)));
+    mobileColumnNav.innerHTML = statuses.map((status, index) => `<button type="button" data-column="${status.id}"${index === 0 ? ' aria-current="true"' : ""}>${status.name}</button>`).join("");
+    mobileColumnNav.addEventListener("click", event => {
+      const button = event.target.closest("[data-column]");
+      if (!button) return;
+      board.querySelector(`[data-status="${button.dataset.column}"]`)?.scrollIntoView({ behavior:"smooth", block:"nearest", inline:"start" });
+    });
+    board.addEventListener("scroll", () => {
+      if (window.innerWidth > 650) return;
+      const center = board.getBoundingClientRect().left + board.clientWidth / 2;
+      const nearest = [...board.querySelectorAll(".column")].reduce((closest, column) => {
+        const rect = column.getBoundingClientRect();
+        return Math.abs(rect.left + rect.width / 2 - center) < Math.abs(closest.getBoundingClientRect().left + closest.getBoundingClientRect().width / 2 - center) ? column : closest;
+      }, board.querySelector(".column"));
+      if (!nearest) return;
+      mobileColumnNav.querySelectorAll("[data-column]").forEach(button => {
+        const current = button.dataset.column === nearest.dataset.status;
+        if (current) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+        if (current) button.scrollIntoView({ block:"nearest", inline:"nearest" });
+      });
+    }, { passive:true });
 
     function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
     function showToast(message) { const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600); }
@@ -345,6 +387,11 @@
 
     function render() {
       document.getElementById("activeCount").textContent=`In progress ${tickets.filter(t=>t.status==="in_progress").length} / 3`;
+      mobileColumnNav.querySelectorAll("[data-column]").forEach(button => {
+        const status = button.dataset.column;
+        const count = tickets.filter(ticket => ticket.status === status).length;
+        button.textContent = statuses.find(item => item.id === status).name + " " + count;
+      });
       const focusedId = document.activeElement?.dataset.id;
       board.innerHTML=statuses.map(status=>{
         const list=columnTickets(status.id);

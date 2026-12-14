@@ -157,7 +157,7 @@ h2 {
 .error { margin: 1rem 1.25rem; color: #9f352d; }
 
 .practice {
-  margin-top: 1.4rem;
+  margin-bottom: 1.4rem;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 18px;

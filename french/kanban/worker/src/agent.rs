@@ -76,8 +76,8 @@ impl AgentStatus {
     }
 }
 
-pub(super) async fn route(mut request: Request, env: &Env, path: &str) -> Result<Response> {
-    if request.url()?.origin().ascii_serialization() != "https://stmiller.me" {
+pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: bool) -> Result<Response> {
+    if !preview && request.url()?.origin().ascii_serialization() != "https://stmiller.me" {
         return api_error(404, "not_found", "Agent API route not found.");
     }
     let Some(operation) = Operation::parse(request.method(), path) else {
