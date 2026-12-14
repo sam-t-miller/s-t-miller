@@ -15,7 +15,8 @@ test('the quiz starts above the vocabulary list without scrolling', async ({ pag
 test('tier controls show vocabulary in 50 word pages', async ({ page }) => {
   await page.goto('/');
 
-  const count = page.locator('.count strong');
+  // The range and tier total are siblings; assert against their shared label.
+  const count = page.locator('.count');
   const rows = page.locator('.word-row');
   const tier100 = page.getByRole('button', { name: 'Top 100 words' });
   await expect(tier100).toBeEnabled();
