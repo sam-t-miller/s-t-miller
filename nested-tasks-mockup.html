@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <title>Nested tasks — Kanban concept</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20251f;
+      --muted: #777e76;
+      --line: #e7e9e3;
+      --canvas: #f7f7f4;
+      --paper: #fff;
+      --green: #315c45;
+      --green-soft: #eaf1eb;
+      --shadow: 0 2px 9px #2935260a, 0 1px 2px #2935260a;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; color: var(--ink); background: var(--canvas); }
+    button { font: inherit; }
+    .topbar { height: 66px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px; background: #fff; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
+    .brand-mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--green); color: white; font-size: 14px; }
+    .crumb { color: #969d95; font-weight: 500; margin-left: 8px; }
+    .top-right { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 12px; }
+    .avatar { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 50%; background: #e7ede7; color: #3d664f; font-size: 11px; font-weight: 700; }
+    .page { max-width: 1520px; margin: 0 auto; padding: 35px 34px 52px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 25px; }
+    .kicker { margin: 0 0 8px; color: #758075; font-size: 10px; letter-spacing: .14em; font-weight: 700; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); line-height: 1.15; letter-spacing: -.045em; font-weight: 650; }
+    .subtitle { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; align-items: center; gap: 9px; }
+    .button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; color: #475048; background: white; border: 1px solid #dfe3dc; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 1px #1d271808; }
+    .button:hover { background: #f9faf8; border-color: #cbd3ca; }
+    .button.primary { border-color: var(--green); background: var(--green); color: white; }
+    .button.primary:hover { background: #274b38; }
+    .board-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; color: #7b827b; font-size: 11px; }
+    .board-meta strong { color: #464e47; font-weight: 650; }
+    .experiment { display: inline-flex; align-items: center; gap: 7px; color: #4f6d57; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #62a175; }
+    .board { display: grid; grid-template-columns: repeat(6, minmax(210px, 1fr)); align-items: start; gap: 12px; overflow-x: auto; padding-bottom: 15px; scrollbar-color: #cbd2ca transparent; }
+    .column { min-width: 210px; border: 1px solid #e7e9e4; background: #f1f2ee; border-radius: 11px; padding: 10px; }
+    .column-head { display: flex; align-items: center; justify-content: space-between; margin: 1px 1px 10px; padding: 2px 1px; }
+    .col-title { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; color: #555d55; }
+    .col-dot { width: 7px; height: 7px; border-radius: 50%; background: #b5bcb3; }
+    .column[data-status="ready"] .col-dot { background: #5f9a70; }
+    .column[data-status="progress"] .col-dot { background: #d5a348; }
+    .column[data-status="review"] .col-dot { background: #7c8fc1; }
+    .column[data-status="done"] .col-dot { background: #80a487; }
+    .count { min-width: 19px; height: 19px; display: grid; place-items: center; border-radius: 6px; color: #737a72; background: #e5e7e1; font-size: 10px; font-weight: 650; }
+    .cards { display: grid; gap: 8px; min-height: 70px; }
+    .card { background: var(--paper); border: 1px solid #e5e8e2; border-radius: 8px; padding: 11px; box-shadow: var(--shadow); }
+    .card.parent { border-color: #d8e2d8; }
+    .card-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+    .card h2 { margin: 0; font-size: 12px; line-height: 1.45; font-weight: 650; letter-spacing: -.01em; }
+    .menu { color: #9aa098; font-size: 16px; line-height: 14px; }
+    .description { margin: 6px 0 0; color: #7a8179; font-size: 10px; line-height: 1.5; }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; color: #939990; font-size: 9px; }
+    .id { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+    .tag { border-radius: 4px; padding: 3px 5px; background: #f2f3ef; color: #70776f; }
+    .parent-label { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; color: #67806c; font-size: 9px; font-weight: 650; }
+    .subtask-toggle { width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 0 0; border: 0; border-top: 1px solid #edf0eb; color: #52715a; background: transparent; text-align: left; font-size: 10px; font-weight: 650; cursor: pointer; }
+    .chevron { display: inline-block; transition: transform .18s ease; font-size: 9px; }
+    .subtask-toggle[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+    .elsewhere { margin-left: auto; color: #8a9189; font-weight: 500; }
+    .children { display: none; gap: 6px; margin: 8px 0 0 10px; padding-left: 9px; border-left: 2px solid #dce7dc; }
+    .children.open { display: grid; }
+    .child { padding: 8px; border: 1px solid #e8ebe6; border-radius: 6px; background: #fbfcfa; }
+    .child-title { font-size: 10px; line-height: 1.4; font-weight: 600; }
+    .child-meta { margin-top: 5px; color: #969c94; font-size: 9px; }
+    .add-card { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px; border: 1px dashed #d3d8d0; border-radius: 7px; color: #7d857c; background: transparent; font-size: 10px; cursor: pointer; }
+    .add-card:hover { border-color: #aebcaf; color: #4f6d57; background: #f7f9f5; }
+    .idea-panel { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 1px; margin-top: 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--line); }
+    .idea { padding: 15px 17px; background: #fff; }
+    .idea-num { margin: 0 0 6px; color: #79917c; font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .idea h3 { margin: 0 0 5px; font-size: 11px; }
+    .idea p { margin: 0; color: #7c837b; font-size: 10px; line-height: 1.55; }
+    .hint { margin-top: 13px; color: #8a9088; text-align: right; font-size: 10px; }
+    @media (max-width: 760px) {
+      .topbar { height: 56px; padding: 0 17px; }
+      .crumb, .top-right .help { display: none; }
+      .page { padding: 25px 16px 38px; }
+      .intro { align-items: start; flex-direction: column; margin-bottom: 20px; }
+      .toolbar { width: 100%; }
+      .toolbar .button { flex: 1; justify-content: center; }
+      .board { grid-template-columns: repeat(6, minmax(235px, 82vw)); margin-right: -16px; padding-right: 16px; }
+      .board-meta { align-items: start; gap: 10px; }
+      .experiment { text-align: right; }
+      .idea-panel { grid-template-columns: 1fr; }
+      .idea { padding: 13px 15px; }
+      .hint { text-align: left; line-height: 1.5; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">✓</span><span>Kanban <span class="crumb">/ Board</span></span></div>
+    <div class="top-right"><span class="help">Design preview · sample tickets</span><span class="avatar">SM</span></div>
+  </header>
+  <main class="page">
+    <section class="intro">
+      <div>
+        <p class="kicker">Board concept · nested tasks</p>
+        <h1>French app</h1>
+        <p class="subtitle">A quieter board when a ticket has a few moving parts.</p>
+      </div>
+      <div class="toolbar">
+        <button class="button" id="expand-all" type="button">↕ <span>Expand all</span></button>
+        <button class="button primary" type="button" id="new-ticket">＋ New ticket</button>
+      </div>
+    </section>
+    <div class="board-meta"><span><strong>All work</strong> &nbsp;·&nbsp; 14 tickets</span><span class="experiment"><i class="dot"></i> Subtasks group with their parent in the same column</span></div>
+    <section class="board" aria-label="Kanban board">
+      <section class="column" data-status="todo"><header class="column-head"><span class="col-title"><i class="col-dot"></i>To do</span><span class="count">3</span></header><div class="cards">
+        <article class="card parent">
+          <div class="parent-label">▰ Parent task</div><div class="card-top"><h2>Refresh onboarding flow</h2><span class="menu">···</span></div><p class="description">Make the first lesson feel clear and welcoming.</p>
+          <button class="subtask-toggle" aria-expanded="false" data-count="2"><span class="chevron">▶</span><span class="toggle-label">2 subtasks</span><span class="elsewhere">1 elsewhere</span></button>
+          <div class="children"><div class="child"><div class="child-title">Review current welcome screens</div><div class="child-meta">KAN-204 · To do</div></div><div class="child"><div class="child-title">Draft lesson intro copy</div><div class="child-meta">KAN-205 · To do</div></div></div>
+          <div class="card-foot"><span class="id">KAN-201</span><span class="tag">Product</span></div>
+        </article>
+        <article class="card"><div class="card-top"><h2>Choose audio playback defaults</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-217</span><span class="tag">Audio</span></div></article>
+        <button class="add-card" type="button">＋ Add a ticket</button>
+      </div></section>
+      <section class="column" data-status="ready"><header class="column-head"><span class="col-title"><i class="col-dot"></i>Ready</span><span class="count">3</span></header><div class="cards">
+        <article class="card parent">
+          <div class="parent-label">▰ Parent task</div><div class="card-top"><h2>Build a daily practice reminder</h2><span class="menu">···</span></div><p class="description">Let learners choose when they get a gentle nudge.</p>
+          <button class="subtask-toggle" aria-expanded="false" data-count="2"><span class="chevron">▶</span><span class="toggle-label">2 subtasks</span><span class="elsewhere">1 elsewhere</span></button>
+          <div class="children"><div class="child"><div class="child-title">Add reminder time setting</div><div class="child-meta">KAN-212 · Ready</div></div><div class="child"><div class="child-title">Write reminder notification</div><div class="child-meta">KAN-213 · Ready</div></div></div>
+          <div class="card-foot"><span class="id">KAN-209</span><span class="tag">Mobile</span></div>
+        </article>
+        <article class="card"><div class="card-top"><h2>Review verb list for A1 chapter</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-218</span><span class="tag">Content</span></div></article>
+        <button class="add-card" type="button">＋ Add a ticket</button>
+      </div></section>
+      <section class="column" data-status="progress"><header class="column-head"><span class="col-title"><i class="col-dot"></i>In progress</span><span class="count">2</span></header><div class="cards">
+        <article class="card parent">
+          <div class="parent-label">▰ Parent task</div><div class="card-top"><h2>Improve saved vocabulary review</h2><span class="menu">···</span></div><p class="description">Make it easier to revisit words over time.</p>
+          <button class="subtask-toggle" aria-expanded="false" data-count="1"><span class="chevron">▶</span><span class="toggle-label">1 subtask</span><span class="elsewhere">1 elsewhere</span></button>
+          <div class="children"><div class="child"><div class="child-title">Add saved words to review queue</div><div class="child-meta">KAN-221 · In progress</div></div></div>
+          <div class="card-foot"><span class="id">KAN-220</span><span class="tag">Learning</span></div>
+        </article>
+        <article class="card"><div class="card-top"><h2>Fix keyboard focus in quiz dialog</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-224</span><span class="tag">Accessibility</span></div></article>
+      </div></section>
+      <section class="column" data-status="blocked"><header class="column-head"><span class="col-title"><i class="col-dot"></i>Blocked</span><span class="count">1</span></header><div class="cards">
+        <article class="card"><div class="card-top"><h2>Confirm pronunciation source</h2><span class="menu">···</span></div><p class="description">Waiting on a decision about the voice provider.</p><div class="card-foot"><span class="id">KAN-198</span><span class="tag">Audio</span></div></article>
+      </div></section>
+      <section class="column" data-status="review"><header class="column-head"><span class="col-title"><i class="col-dot"></i>Review</span><span class="count">2</span></header><div class="cards">
+        <article class="card child-card"><div class="parent-label">↳ Subtask · Refresh onboarding flow</div><div class="card-top"><h2>Update progress indicator</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-206</span><span class="tag">Review</span></div></article>
+        <article class="card child-card"><div class="parent-label">↳ Subtask · Build a daily practice reminder</div><div class="card-top"><h2>Check quiet hours behavior</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-214</span><span class="tag">Review</span></div></article>
+      </div></section>
+      <section class="column" data-status="done"><header class="column-head"><span class="col-title"><i class="col-dot"></i>Done</span><span class="count">3</span></header><div class="cards">
+        <article class="card child-card"><div class="parent-label">↳ Subtask · Improve saved vocabulary review</div><div class="card-top"><h2>Define review interval rules</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-222</span><span class="tag">Done</span></div></article>
+        <article class="card"><div class="card-top"><h2>Add French flag to language picker</h2><span class="menu">···</span></div><div class="card-foot"><span class="id">KAN-193</span><span class="tag">UI</span></div></article>
+      </div></section>
+    </section>
+    <section class="idea-panel" aria-label="Design ideas">
+      <article class="idea"><p class="idea-num">01 · Structure</p><h3>One parent, many regular tickets</h3><p>Subtasks keep their own ticket IDs, status, and ordering. A parent is a normal ticket with an optional parent link on its children.</p></article>
+      <article class="idea"><p class="idea-num">02 · Board behavior</p><h3>Collapse only within a column</h3><p>Same-status children tuck under the parent. Children elsewhere remain visible in their own column and are counted on the parent.</p></article>
+      <article class="idea"><p class="idea-num">03 · Fast actions</p><h3>Keep the hierarchy easy to scan</h3><p>Use a clear parent label, a child count, and an indented expand control. Dragging a child still moves that ticket on its own.</p></article>
+    </section>
+    <p class="hint">Try expanding a parent card. On a phone-sized screen, swipe sideways through the columns.</p>
+  </main>
+  <script>
+    const toggles = [...document.querySelectorAll('.subtask-toggle')];
+    function setExpanded(button, expanded) {
+      button.setAttribute('aria-expanded', String(expanded));
+      button.nextElementSibling.classList.toggle('open', expanded);
+      const count = Number(button.dataset.count);
+      button.querySelector('.toggle-label').textContent = expanded
+        ? 'Hide subtasks'
+        : `${count} subtask${count === 1 ? '' : 's'}`;
+    }
+    toggles.forEach(button => button.addEventListener('click', () => {
+      setExpanded(button, button.getAttribute('aria-expanded') !== 'true');
+    }));
+    const expandAll = document.querySelector('#expand-all');
+    expandAll.addEventListener('click', () => {
+      const open = toggles.some(button => button.getAttribute('aria-expanded') !== 'true');
+      toggles.forEach(button => setExpanded(button, open));
+      expandAll.querySelector('span').textContent = open ? 'Collapse all' : 'Expand all';
+    });
+    document.querySelectorAll('#new-ticket, .add-card').forEach(button => button.addEventListener('click', () => {
+      alert('Prototype only — ticket creation is not connected yet.');
+    }));
+  </script>
+</body>
+</html>
