@@ -189,7 +189,7 @@
     <div class="dialog-head"><div><h2 id="dialogTitle">Create a task</h2><p id="dialogSubtitle">New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
     <form class="form" id="createForm">
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
-      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea><p class="field-hint">Paste or drop images here. Images are saved with the description.</p></div>
+      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea><p class="field-hint">Paste, drop, or choose images from your photo library. Images are saved with the description.</p><label class="btn" for="taskImages">Choose images</label><input id="taskImages" type="file" accept="image/*" multiple hidden></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
       <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
@@ -255,6 +255,7 @@
     const form = document.getElementById("createForm");
     const titleInput = document.getElementById("taskTitle");
     const descriptionInput = document.getElementById("taskDescription");
+    const imagePicker = document.getElementById("taskImages");
     const maxImageBytes = 2 * 1024 * 1024;
     const maxImages = 4;
     const statusSelect = document.getElementById("taskStatus");
@@ -296,7 +297,7 @@
     function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
     function renderDescription(value) {
-      const imagePattern = /!\[([^\]]*)\]\((data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})\)/g;
+      const imagePattern = /!\[([^\]]*)\]\((data:image\/(?:png|jpeg|gif|webp|heic|heif|heic-sequence|heif-sequence);base64,[A-Za-z0-9+/]+={0,2})\)/g;
       let html = "";
       let offset = 0;
       for (const match of value.matchAll(imagePattern)) {
@@ -317,7 +318,7 @@
     function readImage(file) {
       return new Promise((resolve, reject) => {
         if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
-          reject(new Error("Use a PNG, JPEG, GIF, or WebP image."));
+          reject(new Error("Use a PNG, JPEG, GIF, WebP, or HEIC image."));
           return;
         }
         if (file.size > maxImageBytes) {
@@ -368,6 +369,11 @@
       if (!files.length) return;
       event.preventDefault();
       insertImages(files);
+    });
+    imagePicker.addEventListener("change", async () => {
+      const files = [...(imagePicker.files || [])];
+      await insertImages(files);
+      imagePicker.value = "";
     });
     function showToast(message) { const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600); }
 
