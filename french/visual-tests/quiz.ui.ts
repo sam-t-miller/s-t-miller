@@ -1,34 +1,51 @@
 import { expect, test } from '@playwright/test';
+import { worldCapitalQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
 for (const width of [320, 1280]) {
-  test(`answer and replay the capitals quiz at ${width}px`, async ({ page }) => {
+  test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('./');
-    await expect(page.getByRole('heading', { name: 'What is the capital of New Zealand?' })).toBeVisible();
+    const heading = page.getByRole('heading');
+    await expect(heading).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     const answer = page.getByRole('textbox', { name: 'Your answer' });
-    const check = page.getByRole('button', { name: 'Check answer' });
     const feedback = page.getByRole('status');
-    await answer.fill('   ');
-    await expect(check).toBeDisabled();
-    await answer.fill('Auckland');
-    await check.click();
-    await expect(feedback).toContainText('Try again');
-    await expect(answer).toBeFocused();
-    await answer.fill(' wellington ');
-    await expect(feedback).toBeEmpty();
-    await answer.press('Enter');
-    await expect(feedback).toHaveText('Correct! The answer is Wellington.');
-    await expect(answer).not.toBeEditable();
+    const progress = page.locator('.progress');
 
-    await page.getByRole('button', { name: 'Play again' }).click();
+    await answer.fill('definitely not a capital');
+    await answer.press('Enter');
+    const firstPrompt = await heading.innerText();
+    const first = worldCapitalQuestions.find(question => question.clues[0].text === firstPrompt);
+    expect(first).toBeDefined();
+    await expect(feedback).toHaveText(`Not quite. The correct answer is ${first!.answer.accepted[0]}.`);
+    await expect(page.getByRole('button', { name: 'Next question' })).toBeVisible();
+    await page.getByRole('button', { name: 'Next question' }).click();
+
+    // A blank submission reveals the answer and still advances through the quiz.
+    await answer.focus();
+    await answer.press('Enter');
+    await expect(feedback).toContainText('The answer is');
+    await page.getByRole('button', { name: 'Next question' }).click();
+
+    for (let index = 2; index < 10; index++) {
+      await expect(progress).toHaveText(`Question ${index + 1} of 10`);
+      const prompt = await heading.innerText();
+      const question = worldCapitalQuestions.find(item => item.clues[0].text === prompt);
+      expect(question).toBeDefined();
+      await answer.fill(question!.answer.accepted[0]);
+      await answer.press('Enter');
+      await expect(feedback).toContainText('Correct!');
+      const buttonName = index === 9 ? 'Start a new quiz' : 'Next question';
+      await page.getByRole('button', { name: buttonName }).click();
+    }
+
     await expect(feedback).toBeEmpty();
     await expect(answer).toHaveValue('');
     await expect(answer).toBeFocused();
     await expect(answer).toBeEditable();
-    await expect(check).toBeDisabled();
+    await expect(progress).toHaveText('Question 1 of 10');
   });
 }

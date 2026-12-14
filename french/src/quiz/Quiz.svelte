@@ -1,31 +1,51 @@
 <script lang="ts">
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import type { Question } from './questions';
+  import { chooseQuizQuestions, type Question } from './questions';
   import landscape from './landscape.svg';
 
-  let { question }: { question: Question } = $props();
+  let { questions: initialQuestions }: { questions: Question[] } = $props();
+  let questions = $state<Question[]>([]);
+  $effect.pre(() => {
+    questions = [...initialQuestions];
+  });
+  let current = $state(0);
+  let question = $derived(questions[current]);
   let input: HTMLInputElement;
   let response = $state('');
-  let result = $state<'correct' | 'incorrect' | undefined>();
+  let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (result === 'correct') {
+    if (result) {
+      if (current === questions.length - 1) {
+        questions = chooseQuizQuestions();
+        current = 0;
+      } else {
+        current++;
+      }
       result = undefined;
       response = '';
       input.focus();
       return;
     }
 
-    if (!response.trim()) return;
+    if (!response.trim()) {
+      result = 'revealed';
+      return;
+    }
     const correct = gradeTypedAnswer(question.answer, response);
     result = correct ? 'correct' : 'incorrect';
     logger.info('quiz', 'graded', { questionId: question.id, correct });
     if (!correct) {
+      result = 'incorrect';
       input.focus();
       input.select();
     }
+  }
+
+  function revealOnEmptyClick() {
+    if (!response.trim() && !result) result = 'revealed';
   }
 </script>
 
@@ -44,7 +64,7 @@
   <article>
     <img src={landscape} alt="" />
     <form onsubmit={submit}>
-      <p class="progress">Question 1 of 1</p>
+      <p class="progress">Question {current + 1} of {questions.length}</p>
       <h1 id="prompt">
         {#each question.clues as clue (clue.id)}
           <span>{clue.text}</span>
@@ -55,6 +75,7 @@
         id="answer"
         bind:this={input}
         bind:value={response}
+        onclick={revealOnEmptyClick}
         oninput={() => result = undefined}
         readonly={result === 'correct'}
         aria-describedby="prompt feedback"
@@ -67,12 +88,14 @@
         {#if result === 'correct'}
           Correct! The answer is {question.answer.accepted[0]}.
         {:else if result === 'incorrect'}
-          Not quite. Try again.
+          Not quite. The correct answer is {question.answer.accepted[0]}.
+        {:else if result === 'revealed'}
+          The answer is {question.answer.accepted[0]}.
         {/if}
       </p>
-      <button disabled={!response.trim()}>
-        {#if result === 'correct'}
-          Play again
+      <button>
+        {#if result}
+          {current === questions.length - 1 ? 'Start a new quiz' : 'Next question'}
         {:else}
           Check answer
           <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
