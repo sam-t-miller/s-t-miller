@@ -110,6 +110,10 @@
     .field input, .field textarea, .field select { width:100%; border:1px solid #dfe3dc; border-radius:8px; padding:10px 11px; color:var(--ink); font-size:12px; }
     .field :is(input, textarea, select):focus { outline:2px solid #75a087; outline-offset:1px; }
     .field textarea { min-height:96px; resize:vertical; line-height:1.5; }
+    .field textarea.image-drop-target { border-color:#75a087; outline:2px solid #75a087; outline-offset:1px; background:#f6faf6; }
+    .field-hint { color:var(--muted); font-size:11px; line-height:1.45; margin:6px 0 0; }
+    .card-description:has(img) { display:block; }
+    .card-description img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left; margin-top:5px; border-radius:5px; }
     .dialog-foot, .claim-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:19px; }
     .claim-controls[hidden] { display:none; }
     .form-error { font-size:12px; color:#79542b; margin:0; }
@@ -185,7 +189,7 @@
     <div class="dialog-head"><div><h2 id="dialogTitle">Create a task</h2><p id="dialogSubtitle">New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
     <form class="form" id="createForm">
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
-      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea></div>
+      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea><p class="field-hint">Paste or drop images here. Images are saved with the description.</p></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
       <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
@@ -251,6 +255,8 @@
     const form = document.getElementById("createForm");
     const titleInput = document.getElementById("taskTitle");
     const descriptionInput = document.getElementById("taskDescription");
+    const maxImageBytes = 2 * 1024 * 1024;
+    const maxImages = 4;
     const statusSelect = document.getElementById("taskStatus");
     const prUrlInput = document.getElementById("prUrl");
     const prUrlField = document.getElementById("prUrlField");
@@ -288,6 +294,81 @@
     }, { passive:true });
 
     function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+    function renderDescription(value) {
+      const imagePattern = /!\[([^\]]*)\]\((data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})\)/g;
+      let html = "";
+      let offset = 0;
+      for (const match of value.matchAll(imagePattern)) {
+        html += escapeHtml(value.slice(offset, match.index));
+        html += `<img src="${match[2]}" alt="${escapeHtml(match[1])}" loading="lazy">`;
+        offset = match.index + match[0].length;
+      }
+      return html + escapeHtml(value.slice(offset));
+    }
+
+    function insertTextAtCursor(text) {
+      const start = descriptionInput.selectionStart ?? descriptionInput.value.length;
+      const end = descriptionInput.selectionEnd ?? start;
+      descriptionInput.setRangeText(text, start, end, "end");
+      descriptionInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function readImage(file) {
+      return new Promise((resolve, reject) => {
+        if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
+          reject(new Error("Use a PNG, JPEG, GIF, or WebP image."));
+          return;
+        }
+        if (file.size > maxImageBytes) {
+          reject(new Error("Each image must be 2 MB or smaller."));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("The image could not be read."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function insertImages(files) {
+      let imageCount = [...descriptionInput.value.matchAll(/!\[[^\]]*\]\(data:image\//g)].length;
+      for (const file of files) {
+        try {
+          if (!file.type.startsWith("image/")) continue;
+          if (imageCount >= maxImages) throw new Error("A task can include up to 4 images.");
+          const dataUrl = await readImage(file);
+          const name = (file.name || "image").replace(/[\[\]\\]/g, "_");
+          insertTextAtCursor(`\n![${name}](${dataUrl})\n`);
+          imageCount += 1;
+        } catch (error) {
+          formError.textContent = error.message;
+          formError.hidden = false;
+        }
+      }
+    }
+
+    descriptionInput.addEventListener("paste", event => {
+      const files = [...(event.clipboardData?.items || [])]
+        .filter(item => item.kind === "file" && item.type.startsWith("image/"))
+        .map(item => item.getAsFile()).filter(Boolean);
+      if (!files.length) return;
+      event.preventDefault();
+      insertImages(files);
+    });
+    descriptionInput.addEventListener("dragover", event => {
+      if (![...(event.dataTransfer?.items || [])].some(item => item.kind === "file" && item.type.startsWith("image/"))) return;
+      event.preventDefault();
+      descriptionInput.classList.add("image-drop-target");
+    });
+    descriptionInput.addEventListener("dragleave", () => descriptionInput.classList.remove("image-drop-target"));
+    descriptionInput.addEventListener("drop", event => {
+      descriptionInput.classList.remove("image-drop-target");
+      const files = [...(event.dataTransfer?.files || [])].filter(file => file.type.startsWith("image/"));
+      if (!files.length) return;
+      event.preventDefault();
+      insertImages(files);
+    });
     function showToast(message) { const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600); }
 
     async function request(path, { method = "GET", body } = {}) {
@@ -401,7 +482,7 @@
       board.innerHTML=statuses.map(status=>{
         const list=columnTickets(status.id);
         const cards=list.map(t=>`<article class="card" draggable="true" data-id="${escapeHtml(t.id)}" tabindex="0" role="button" aria-label="Edit ${escapeHtml(t.title)}">
-          <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more" aria-hidden="true">···</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${escapeHtml(t.description)}</p>
+          <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more" aria-hidden="true">···</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${renderDescription(t.description)}</p>
           <div class="card-foot">${t.claimed_by?`<span class="assignee" title="Claimed by ${escapeHtml(t.claimed_by)}">${escapeHtml(t.claimed_by.slice(0,2).toUpperCase())}</span>`:`<span class="ticket-id">${status.id==="ready"?"Ready to pick up":""}</span>`}${t.claim_expires_at?`<span class="lease">Lease active</span>`:""}</div></article>`).join("");
         return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${list.length}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Create a task" aria-label="Create task"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards||`<div class="empty">Drop a task here</div>`}</div></section>`;
       }).join("");
