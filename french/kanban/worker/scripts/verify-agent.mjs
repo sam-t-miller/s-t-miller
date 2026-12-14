@@ -3,7 +3,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const storage = await mkdtemp(join(tmpdir(), 'kanban-agent-'));
@@ -15,7 +14,6 @@ const registryPath = '/kanban/api/agent-tokens';
 const adminEmail = 'board-owner@example.com';
 const workerName = 'kanban-stage-1';
 const leaseMs = 24 * 60 * 60 * 1000;
-const readRetryDelaysMs = [250, 500, 1000, 2000, 4000];
 
 function localRuntime(email) {
   return new Miniflare(convertV4MiniflareOptions({
@@ -54,19 +52,10 @@ function localRuntime(email) {
 
 let runtime;
 async function send(path, { method = 'GET', headers, body, base = origin } = {}) {
-  for (let attempt = 0; ; attempt += 1) {
-    const response = await runtime.dispatchFetch(base + path, { method, headers, body });
-    assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
-    const result = { status: response.status, body: await response.json() };
-    // Miniflare can briefly return a DO transport 503 while SQLite state settles.
-    // Retry only idempotent reads; keep persistent failures visible to the suite.
-    if (method === 'GET' && result.status === 503 && result.body.error === 'service_unavailable' && attempt < readRetryDelaysMs.length) {
-      await delay(readRetryDelaysMs[attempt]);
-      continue;
-    }
-    return result;
-  }
+  const response = await runtime.dispatchFetch(base + path, { method, headers, body });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+  return { status: response.status, body: await response.json() };
 }
 
 async function requireStatus(expected, path, options) {
@@ -104,7 +93,7 @@ try {
   const [alpha, , gamma, delta] = tickets;
   await requireStatus(200, boardPath + '/' + gamma.id, ownerWrite('PATCH', { before_id: alpha.id }));
 
-  const sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
+  let sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
   async function issue(agentId, scopes) {
     const credential = await requireStatus(201, registryPath, ownerWrite('POST', { agent_id: agentId, scopes }));
     assert.match(credential.token, /^[0-9a-f]{64}$/);
@@ -138,6 +127,11 @@ try {
   await sql.exec('DROP INDEX request_idempotency_by_age');
   await sql.exec('ALTER TABLE tickets DROP COLUMN resume_agent_id');
   await sql.exec('DELETE FROM schema_migrations WHERE version>=2');
+  // Restart the runtime so the migration runs on a fresh Durable Object
+  // instance, as it does after a Worker deploy or process restart.
+  await runtime.dispose();
+  runtime = localRuntime(adminEmail);
+  sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
   assert.deepEqual(titleOrder(await ready(readOnly)), ['Gamma', 'Alpha', 'Beta', 'Delta']);
   assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 3);
 
