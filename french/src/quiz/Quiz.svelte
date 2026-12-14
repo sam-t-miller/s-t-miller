@@ -234,7 +234,7 @@
     cursor: pointer;
   }
   button.quiz-submit { min-height: 2.75rem; padding-block: .65rem; line-height: 1.2; white-space: nowrap; flex-wrap: nowrap; }
-  button.quiz-submit svg { flex: 0 0 auto; }
+  button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
 </style>
