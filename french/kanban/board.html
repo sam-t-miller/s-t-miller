@@ -185,6 +185,7 @@
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
       <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
+      <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
       <p class="form-error" id="formError" role="alert" hidden></p>
       <div class="claim-controls" id="claimControls" hidden>
@@ -245,6 +246,9 @@
     const titleInput = document.getElementById("taskTitle");
     const descriptionInput = document.getElementById("taskDescription");
     const statusSelect = document.getElementById("taskStatus");
+    const prUrlInput = document.getElementById("prUrl");
+    const prUrlField = document.getElementById("prUrlField");
+    const prLink = document.getElementById("prLink");
     const positionSelect = document.getElementById("taskPosition");
     const saveButton = document.getElementById("saveTask");
     const closeButton = document.getElementById("closeDialog");
@@ -476,7 +480,10 @@
       if (!editingTicket) return;
       titleInput.value = editingTicket.title;
       descriptionInput.value = editingTicket.description;
+      prUrlInput.value = editingTicket.pr_url || "";
+      syncPrLink();
       statusSelect.value = editingTicket.status;
+      prUrlField.hidden = statusSelect.value !== "review";
       document.getElementById("statusField").hidden = false;
       document.getElementById("positionField").hidden = false;
       updatePositionOptions();
@@ -504,6 +511,15 @@
     newButton.addEventListener("click", openCreate);
     document.getElementById("refreshBtn").addEventListener("click", refreshManually);
     statusSelect.addEventListener("change", updatePositionOptions);
+    statusSelect.addEventListener("change", () => { prUrlField.hidden = statusSelect.value !== "review"; });
+    prUrlInput.addEventListener("input", syncPrLink);
+
+    function syncPrLink() {
+      const url = prUrlInput.value.trim();
+      const valid = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#].*)?$/.test(url);
+      prLink.hidden = !valid;
+      if (valid) prLink.href = url;
+    }
     closeButton.addEventListener("click", () => dialog.close());
     cancelButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
@@ -550,6 +566,7 @@
       }
       if (title !== ticket?.title) body.title = title;
       if (description !== ticket?.description) body.description = description;
+      if (ticket && prUrlInput.value.trim() !== (ticket.pr_url || "")) body.pr_url = prUrlInput.value.trim();
       if (ticket && (status !== ticket.status || position)) body.status = status;
       if (ticket && position === "bottom") {
         body.after_id = columnTickets(status, ticket.id).at(-1)?.id;

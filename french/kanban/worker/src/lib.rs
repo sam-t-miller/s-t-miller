@@ -148,6 +148,7 @@ struct CreateTicket { title: String, description: String }
 struct UpdateTicket {
     title: Option<String>,
     description: Option<String>,
+    pr_url: Option<String>,
     status: Option<String>,
     before_id: Option<String>,
     after_id: Option<String>,
@@ -158,6 +159,8 @@ struct Ticket {
     id: String,
     title: String,
     description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pr_url: Option<String>,
     status: String,
     position: i64,
     created_at: i64,
@@ -174,6 +177,17 @@ fn is_ticket_id(id: &str) -> bool {
     id.len() == 36 && id.bytes().enumerate().all(|(index, byte)| {
         if matches!(index, 8 | 13 | 18 | 23) { byte == b'-' } else { byte.is_ascii_hexdigit() }
     })
+}
+
+fn valid_pr_url(value: &str) -> bool {
+    let Some(path) = value.strip_prefix("https://github.com/") else { return false; };
+    let mut segments = path.split('/');
+    let owner = segments.next().unwrap_or_default();
+    let repository = segments.next().unwrap_or_default();
+    let pull_marker = segments.next().unwrap_or_default();
+    let number = segments.next().unwrap_or_default().split(|character| matches!(character, '/' | '?' | '#')).next().unwrap_or_default();
+    !owner.is_empty() && !repository.is_empty() && pull_marker == "pull"
+        && !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn new_id() -> Result<String> {
@@ -221,7 +235,7 @@ impl DurableObject for Board {
             let tickets: Vec<Ticket> = self.transaction_sync(|board| {
                 board.expire_claims(now_ms())?;
                 board.sql.exec(
-                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id FROM tickets ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 WHEN 'review' THEN 4 ELSE 5 END, position, id",
+                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 WHEN 'review' THEN 4 ELSE 5 END, position, id",
                     None,
                 )?.to_array()
             })?;
@@ -295,6 +309,10 @@ impl Board {
             )?;
             self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (3, ?)", Some(vec![now_ms().into()]))?;
         }
+        if version < 4 {
+            self.sql.exec("ALTER TABLE tickets ADD COLUMN pr_url TEXT", None)?;
+            self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (4, ?)", Some(vec![now_ms().into()]))?;
+        }
         Ok(())
     }
 
@@ -340,8 +358,8 @@ impl Board {
     }
 
     fn update(&self, id: &str, input: UpdateTicket) -> Result<Response> {
-        if input.title.as_ref().is_some_and(|s| s.trim().is_empty() || s.chars().count() > 120) || input.description.as_ref().is_some_and(|s| s.trim().is_empty()) {
-            return api_error(400, "invalid_ticket", "Title and description must contain text; title is limited to 120 characters.");
+        if input.title.as_ref().is_some_and(|s| s.trim().is_empty() || s.chars().count() > 120) || input.description.as_ref().is_some_and(|s| s.trim().is_empty()) || input.pr_url.as_ref().is_some_and(|s| !valid_pr_url(s.trim())) {
+            return api_error(400, "invalid_ticket", "Title and description must contain text, title is limited to 120 characters, and pull request URLs must point to a GitHub pull request.");
         }
         let ticket_id = id.to_string();
         self.transaction_sync(move |board| board.update_inner(&ticket_id, input))
@@ -390,7 +408,8 @@ impl Board {
             }
             let title = input.title.as_deref().map(str::trim).unwrap_or(&ticket.title);
             let description = input.description.as_deref().map(str::trim).unwrap_or(&ticket.description);
-            self.sql.exec("UPDATE tickets SET title=?, description=?, status=?, position=?, updated_at=? WHERE id=?", Some(vec![title.into(), description.into(), status.into(), position.into(), now.into(), id.into()]))?;
+            let pr_url = input.pr_url.as_ref().map(|value| value.trim().to_string()).unwrap_or_else(|| ticket.pr_url.clone().unwrap_or_default());
+            self.sql.exec("UPDATE tickets SET title=?, description=?, status=?, position=?, pr_url=CASE WHEN ?='' THEN NULL ELSE ? END, updated_at=? WHERE id=?", Some(vec![title.into(), description.into(), status.into(), position.into(), pr_url.clone().into(), pr_url.into(), now.into(), id.into()]))?;
             self.load_ticket(id)?.ok_or_else(|| Error::RustError("Updated ticket could not be read".into())).and_then(|t| Response::from_json(&t))
         })();
         result
@@ -406,7 +425,7 @@ impl Board {
     }
 
     fn load_ticket(&self, id: &str) -> Result<Option<Ticket>> {
-        let mut rows: Vec<Ticket> = self.sql.exec("SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id FROM tickets WHERE id=?", Some(vec![id.into()]))?.to_array()?;
+        let mut rows: Vec<Ticket> = self.sql.exec("SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url FROM tickets WHERE id=?", Some(vec![id.into()]))?.to_array()?;
         Ok(rows.pop())
     }
 
