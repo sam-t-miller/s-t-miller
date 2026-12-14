@@ -15,6 +15,7 @@ const registryPath = '/kanban/api/agent-tokens';
 const adminEmail = 'board-owner@example.com';
 const workerName = 'kanban-stage-1';
 const leaseMs = 24 * 60 * 60 * 1000;
+const readRetryDelaysMs = [250, 500, 1000, 2000, 4000];
 
 function localRuntime(email) {
   return new Miniflare(convertV4MiniflareOptions({
@@ -60,8 +61,8 @@ async function send(path, { method = 'GET', headers, body, base = origin } = {})
     const result = { status: response.status, body: await response.json() };
     // Miniflare can briefly return a DO transport 503 while SQLite state settles.
     // Retry only idempotent reads; keep persistent failures visible to the suite.
-    if (method === 'GET' && result.status === 503 && result.body.error === 'service_unavailable' && attempt < 3) {
-      await delay([100, 250, 500][attempt]);
+    if (method === 'GET' && result.status === 503 && result.body.error === 'service_unavailable' && attempt < readRetryDelaysMs.length) {
+      await delay(readRetryDelaysMs[attempt]);
       continue;
     }
     return result;
