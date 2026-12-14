@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { worldCapitalQuestions } from '../src/quiz/questions';
+import { worldCapitalQuestions, worldFlagQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -10,6 +10,8 @@ for (const width of [320, 1280]) {
     const heading = page.getByRole('heading');
     await expect(heading).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.getByLabel('Category').selectOption('world-capitals');
+    await page.getByRole('button', { name: 'Start quiz' }).click();
 
     const answer = page.getByRole('textbox', { name: 'Your answer' });
     const feedback = page.getByRole('status');
@@ -50,5 +52,28 @@ for (const width of [320, 1280]) {
     await expect(answer).toHaveValue('');
     await expect(answer).toBeEditable();
     await expect(progress).toHaveText('Question 1 of 10');
+    await page.getByRole('button', { name: 'Change category' }).click();
+    await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
+    await page.getByLabel('Category').selectOption('world-flags');
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await expect(page.getByRole('img', { name: 'Country flag' })).toBeVisible();
   });
 }
+
+test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Category').selectOption('world-flags');
+  await page.getByRole('button', { name: 'Start quiz' }).click();
+
+  const flag = page.getByRole('img', { name: 'Country flag' });
+  await expect(flag).toBeVisible();
+  const source = await flag.getAttribute('src');
+  const question = worldFlagQuestions.find(item => source?.endsWith(`/${item.flagCode}.png`));
+  expect(question).toBeDefined();
+
+  await page.getByRole('textbox', { name: 'Your answer' }).fill(question!.answer.accepted[0].toUpperCase());
+  await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
+  await expect(page.getByRole('status')).toContainText('Correct!');
+  await page.getByRole('button', { name: 'Change category' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
+});

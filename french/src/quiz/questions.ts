@@ -1,4 +1,5 @@
 import { capitals } from './capitals';
+import { countryCodes } from './flags';
 
 export interface Category {
   readonly id: string;
@@ -22,11 +23,18 @@ export interface Question {
   readonly category: Category;
   readonly clues: readonly [TextClue, ...TextClue[]];
   readonly answer: TypedAnswer;
+  readonly flagCode?: string;
 }
 
 const worldCapitals: Category = {
   id: 'world-capitals',
   name: 'World capitals',
+  metacategory: { id: 'geography', name: 'Geography' },
+};
+
+export const worldFlags: Category = {
+  id: 'world-flags',
+  name: 'World flags',
   metacategory: { id: 'geography', name: 'Geography' },
 };
 
@@ -44,10 +52,28 @@ export const worldCapitalQuestions: readonly Question[] = Array.from(
   },
 );
 
+export const worldFlagQuestions: readonly Question[] = capitals.filter((_, index) => index % 2 === 0).map(country => {
+  const code = countryCodes[country];
+  if (!code) throw new Error(`Missing ISO country code for ${country}`);
+  return {
+    id: `flag-${code.toLowerCase()}`,
+    category: worldFlags,
+    flagCode: code.toLowerCase(),
+    clues: [{ id: 'country-flag', kind: 'text', text: `Which country does this flag belong to?` }] as const,
+    answer: { kind: 'typed', accepted: [country] as const },
+  } satisfies Question;
+});
+
+export const quizCategories = [worldCapitals, worldFlags] as const;
+export const allQuizQuestions: readonly Question[] = [...worldCapitalQuestions, ...worldFlagQuestions];
+
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
-export function chooseQuizQuestions(count = 10, random = Math.random): Question[] {
-  const shuffled = [...worldCapitalQuestions];
+export function chooseQuizQuestions(count = 10, random = Math.random, categoryId = 'world-capitals'): Question[] {
+  const pool = categoryId === 'random'
+    ? allQuizQuestions
+    : allQuizQuestions.filter(question => question.category.id === categoryId);
+  const shuffled = [...pool];
   for (let index = shuffled.length - 1; index > 0; index--) {
     const other = Math.floor(random() * (index + 1));
     [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
