@@ -4,42 +4,46 @@ export { Board } from "./index.js";
 
 let signingKeys;
 
-async function accessEmail(request, { PREVIEW_ACCESS_TEAM, PREVIEW_ACCESS_AUD }) {
+async function verifyAccess(request, { PREVIEW_ACCESS_TEAM, PREVIEW_ACCESS_AUD }) {
   const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!assertion || assertion.length > 8192) return null;
+  if (!assertion) return { failure: "missing" };
+  if (assertion.length > 8192) return { failure: "format" };
 
   const parts = assertion.split(".");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3) return { failure: "format" };
   const [header, payload, signature] = parts;
   const decode = (value) => Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (byte) => byte.charCodeAt(0));
   const json = (value) => JSON.parse(new TextDecoder().decode(decode(value)));
   const issuer = `https://${PREVIEW_ACCESS_TEAM}.cloudflareaccess.com`;
+  let stage = "format";
   try {
     const { alg, kid } = json(header);
     const claims = json(payload);
     const now = Date.now() / 1000;
-    if (
-      alg !== "RS256" || typeof kid !== "string" || claims.iss !== issuer ||
-      !Array.isArray(claims.aud) || !claims.aud.includes(PREVIEW_ACCESS_AUD) ||
-      !Number.isFinite(claims.exp) || claims.exp <= now ||
-      (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf > now)) ||
-      typeof claims.email !== "string" || !claims.email
-    ) return null;
+    if (alg !== "RS256" || typeof kid !== "string") return { failure: "format" };
+    if (claims.iss !== issuer) return { failure: "issuer" };
+    if (!Array.isArray(claims.aud) || !claims.aud.includes(PREVIEW_ACCESS_AUD)) return { failure: "audience" };
+    if (!Number.isFinite(claims.exp) || claims.exp <= now) return { failure: "expiry" };
+    if (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf > now)) return { failure: "start-time" };
+    if (typeof claims.email !== "string" || !claims.email) return { failure: "email" };
 
+    stage = "signing-keys";
     if (signingKeys?.issuer !== issuer || signingKeys.expires < now || !signingKeys.keys.some((key) => key.kid === kid)) {
       const response = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: "error" });
-      if (!response.ok) return null;
+      if (!response.ok) return { failure: stage };
       const { keys } = await response.json();
       signingKeys = { issuer, keys, expires: now + 300 };
     }
     const jwk = signingKeys.keys.find((key) => key.kid === kid);
-    if (!jwk) return null;
+    if (!jwk) return { failure: stage };
     const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
     const key = await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
+    stage = "signature";
     const signed = new TextEncoder().encode(`${header}.${payload}`);
-    return await crypto.subtle.verify(algorithm, key, decode(signature), signed) ? claims.email : null;
+    if (!await crypto.subtle.verify(algorithm, key, decode(signature), signed)) return { failure: stage };
+    return { email: claims.email };
   } catch {
-    return null;
+    return { failure: stage };
   }
 }
 
@@ -50,11 +54,12 @@ export default {
       return kanban.fetch(request, env, ctx);
     }
     if (pathname.startsWith("/kanban/api/")) {
-      const email = await accessEmail(request, env);
+      const { email, failure } = await verifyAccess(request, env);
       if (!email) {
-        const message = request.headers.has("Cf-Access-Jwt-Assertion")
-          ? "The preview could not verify your sign-in. Check the Cloudflare Access team and audience for this preview."
-          : "Cloudflare Access did not supply a sign-in. Check that Access protects this Worker’s previews, then reload the board.";
+        // Report only the failed check, never the assertion or its claims.
+        const message = failure === "missing"
+          ? "Cloudflare Access did not supply a sign-in. Check that Access protects this Worker’s previews, then reload the board."
+          : `The preview could not verify your sign-in (Access check: ${failure}).`;
         return Response.json({ error: "preview_access_unavailable", message }, {
           status: 403,
           headers: { "Cache-Control": "no-store" },
