@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const storage = await mkdtemp(join(tmpdir(), 'kanban-agent-'));
@@ -52,10 +53,19 @@ function localRuntime(email) {
 
 let runtime;
 async function send(path, { method = 'GET', headers, body, base = origin } = {}) {
-  const response = await runtime.dispatchFetch(base + path, { method, headers, body });
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
-  return { status: response.status, body: await response.json() };
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await runtime.dispatchFetch(base + path, { method, headers, body });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+    const result = { status: response.status, body: await response.json() };
+    // Miniflare can briefly return a DO transport 503 while SQLite state settles.
+    // Retry only idempotent reads; keep persistent failures visible to the suite.
+    if (method === 'GET' && result.status === 503 && result.body.error === 'service_unavailable' && attempt < 3) {
+      await delay([100, 250, 500][attempt]);
+      continue;
+    }
+    return result;
+  }
 }
 
 async function requireStatus(expected, path, options) {
