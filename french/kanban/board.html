@@ -112,6 +112,13 @@
     .field textarea { min-height:96px; resize:vertical; line-height:1.5; }
     .field textarea.image-drop-target { border-color:#75a087; outline:2px solid #75a087; outline-offset:1px; background:#f6faf6; }
     .field-hint { color:var(--muted); font-size:11px; line-height:1.45; margin:6px 0 0; }
+    .image-attachments { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; margin-top:10px; }
+    .image-attachments[hidden], .image-upload-status[hidden] { display:none; }
+    .image-attachment { min-width:0; display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center; gap:8px; padding:6px; border:1px solid var(--line); border-radius:8px; background:#fbfcfa; }
+    .image-attachment img { width:42px; height:42px; object-fit:cover; border-radius:5px; background:#eef0eb; }
+    .image-attachment-name { min-width:0; overflow:hidden; color:#525a55; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+    .image-attachment button { grid-column:1/-1; min-height:28px; border:1px solid #e2e5df; border-radius:6px; background:#fff; color:#59625c; font-size:10px; }
+    .image-upload-status { margin:7px 0 0; color:var(--muted); font-size:11px; }
     .card-description:has(img) { display:block; }
     .card-description img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left; margin-top:5px; border-radius:5px; }
     .dialog-foot, .claim-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:19px; }
@@ -189,7 +196,7 @@
     <div class="dialog-head"><div><h2 id="dialogTitle">Create a task</h2><p id="dialogSubtitle">New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
     <form class="form" id="createForm">
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
-      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description" required></textarea><p class="field-hint">Paste, drop, or choose images from your photo library. Images are saved with the description.</p><label class="btn" for="taskImages">Choose images</label><input id="taskImages" type="file" accept="image/*" multiple hidden></div>
+      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description"></textarea><p class="field-hint">Paste, drop, or choose images from your photo library. Images are saved with the description.</p><label class="btn" for="taskImages">Choose images</label><input id="taskImages" type="file" accept="image/*" multiple hidden><div class="image-attachments" id="imageAttachments" role="list" aria-label="Attached images" hidden></div><p class="image-upload-status" id="imageUploadStatus" role="status" tabindex="-1" hidden></p></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
       <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
@@ -256,8 +263,12 @@
     const titleInput = document.getElementById("taskTitle");
     const descriptionInput = document.getElementById("taskDescription");
     const imagePicker = document.getElementById("taskImages");
+    const imageAttachments = document.getElementById("imageAttachments");
+    const imageUploadStatus = document.getElementById("imageUploadStatus");
     const maxImageBytes = 2 * 1024 * 1024;
     const maxImages = 4;
+    let attachments = [];
+    let pendingImageReads = 0;
     const statusSelect = document.getElementById("taskStatus");
     const prUrlInput = document.getElementById("prUrl");
     const prUrlField = document.getElementById("prUrlField");
@@ -308,17 +319,53 @@
       return html + escapeHtml(value.slice(offset));
     }
 
-    function insertTextAtCursor(text) {
-      const start = descriptionInput.selectionStart ?? descriptionInput.value.length;
-      const end = descriptionInput.selectionEnd ?? start;
-      descriptionInput.setRangeText(text, start, end, "end");
-      descriptionInput.dispatchEvent(new Event("input", { bubbles: true }));
+    function extractAttachments(description) {
+      const pattern = /!\[([^\]]*)\]\((data:image\/(?:png|jpeg|gif|webp|heic|heif|heic-sequence|heif-sequence);base64,[A-Za-z0-9+/]+={0,2})\)/g;
+      const found = [];
+      const text = description.replace(pattern, (_match, name, dataUrl) => {
+        found.push({ name, dataUrl });
+        return "";
+      }).replace(/\n{3,}/g, "\n\n").trim();
+      return { text, attachments: found };
+    }
+
+    function savedDescription() {
+      const text = descriptionInput.value.trim();
+      const images = attachments.map(({ name, dataUrl }) => `![${name}](${dataUrl})`);
+      return [text, ...images].filter(Boolean).join("\n\n");
+    }
+
+    function renderAttachments() {
+      imageAttachments.replaceChildren();
+      imageAttachments.hidden = attachments.length === 0;
+      for (const [index, attachment] of attachments.entries()) {
+        const item = document.createElement("div");
+        item.className = "image-attachment";
+        item.setAttribute("role", "listitem");
+        const preview = document.createElement("img");
+        preview.src = attachment.dataUrl;
+        preview.alt = "";
+        const name = document.createElement("span");
+        name.className = "image-attachment-name";
+        name.textContent = attachment.name || `Image ${index + 1}`;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remove image";
+        remove.setAttribute("aria-label", `Remove ${attachment.name || `image ${index + 1}`}`);
+        remove.addEventListener("click", () => {
+          attachments.splice(index, 1);
+          renderAttachments();
+          syncControls();
+        });
+        item.append(preview, name, remove);
+        imageAttachments.append(item);
+      }
     }
 
     function readImage(file) {
       return new Promise((resolve, reject) => {
         if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
-          reject(new Error("Use a PNG, JPEG, GIF, WebP, or HEIC image."));
+          reject(new Error("Use a PNG, JPEG, GIF, or WebP image."));
           return;
         }
         if (file.size > maxImageBytes) {
@@ -333,20 +380,36 @@
     }
 
     async function insertImages(files) {
-      let imageCount = [...descriptionInput.value.matchAll(/!\[[^\]]*\]\(data:image\//g)].length;
-      for (const file of files) {
-        try {
-          if (!file.type.startsWith("image/")) continue;
-          if (imageCount >= maxImages) throw new Error("A task can include up to 4 images.");
-          const dataUrl = await readImage(file);
-          const name = (file.name || "image").replace(/[\[\]\\]/g, "_");
-          insertTextAtCursor(`\n![${name}](${dataUrl})\n`);
-          imageCount += 1;
-        } catch (error) {
-          formError.textContent = error.message;
+      const selected = files.filter(file => file.type.startsWith("image/"));
+      if (!selected.length) return;
+      formError.hidden = true;
+      const room = Math.max(0, maxImages - attachments.length - pendingImageReads);
+      const accepted = selected.slice(0, room);
+      if (accepted.length < selected.length) {
+        formError.textContent = `A task can include up to ${maxImages} images.`;
+        formError.hidden = false;
+      }
+      if (!accepted.length) return;
+
+      pendingImageReads += accepted.length;
+      imageUploadStatus.textContent = `Preparing ${accepted.length} image${accepted.length === 1 ? "" : "s"}…`;
+      imageUploadStatus.hidden = false;
+      syncControls();
+      const results = await Promise.allSettled(accepted.map(async file => {
+        const dataUrl = await readImage(file);
+        return { name: (file.name || "image").replace(/[\[\]\\]/g, "_"), dataUrl };
+      }));
+      for (const result of results) {
+        if (result.status === "fulfilled") attachments.push(result.value);
+        else {
+          formError.textContent = result.reason.message;
           formError.hidden = false;
         }
       }
+      pendingImageReads -= accepted.length;
+      imageUploadStatus.hidden = pendingImageReads === 0;
+      renderAttachments();
+      syncControls();
     }
 
     descriptionInput.addEventListener("paste", event => {
@@ -372,6 +435,7 @@
     });
     imagePicker.addEventListener("change", async () => {
       const files = [...(imagePicker.files || [])];
+      if (files.length) descriptionInput.focus();
       await insertImages(files);
       imagePicker.value = "";
     });
@@ -419,9 +483,10 @@
       board.classList.toggle("board-stale", !boardReady && !boardError.hidden);
       board.classList.toggle("board-pending", saving);
       newButton.disabled = !boardReady || saving;
-      saveButton.disabled = saving;
-      closeButton.disabled = saving;
-      cancelButton.disabled = saving;
+      saveButton.disabled = saving || pendingImageReads > 0;
+      closeButton.disabled = saving || pendingImageReads > 0;
+      cancelButton.disabled = saving || pendingImageReads > 0;
+      imagePicker.disabled = saving;
       resumeClaim.disabled = saving;
       releaseClaim.disabled = saving;
       syncAgentTokenAvailability();
@@ -611,6 +676,10 @@
     function openCreate() {
       editingTicket = null;
       form.reset();
+      attachments = [];
+      pendingImageReads = 0;
+      imageUploadStatus.hidden = true;
+      renderAttachments();
       document.getElementById("statusField").hidden = true;
       document.getElementById("positionField").hidden = true;
       showDialog("Create a task", "New tasks are added to the bottom of Ready.");
@@ -620,7 +689,12 @@
       editingTicket = tickets.find(ticket => ticket.id === id);
       if (!editingTicket) return;
       titleInput.value = editingTicket.title;
-      descriptionInput.value = editingTicket.description;
+      const extracted = extractAttachments(editingTicket.description);
+      descriptionInput.value = extracted.text;
+      attachments = extracted.attachments;
+      pendingImageReads = 0;
+      imageUploadStatus.hidden = true;
+      renderAttachments();
       prUrlInput.value = editingTicket.pr_url || "";
       syncPrLink();
       statusSelect.value = editingTicket.status;
@@ -663,14 +737,14 @@
     }
     closeButton.addEventListener("click", () => dialog.close());
     cancelButton.addEventListener("click", () => dialog.close());
-    dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
+    dialog.addEventListener("cancel", event => { if (saving || pendingImageReads > 0) event.preventDefault(); });
     resumeClaim.addEventListener("click", () => changeClaim("resume", "Agent resumed"));
     releaseClaim.addEventListener("click", () => changeClaim("release", "Task released to Ready"));
 
     async function changeClaim(action, message) {
       if (saving || !editingTicket) return;
       formError.hidden = true;
-      if (titleInput.value.trim() !== editingTicket.title || descriptionInput.value.trim() !== editingTicket.description ||
+      if (titleInput.value.trim() !== editingTicket.title || savedDescription() !== editingTicket.description ||
           statusSelect.value !== editingTicket.status || positionSelect.value) {
         formError.textContent = "Save your edits before changing the claim.";
         formError.hidden = false;
@@ -693,16 +767,17 @@
       if (saving) return;
       const ticket = editingTicket;
       const title = titleInput.value.trim();
-      const description = descriptionInput.value.trim();
+      const description = savedDescription();
       const status = statusSelect.value;
       const position = positionSelect.value;
       const body = {};
 
       formError.hidden = true;
-      if (!title || !description) {
-        formError.textContent = "Enter a title and description.";
+      if (!title || !description || pendingImageReads > 0) {
+        formError.textContent = pendingImageReads > 0 ? "Wait for the images to finish preparing." : "Enter a title and description, or attach an image.";
         formError.hidden = false;
-        (title ? descriptionInput : titleInput).focus();
+        if (pendingImageReads > 0) imageUploadStatus.focus();
+        else (title ? descriptionInput : titleInput).focus();
         return;
       }
       if (title !== ticket?.title) body.title = title;
