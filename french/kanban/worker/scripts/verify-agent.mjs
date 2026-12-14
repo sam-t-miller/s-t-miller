@@ -93,7 +93,8 @@ try {
   const [alpha, , gamma, delta] = tickets;
   await requireStatus(200, boardPath + '/' + gamma.id, ownerWrite('PATCH', { before_id: alpha.id }));
 
-  const sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
+  let sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
+  const migrationVersion = (await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version;
   async function issue(agentId, scopes) {
     const credential = await requireStatus(201, registryPath, ownerWrite('POST', { agent_id: agentId, scopes }));
     assert.match(credential.token, /^[0-9a-f]{64}$/);
@@ -125,11 +126,18 @@ try {
 
   // Exercise the migration with existing ticket and credential rows.
   await sql.exec('DROP INDEX request_idempotency_by_age');
-  await sql.exec('ALTER TABLE tickets DROP COLUMN resume_agent_id');
-  await sql.exec('ALTER TABLE tickets DROP COLUMN pr_url');
+  for (const column of ['pr_url', 'resume_agent_id']) {
+    const columns = await sql.exec('PRAGMA table_info(tickets)');
+    if (columns.some(entry => entry.name === column)) await sql.exec(`ALTER TABLE tickets DROP COLUMN ${column}`);
+  }
   await sql.exec('DELETE FROM schema_migrations WHERE version>=2');
+  // Restart the runtime so the migration runs on a fresh Durable Object
+  // instance, as it does after a Worker deploy or process restart.
+  await runtime.dispose();
+  runtime = localRuntime(adminEmail);
+  sql = await runtime.unsafeGetDurableObjectStorage(workerName, 'Board', { name: 'kanban-board' });
   assert.deepEqual(titleOrder(await ready(readOnly)), ['Gamma', 'Alpha', 'Beta', 'Delta']);
-  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, 4);
+  assert.equal((await sql.exec('SELECT MAX(version) AS version FROM schema_migrations'))[0].version, migrationVersion);
 
   assert.equal((await requireStatus(401, readyPath)).error, 'invalid_token');
   assert.equal((await requireStatus(401, readyPath, { headers: authorization(revoked.token) })).error, 'invalid_token');
@@ -166,10 +174,15 @@ try {
     claim(agentD, 'same-key'),
   ]);
   const newlyClaimed = pending.filter(result => result.result === 'claimed');
-  assert.deepEqual(newlyClaimed.map(result => result.ticket.title).sort(), ['Alpha', 'Beta']);
-  assert.equal(pending.filter(result => result.result === 'capacity').length, 1);
-  assert.deepEqual(titleOrder(await ready(agentA)), ['Delta']);
-  assert.equal((await requireStatus(409, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'in_progress' }))).error, 'capacity');
+  assert.deepEqual(newlyClaimed.map(result => result.ticket.title).sort(), ['Alpha', 'Beta', 'Delta']);
+  assert.equal(pending.filter(result => result.result === 'capacity').length, 0);
+  assert.deepEqual(titleOrder(await ready(agentA)), []);
+  const epsilon = await requireStatus(201, boardPath, ownerWrite('POST', { title: 'Epsilon', description: 'Local test ticket' }));
+  const zeta = await requireStatus(201, boardPath, ownerWrite('POST', { title: 'Zeta', description: 'Local test ticket' }));
+  const eta = await requireStatus(201, boardPath, ownerWrite('POST', { title: 'Eta', description: 'Local test ticket' }));
+  await requireStatus(200, boardPath + '/' + epsilon.id, ownerWrite('PATCH', { status: 'in_progress' }));
+  assert.equal((await requireStatus(409, boardPath + '/' + zeta.id, ownerWrite('PATCH', { status: 'in_progress' }))).error, 'capacity');
+  assert.equal((await claim(agentB, 'at-capacity')).result, 'capacity');
 
   const paused = await status(agentA, gamma.id, { status: 'blocked' });
   assert.equal(paused.status, 'blocked');
@@ -178,9 +191,9 @@ try {
   assert.equal(paused.resume_agent_id, 'agent-a');
   assert.equal((await lease(agentA, gamma.id, 409)).error, 'not_claimed');
   const ownerAction = (id, action, expected = 200) => requireStatus(expected, boardPath + '/' + id + '/' + action, ownerWrite('POST', {}));
-  await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'in_progress' }));
+  await requireStatus(200, boardPath + '/' + zeta.id, ownerWrite('PATCH', { status: 'in_progress' }));
   assert.equal((await ownerAction(gamma.id, 'resume', 409)).error, 'capacity');
-  await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'ready' }));
+  await requireStatus(200, boardPath + '/' + zeta.id, ownerWrite('PATCH', { status: 'ready' }));
   const resumed = await ownerAction(gamma.id, 'resume');
   const board = await requireStatus(200, boardPath);
   assert.equal(board.find(ticket => ticket.status === 'in_progress').id, gamma.id);
@@ -197,25 +210,25 @@ try {
   assert.equal(released.status, 'ready');
   assert.equal(released.claimed_by, null);
   assert.deepEqual(await ownerAction(gamma.id, 'release'), released);
-  assert.deepEqual(titleOrder(await ready(replacement.token)), ['Delta', 'Gamma']);
+  assert.deepEqual(titleOrder(await ready(replacement.token)), ['Eta', 'Zeta', 'Gamma']);
 
   const claimantById = new Map([[ 'agent-b', agentB ], [ 'agent-c', agentC ], [ 'agent-d', agentD ]]);
   const expiredTicket = newlyClaimed[0].ticket;
   await sql.exec('UPDATE tickets SET claim_expires_at=? WHERE id=?', Date.now(), expiredTicket.id);
   assert.equal((await lease(claimantById.get(expiredTicket.claimed_by), expiredTicket.id, 409)).error, 'not_claimed');
   const afterExpiry = await ready(replacement.token);
-  assert.deepEqual(titleOrder(afterExpiry), ['Delta', 'Gamma', expiredTicket.title]);
+  assert.deepEqual(titleOrder(afterExpiry), ['Eta', 'Zeta', 'Gamma', expiredTicket.title]);
   assert.equal(afterExpiry.at(-1).claim_expires_at, null);
 
   const picked = await claim(replacement.token, 'review-flow');
-  assert.equal(picked.ticket.id, delta.id);
-  const review = await status(replacement.token, delta.id, { status: 'review' });
+  assert.equal(picked.ticket.id, eta.id);
+  const review = await status(replacement.token, eta.id, { status: 'review' });
   assert.equal(review.status, 'review');
   assert.equal(review.claimed_by, null);
-  const done = await requireStatus(200, boardPath + '/' + delta.id, ownerWrite('PATCH', { status: 'done' }));
+  const done = await requireStatus(200, boardPath + '/' + eta.id, ownerWrite('PATCH', { status: 'done' }));
   assert.equal(done.status, 'done');
 
-  for (const id of [gamma.id, expiredTicket.id]) {
+  for (const id of [gamma.id, expiredTicket.id, zeta.id]) {
     await requireStatus(200, boardPath + '/' + id, ownerWrite('PATCH', { status: 'review' }));
   }
   assert.deepEqual(await claim(replacement.token, 'empty'), { result: 'empty' });

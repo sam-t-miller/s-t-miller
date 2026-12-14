@@ -135,6 +135,26 @@ release verification, credentials, and recovery.
 | `POST /kanban/agent-api/claim-next` | `tickets:claim` | JSON with `result` equal to `claimed`, `empty`, or `capacity`. A successful claim includes the ticket and its lease expiry. |
 | `POST /kanban/agent-api/tickets/{id}/lease` | `tickets:renew-claimed` | Renew the caller's live claim for 24 hours and return the ticket. |
 | `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
+| `POST /kanban/agent-api/tickets/{id}/complete-merged` | `tickets:complete-merged` | Move a ticket from Review to Done after its linked pull request is merged; repeated calls for a Done ticket succeed. |
+
+### Complete tickets after a pull request merge
+
+The `Complete Kanban ticket after merge` workflow runs for pull requests
+merged into this repository's `main` branch. Put exactly one line in the PR
+description to link its ticket:
+
+```text
+Kanban ticket: 5f327507-cc9c-49c0-bbba-e6207bced298
+```
+
+The workflow calls the narrow completion endpoint with a dedicated agent token.
+Issue a token for agent ID `github-merged-pr` with only the
+`tickets:complete-merged` scope, then save its 64-character hex token as the
+GitHub Actions repository secret `KANBAN_DONE_TOKEN`. Do not reuse a general
+agent token for this secret. The endpoint accepts only tickets in Review (or
+already Done), so a merged PR cannot complete a ticket that is still in
+progress, Ready, or Blocked. If no ticket marker is present, the workflow exits
+without a board change.
 
 Agents send a 32-byte random token encoded as hexadecimal in the HTTPS Bearer
 header. SQLite holds only the SHA-256 digest of the encoded token alongside its
@@ -189,7 +209,7 @@ browser suite tests this against an older Worker response.
 4. Claim the intended live Ready ticket only after the owner asks. Confirm
    that the owner sees the claim and can resume the same ticket after a Blocked
    transition. The agent moves the ticket to Review when its PR is ready. The
-   owner merges and moves the ticket to Done.
+   owner merges and the linked ticket moves to Done automatically.
 
 To disable machine access, remove the public path override and the exact
 `stmiller.me/kanban/agent-api/*` Worker route. Keep the existing board, owner

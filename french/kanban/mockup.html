@@ -139,7 +139,7 @@
   </div>
   <dialog id="createDialog">
     <div class="dialog-head"><div><h2>Create a task</h2><p>New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
-    <form class="form" id="createForm"><div class="field"><label for="taskTitle">Title <span style="color:#a35c4e">*</span></label><input id="taskTitle" name="title" maxlength="120" required placeholder="What needs to be done?"></div><div class="field"><label for="taskDescription">Description <span style="color:#a35c4e">*</span></label><textarea id="taskDescription" name="description" required placeholder="Add a little context for whoever picks this up…"></textarea></div><p class="limit-note" id="limitNote" hidden>Three tasks are already in progress. You can still add this to Ready.</p><div class="dialog-foot"><button type="button" class="btn" id="cancelDialog">Cancel</button><button class="btn btn-primary" type="submit">Create task</button></div></form>
+    <form class="form" id="createForm"><div class="field"><label for="taskTitle">Title <span style="color:#a35c4e">*</span></label><input id="taskTitle" name="title" maxlength="120" required placeholder="What needs to be done?"></div><div class="field"><label for="taskDescription">Description <span style="color:#a35c4e">*</span></label><textarea id="taskDescription" name="description" required placeholder="Add a little context for whoever is going to pick this up…"></textarea></div><p class="limit-note" id="limitNote" hidden>Five tasks are already in progress. You can still add this to Ready.</p><div class="dialog-foot"><button type="button" class="btn" id="cancelDialog">Cancel</button><button class="btn btn-primary" type="submit">Create task</button></div></form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
@@ -187,10 +187,10 @@
         return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${list.length}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Add a task" aria-label="Add a task to ${status.name}"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards || `<div class="empty">Drop a task here</div>`}</div></section>`;
       }).join("");
       const active = tickets.filter(t => t.status === "in_progress").length;
-      document.getElementById("claimLabel").textContent = active >= 3 ? "At capacity" : `Claim next · ${active}/3`;
-      document.getElementById("claimBtn").disabled = active >= 3 || !tickets.some(t => t.status === "ready");
+      document.getElementById("claimLabel").textContent = active >= 5 ? "At capacity" : `Claim next · ${active}/5`;
+      document.getElementById("claimBtn").disabled = active >= 5 || !tickets.some(t => t.status === "ready");
       document.getElementById("claimBtn").style.opacity = document.getElementById("claimBtn").disabled ? ".55" : "1";
-      document.getElementById("limitNote").hidden = active < 3;
+      document.getElementById("limitNote").hidden = active < 5;
       bindDrag();
       document.querySelectorAll("[data-add]").forEach(btn => btn.addEventListener("click", openCreate));
     }
@@ -232,7 +232,7 @@
       const ready = tickets.filter(t => t.status === "ready").sort((a,b) => (a.order ?? tickets.indexOf(a))-(b.order ?? tickets.indexOf(b)));
       const activeTickets = tickets.filter(t => t.status === "in_progress").sort((a,b) => (a.order ?? tickets.indexOf(a))-(b.order ?? tickets.indexOf(b)));
       const active = activeTickets.length;
-      if (active >= 3) return showToast("Three tasks are already in progress");
+      if (active >= 5) return showToast("Five tasks are already in progress");
       const next = ready[0]; if (!next) return showToast("There are no tasks in Ready");
       next.status = "in_progress"; next.assignee = "SM"; next.lease = "24h lease";
       activeTickets.forEach((t, i) => t.order = i); next.order = active;

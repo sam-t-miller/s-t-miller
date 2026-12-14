@@ -111,6 +111,10 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
             cp CNAME _site/CNAME
           fi
+      - name: Stage quiz under /quiz
+        run: |
+          mkdir -p _site/quiz
+          cp -R src/quiz/dist/. _site/quiz/
       - name: Stage Kanban board under /kanban
         run: |
           mkdir -p _site/kanban

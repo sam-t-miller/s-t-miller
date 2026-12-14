@@ -8,6 +8,8 @@ use worker::*;
 mod agent;
 mod owner;
 
+const IN_PROGRESS_LIMIT: i64 = 5;
+
 fn authorized(ctx: &Context) -> bool {
     let raw: &JsValue = ctx.as_ref().as_ref();
     Reflect::get(raw, &JsValue::from_str("access"))
@@ -335,7 +337,7 @@ impl Board {
             "SELECT COUNT(*) AS count FROM tickets WHERE status='in_progress'",
             None,
         )?.to_array()?;
-        Ok(rows.first().is_some_and(|row| row.count >= 3))
+        Ok(rows.first().is_some_and(|row| row.count >= IN_PROGRESS_LIMIT))
     }
 
     fn create(&self, input: CreateTicket) -> Result<Response> {
@@ -380,7 +382,7 @@ impl Board {
             let mut position = ticket.position;
             if dest.as_str() != ticket.status {
                 if dest.as_str() == "in_progress" && self.in_progress_is_full()? {
-                    return api_error(409, "capacity", "Three tasks are already in progress.");
+                    return api_error(409, "capacity", "Five tasks are already in progress.");
                 }
                 let mut ids = self.ids_for_status(dest.as_str(), Some(id))?;
                 let insertion = if ticket.status == "blocked" && dest.as_str() == "in_progress" { 0 }

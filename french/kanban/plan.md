@@ -17,8 +17,8 @@ The board does not start agents. When the user asks an agent to take work, the a
 - The columns are **To do**, **Ready**, **In progress**, **Blocked**, **Review**, and **Done**. The first column may also be labeled Backlog if that fits better in the UI.
 - Dragging a card changes its workflow status and its position in the destination column.
 - Moving a ticket into To do puts it at the bottom. Moving a ticket from Blocked back to In progress puts it at the top.
-- Agents do not merge pull requests; the user reviews and merges. The user moves a ticket to Done after accepting the work.
-- At most three tickets may be In progress concurrently.
+- Agents do not merge pull requests; the user reviews and merges. A merged PR whose description links the ticket moves it from Review to Done automatically using the dedicated `tickets:complete-merged` capability.
+- At most five tickets may be In progress concurrently.
 - When asked to take the next task, an agent selects the top Ready ticket, claims it, and implements it unless it becomes unsure. If unsure, it stops, moves the ticket to Blocked, and asks the user. Once the user replies, it resumes work on that ticket.
 - Up to three agents may work in parallel, each on a different ticket and branch.
 - Human browser access uses Cloudflare Access with an owner-managed allowlist. Never ship an admin or agent token in browser code.
@@ -63,15 +63,15 @@ The board does not start agents. When the user asks an agent to take work, the a
 
 ### Stage 2 — Define the shared ticket and ordering model
 
-**Complete — 11 December 2026:** see [Stage 2 ticket, ordering, and claim model](stage-2-ticket-model.md). The specification defines the SQLite schema, six-status transitions, deterministic ordering and insertion, lease expiry and renewal, owner release, atomic claim-next behavior, the three-ticket limit, authorization boundaries, and acceptance scenarios. SQLite remains the sole writable source of truth.
+**Complete — 11 December 2026:** see [Stage 2 ticket, ordering, and claim model](stage-2-ticket-model.md). The specification defines the SQLite schema, six-status transitions, deterministic ordering and insertion, lease expiry and renewal, owner release, atomic claim-next behavior, the five-ticket limit, authorization boundaries, and acceptance scenarios. SQLite remains the sole writable source of truth.
 
 - Define the SQLite ticket schema for title, description, status, stable ID, ordering, creation/update times, and claim/lease metadata.
 - Define ordering rules: new tickets at the bottom of Ready; To do moves to the bottom; Blocked → In progress moves to the top.
-- Define an atomic `claim-next` operation that avoids duplicate agent claims and enforces the three-ticket In progress limit, including simultaneous requests.
+- Define an atomic `claim-next` operation that avoids duplicate agent claims and enforces the five-ticket In progress limit, including simultaneous requests.
 - Give claims a renewable 24-hour lease. Agents renew while working; the owner can release a claim at any time; an expired claim returns to Ready so abandoned work can be reclaimed.
 - Define ticket mutation and authorization boundaries for the owner web session and agent tokens.
 
-**Exit criteria:** a written transition/order/claim specification covers the six statuses, tie-breaking and position rules, lease renewal/expiry/release, concurrent claims, and the three-ticket cap; each rule has a concrete acceptance scenario. SQLite is identified as the sole writable source of truth.
+**Exit criteria:** a written transition/order/claim specification covers the six statuses, tie-breaking and position rules, lease renewal/expiry/release, concurrent claims, and the five-ticket cap; each rule has a concrete acceptance scenario. SQLite is identified as the sole writable source of truth.
 
 ### Stage 2a — Migrate the existing POC before continuing
 
@@ -111,10 +111,10 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 
 - Begin only after the Stage 2a migration and Stage 3 board gate are complete. Add the narrow `/kanban/agent-api/*` Worker route and machine authentication without changing frontend hosting.
 - Add repository agent instructions pointing to this plan and describing how to use the Kanban API with an agent token.
-- On an explicit request to take the next task, atomically claim the top Ready ticket, unless three tickets are already In progress.
+- On an explicit request to take the next task, atomically claim the top Ready ticket, unless five tickets are already In progress.
 - Work in an isolated branch/worktree and reference the Kanban ticket ID in the pull request.
 - On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. After the user replies, the owner uses **Resume agent** to grant a new lease on the same ticket. The agent renews that lease before resuming work.
-- Move work to Review when the PR is ready. Leave merging and closing to the user; the user moves the ticket to Done after merge.
+- Move work to Review when the PR is ready. Leave merging and closing to the user; a merged PR moves its linked ticket from Review to Done automatically.
 - Never auto-start an agent just because a ticket is created or moved to Ready.
 
 **Exit criteria:** an agent can claim the correct top ticket, concurrent agents do not exceed three active tasks or duplicate a claim, and ticket status remains accurate through PR review and merge.
@@ -134,7 +134,7 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 - Check ticket creation and initial Ready-at-bottom ordering.
 - Check drag-and-drop status and order, including To do at bottom and Blocked-to-In progress at top.
 - Change status from an authenticated browser and an agent API call; confirm other clients see the update.
-- Check top-of-Ready selection, claim conflicts, and the three-in-progress cap.
+- Check top-of-Ready selection, claim conflicts, and the five-in-progress cap.
 - Check the Blocked → user guidance → resumed work flow and Review → user merge → Done flow.
 - Test login persistence, sign-out, expired/revoked access, offline/network errors, and mobile layout.
 - Measure ordinary Worker router and Durable Object CPU time separately; verify the router stays below the Free plan limit with margin and the object remains within its applicable limit. Test clear failure handling for exhausted request/database quotas.
