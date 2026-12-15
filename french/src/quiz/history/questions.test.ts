@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { headlines } from './headlines';
+import { chooseHistoryQuestions } from './questions';
+
+describe('history quiz', () => {
+  it('covers every year from 1800 to 2026 with distinct, non-spoiling clues', () => {
+    const years = Array.from({ length: 227 }, (_, index) => 1800 + index);
+    expect(Object.keys(headlines).map(Number)).toEqual(years);
+    const all = Object.values(headlines).flat();
+    expect(new Set(all).size).toEqual(all.length);
+    for (const year of years) {
+      const clues = headlines[year];
+      expect(clues.length).toBeGreaterThanOrEqual(5);
+      expect(clues.length).toBeLessThanOrEqual(10);
+      for (const clue of clues) {
+        expect(clue.trim()).not.toBe('');
+        expect(clue).not.toContain(String(year));
+      }
+    }
+  });
+
+  it('draws ten different years with three different headlines each', () => {
+    const questions = chooseHistoryQuestions();
+    expect(questions).toHaveLength(10);
+    expect(new Set(questions.map(q => q.year)).size).toBe(10);
+    for (const { year, clues } of questions) {
+      expect(clues).toHaveLength(3);
+      expect(new Set(clues).size).toBe(3);
+      expect(headlines[year]).toEqual(expect.arrayContaining(clues));
+    }
+  });
+
+  it('can draw both ends of the range and vary the clues for a year', () => {
+    const first = chooseHistoryQuestions(() => 0.9999);
+    expect(first[0]).toEqual({ year: 1800, clues: headlines[1800].slice(0, 3) });
+    const other = chooseHistoryQuestions(() => 0);
+    expect(other[0].year).toBe(first[1].year);
+    expect(other[0].clues).not.toEqual(first[1].clues);
+    let draw = 0;
+    const last = chooseHistoryQuestions(() => draw++ === 0 ? 0 : 0.9999);
+    expect(last[0].year).toBe(2026);
+  });
+});
