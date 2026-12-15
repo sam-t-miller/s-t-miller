@@ -8,11 +8,12 @@
   import randomPatch from './patches/random.svg';
   import flagsPatch from './patches/flags.svg';
   import countriesPatch from './patches/countries.svg';
+  import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
 
   const categoryArt: Record<string, string> = {
     'world-flags': flagsPatch,
-    'world-countries': countriesPatch,
+    'world-countries': mapPatch,
     'world-capitals': capitalsPatch,
   };
   const categoryLabels: Record<string, string> = {
@@ -156,10 +157,15 @@
                   </button>
                 </li>
               {/each}
+              <li>
+                <a class="quiz-tile tile-country-finder" href="/quiz/countries.html">
+                  <span class="tile-art"><img src={countriesPatch} alt="" /></span>
+                  <span class="tile-label">Country finder</span>
+                </a>
+              </li>
             </ul>
           </section>
         {/each}
-        <a class="country-game-link" href="/quiz/countries.html">Try the country finder <span aria-hidden="true">→</span></a>
       </section>
     {:else if finished}
       <section class="results" aria-labelledby="results-heading">
@@ -271,7 +277,6 @@
   form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
-  .country-game-link { display: inline-flex; gap: .5rem; margin: 1rem 0 0; color: #185445; font-weight: 650; text-decoration-thickness: 1px; text-underline-offset: .2em; }
   #setup-heading { margin-bottom: 2.1rem; }
   .category-group + .category-group { margin-top: 2.8rem; }
   .category-heading {
@@ -302,6 +307,7 @@
     isolation: isolate;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
+    width: 100%;
     aspect-ratio: 1;
     padding: clamp(.65rem, 2vw, 1.15rem);
     margin: 0;
@@ -312,6 +318,7 @@
     background: var(--tile-bg);
     box-shadow: 0 3px 0 var(--tile-edge);
     text-align: left;
+    text-decoration: none;
     cursor: pointer;
     transition: translate 160ms ease, box-shadow 160ms ease;
   }
@@ -319,6 +326,7 @@
   .tile-world-flags { --tile-bg: #f6dfd2; --tile-edge: #be8970; --patch-bg: #f4c4a9; }
   .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; --patch-bg: #c8dab8; }
   .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; --patch-bg: #e4d995; }
+  .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; --patch-bg: #b9d8d5; }
   .tile-art {
     position: relative;
     display: grid;

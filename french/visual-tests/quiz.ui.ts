@@ -57,6 +57,18 @@ for (const width of [320, 1280]) {
   });
 }
 
+test('the country finder is an illustrated tile in the four-column quiz grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('./');
+
+  const grid = page.locator('.quiz-tiles');
+  const countryFinder = page.getByRole('link', { name: 'Country finder' });
+  await expect(grid.locator(':scope > li')).toHaveCount(5);
+  await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
+  await expect(countryFinder.locator('img')).toBeVisible();
+  expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
+});
+
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Flags' }).click();
