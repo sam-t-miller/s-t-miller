@@ -318,7 +318,24 @@ impl Board {
         if version < 5 {
             self.sql.exec("DROP INDEX tickets_by_status_order", None)?;
             self.sql.exec("DROP INDEX tickets_by_claim_expiry", None)?;
-            self.sql.exec("CREATE TABLE tickets_v5 (id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) > 0), description TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('todo','ready','in_progress','blocked','review','done')), position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, claimed_by TEXT, claim_expires_at INTEGER, CHECK((claimed_by IS NULL) = (claim_expires_at IS NULL)), CHECK(claimed_by IS NULL OR status IN ('in_progress','blocked','review')), resume_agent_id TEXT CHECK(resume_agent_id IS NULL OR status='blocked'), pr_url TEXT)", None)?;
+            self.sql.exec(
+                "CREATE TABLE tickets_v5 (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('todo','ready','in_progress','blocked','review','done')),
+                    position INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    claimed_by TEXT,
+                    claim_expires_at INTEGER,
+                    resume_agent_id TEXT CHECK(resume_agent_id IS NULL OR status='blocked'),
+                    pr_url TEXT,
+                    CHECK((claimed_by IS NULL) = (claim_expires_at IS NULL)),
+                    CHECK(claimed_by IS NULL OR status IN ('in_progress','blocked','review'))
+                )",
+                None,
+            )?;
             self.sql.exec("INSERT INTO tickets_v5(id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url) SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url FROM tickets", None)?;
             self.sql.exec("DROP TABLE tickets", None)?;
             self.sql.exec("ALTER TABLE tickets_v5 RENAME TO tickets", None)?;

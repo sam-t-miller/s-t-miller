@@ -189,7 +189,9 @@ try {
   assert.equal(paused.claimed_by, 'agent-a');
   assert.ok(paused.claim_expires_at);
   assert.equal(paused.resume_agent_id, undefined);
-  assert.equal((await lease(agentA, gamma.id)).claimed_by, 'agent-a');
+  const blockedLease = await lease(agentA, gamma.id);
+  assert.equal(blockedLease.claimed_by, 'agent-a');
+  assert.equal(blockedLease.claim_expires_at - blockedLease.updated_at, leaseMs);
   const ownerAction = (id, action, expected = 200) => requireStatus(expected, boardPath + '/' + id + '/' + action, ownerWrite('POST', {}));
   await requireStatus(200, boardPath + '/' + zeta.id, ownerWrite('PATCH', { status: 'in_progress' }));
   assert.equal((await ownerAction(gamma.id, 'resume', 409)).error, 'capacity');
@@ -199,7 +201,7 @@ try {
   assert.equal(board.find(ticket => ticket.status === 'in_progress').id, gamma.id);
   assert.equal(resumed.claimed_by, 'agent-a');
   assert.equal(resumed.resume_agent_id, undefined);
-  assert.equal(resumed.claim_expires_at - resumed.updated_at, leaseMs);
+  assert.equal(resumed.claim_expires_at, blockedLease.claim_expires_at);
 
   const replacement = await issue('agent-a', scopes);
   await revoke(hash(agentA));
