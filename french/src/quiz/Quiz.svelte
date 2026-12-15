@@ -126,6 +126,7 @@
           {/each}
         </select>
         <button type="button" onclick={startQuiz}>Start quiz</button>
+        <a class="country-game-link" href="/quiz/countries.html">Try the country finder <span aria-hidden="true">→</span></a>
       </section>
     {:else if finished}
       <section class="results" aria-labelledby="results-heading">
@@ -223,6 +224,7 @@
   form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .country-game-link { display: inline-flex; gap: .5rem; margin: 1rem 0 0; color: #185445; font-weight: 650; text-decoration-thickness: 1px; text-underline-offset: .2em; }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;

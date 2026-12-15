@@ -1,9 +1,24 @@
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(({ mode }) => ({
   ...(mode === 'quiz'
-    ? { root: 'src/quiz', base: '/quiz/' }
+    ? {
+        root: 'src/quiz',
+        base: '/quiz/',
+        build: {
+          rollupOptions: {
+            input: {
+              index: resolve(projectRoot, 'src/quiz/index.html'),
+              countries: resolve(projectRoot, 'src/quiz/countries.html'),
+            },
+          },
+        },
+      }
     : { base: '/french/' }),
   plugins: [svelte()],
   test: {
