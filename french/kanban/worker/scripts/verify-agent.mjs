@@ -186,10 +186,12 @@ try {
 
   const paused = await status(agentA, gamma.id, { status: 'blocked' });
   assert.equal(paused.status, 'blocked');
-  assert.equal(paused.claimed_by, null);
-  assert.equal(paused.claim_expires_at, null);
-  assert.equal(paused.resume_agent_id, 'agent-a');
-  assert.equal((await lease(agentA, gamma.id, 409)).error, 'not_claimed');
+  assert.equal(paused.claimed_by, 'agent-a');
+  assert.ok(paused.claim_expires_at);
+  assert.equal(paused.resume_agent_id, undefined);
+  const blockedLease = await lease(agentA, gamma.id);
+  assert.equal(blockedLease.claimed_by, 'agent-a');
+  assert.equal(blockedLease.claim_expires_at - blockedLease.updated_at, leaseMs);
   const ownerAction = (id, action, expected = 200) => requireStatus(expected, boardPath + '/' + id + '/' + action, ownerWrite('POST', {}));
   await requireStatus(200, boardPath + '/' + zeta.id, ownerWrite('PATCH', { status: 'in_progress' }));
   assert.equal((await ownerAction(gamma.id, 'resume', 409)).error, 'capacity');
@@ -199,7 +201,7 @@ try {
   assert.equal(board.find(ticket => ticket.status === 'in_progress').id, gamma.id);
   assert.equal(resumed.claimed_by, 'agent-a');
   assert.equal(resumed.resume_agent_id, undefined);
-  assert.equal(resumed.claim_expires_at - resumed.updated_at, leaseMs);
+  assert.equal(resumed.claim_expires_at, blockedLease.claim_expires_at);
 
   const replacement = await issue('agent-a', scopes);
   await revoke(hash(agentA));
@@ -224,9 +226,14 @@ try {
   assert.equal(picked.ticket.id, eta.id);
   const review = await status(replacement.token, eta.id, { status: 'review' });
   assert.equal(review.status, 'review');
-  assert.equal(review.claimed_by, null);
+  assert.equal(review.claimed_by, 'agent-a');
+  assert.equal((await lease(replacement.token, eta.id)).claimed_by, 'agent-a');
+  const reopened = await requireStatus(200, boardPath + '/' + eta.id, ownerWrite('PATCH', { status: 'in_progress' }));
+  assert.equal(reopened.claimed_by, 'agent-a');
+  await status(replacement.token, eta.id, { status: 'review' });
   const done = await requireStatus(200, boardPath + '/' + eta.id, ownerWrite('PATCH', { status: 'done' }));
   assert.equal(done.status, 'done');
+  assert.equal(done.claimed_by, null);
 
   for (const id of [gamma.id, expiredTicket.id, zeta.id]) {
     await requireStatus(200, boardPath + '/' + id, ownerWrite('PATCH', { status: 'review' }));

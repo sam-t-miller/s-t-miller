@@ -220,23 +220,24 @@ impl Board {
         let Some(ticket) = self.load_ticket(id)? else {
             return api_error(404, "ticket_not_found", "That task no longer exists.");
         };
-        let Some(agent_id) = ticket.resume_agent_id else {
-            return api_error(
-                409,
-                "not_paused_by_agent",
-                "This ticket has no paused agent to resume.",
-            );
-        };
         if !matches!(ticket.status.as_str(), "blocked" | "review") {
             return api_error(
                 409,
-                "not_paused_by_agent",
-                "This ticket is not waiting for its agent to resume.",
+                "not_resumable_by_agent",
+                "Only a Blocked or Review ticket can be resumed.",
             );
         }
         if self.in_progress_is_full()? {
             return api_error(409, "capacity", "Five tasks are already in progress.");
         }
+        let agent_id = ticket.claimed_by.clone().or(ticket.resume_agent_id.clone());
+        let Some(agent_id) = agent_id else {
+            return api_error(
+                409,
+                "not_resumable_by_agent",
+                "This ticket has no agent to resume.",
+            );
+        };
         let active: Vec<super::CountRow> = self
             .sql
             .exec(
@@ -252,6 +253,18 @@ impl Board {
                 "agent_unavailable",
                 "The paused agent needs a token with lease and status scopes.",
             );
+        }
+        if ticket.claimed_by.is_some() {
+            let rows: Vec<PositionRow> = self.sql.exec(
+                "SELECT COALESCE(MIN(position) - 1, 0) AS position FROM tickets WHERE status='in_progress'",
+                None,
+            )?.to_array()?;
+            let position = rows.first().map(|row| row.position).unwrap_or(0);
+            self.sql.exec(
+                "UPDATE tickets SET status='in_progress', position=?, updated_at=?, resume_agent_id=NULL WHERE id=? AND status IN ('blocked','review') AND claimed_by=?",
+                Some(vec![position.into(), now.into(), id.into(), agent_id.into()]),
+            )?;
+            return no_store(self.ticket_response(id, 200)?);
         }
         let rows: Vec<PositionRow> = self.sql.exec(
             "SELECT COALESCE(MIN(position) - 1, 0) AS position FROM tickets WHERE status='in_progress'",

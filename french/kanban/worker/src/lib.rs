@@ -316,10 +316,29 @@ impl Board {
             self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (4, ?)", Some(vec![now_ms().into()]))?;
         }
         if version < 5 {
-            self.sql.exec("ALTER TABLE tickets RENAME TO tickets_before_review_resume", None)?;
-            self.sql.exec("CREATE TABLE tickets (id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) > 0), description TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('todo','ready','in_progress','blocked','review','done')), position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, claimed_by TEXT, claim_expires_at INTEGER, resume_agent_id TEXT CHECK(resume_agent_id IS NULL OR status IN ('blocked','review')), pr_url TEXT, CHECK((claimed_by IS NULL) = (claim_expires_at IS NULL)), CHECK(claimed_by IS NULL OR status = 'in_progress'))", None)?;
-            self.sql.exec("INSERT INTO tickets(id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url) SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url FROM tickets_before_review_resume", None)?;
-            self.sql.exec("DROP TABLE tickets_before_review_resume", None)?;
+            self.sql.exec("DROP INDEX tickets_by_status_order", None)?;
+            self.sql.exec("DROP INDEX tickets_by_claim_expiry", None)?;
+            self.sql.exec(
+                "CREATE TABLE tickets_v5 (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('todo','ready','in_progress','blocked','review','done')),
+                    position INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    claimed_by TEXT,
+                    claim_expires_at INTEGER,
+                    resume_agent_id TEXT CHECK(resume_agent_id IS NULL OR status='blocked'),
+                    pr_url TEXT,
+                    CHECK((claimed_by IS NULL) = (claim_expires_at IS NULL)),
+                    CHECK(claimed_by IS NULL OR status IN ('in_progress','blocked','review'))
+                )",
+                None,
+            )?;
+            self.sql.exec("INSERT INTO tickets_v5(id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url) SELECT id,title,description,status,position,created_at,updated_at,claimed_by,claim_expires_at,resume_agent_id,pr_url FROM tickets", None)?;
+            self.sql.exec("DROP TABLE tickets", None)?;
+            self.sql.exec("ALTER TABLE tickets_v5 RENAME TO tickets", None)?;
             self.sql.exec("CREATE INDEX tickets_by_status_order ON tickets(status, position, id)", None)?;
             self.sql.exec("CREATE INDEX tickets_by_claim_expiry ON tickets(claim_expires_at) WHERE claim_expires_at IS NOT NULL", None)?;
             self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (5, ?)", Some(vec![now_ms().into()]))?;
@@ -387,6 +406,7 @@ impl Board {
                 None => None,
             };
             let dest = new_status.unwrap_or_else(|| Status::parse(&ticket.status).unwrap_or(Status::Ready));
+            let clear_claim = matches!(dest.as_str(), "done" | "ready" | "todo");
             let mut status = ticket.status.clone();
             let mut position = ticket.position;
             if dest.as_str() != ticket.status {
@@ -401,7 +421,7 @@ impl Board {
                     else { ids.len() };
                 ids.insert(insertion.min(ids.len()), id.to_string());
                 for (i, ticket_id) in ids.iter().enumerate() {
-                    self.sql.exec("UPDATE tickets SET status=?, position=?, updated_at=CASE WHEN id=? THEN ? ELSE updated_at END, claimed_by=CASE WHEN id=? THEN NULL ELSE claimed_by END, claim_expires_at=CASE WHEN id=? THEN NULL ELSE claim_expires_at END, resume_agent_id=CASE WHEN id=? THEN NULL ELSE resume_agent_id END WHERE id=?", Some(vec![dest.as_str().into(), (i as i64).into(), id.into(), now.into(), id.into(), id.into(), id.into(), ticket_id.clone().into()]))?;
+                    self.sql.exec("UPDATE tickets SET status=?, position=?, updated_at=CASE WHEN id=? THEN ? ELSE updated_at END, claimed_by=CASE WHEN id=? AND ? THEN NULL ELSE claimed_by END, claim_expires_at=CASE WHEN id=? AND ? THEN NULL ELSE claim_expires_at END, resume_agent_id=CASE WHEN id=? THEN NULL ELSE resume_agent_id END WHERE id=?", Some(vec![dest.as_str().into(), (i as i64).into(), id.into(), now.into(), id.into(), (clear_claim as i64).into(), id.into(), (clear_claim as i64).into(), id.into(), ticket_id.clone().into()]))?;
                     if ticket_id == id { position = i as i64; }
                 }
                 status = dest.as_str().to_string();

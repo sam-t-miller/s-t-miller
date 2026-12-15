@@ -134,12 +134,11 @@ release verification, credentials, and recovery.
 | `GET /kanban/agent-api/ready` | `tickets:read-ready` | Ready tickets ordered by position and ticket ID. |
 | `POST /kanban/agent-api/claim-next` | `tickets:claim` | JSON with `result` equal to `claimed`, `empty`, or `capacity`. A successful claim includes the ticket and its lease expiry. |
 | `POST /kanban/agent-api/tickets/{id}/lease` | `tickets:renew-claimed` | Renew the caller's live claim for 24 hours and return the ticket. |
-| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
+| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review`. The caller's lease stays active through Blocked and Review. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
 | `POST /kanban/agent-api/tickets/{id}/complete-merged` | `tickets:complete-merged` | Move a ticket from Review to Done after its linked pull request is merged; repeated calls for a Done ticket succeed. |
 
-When an agent moves a claimed ticket to Review, the Worker records the agent ID
-as paused. The owner can use **Continue feedback** on that Review ticket to
-restore the same agent's claim and move it to the top of In progress. This
+The owner can use **Continue feedback** on a claimed Review ticket to move the
+same ticket to the top of In progress while preserving its live lease. This
 operation checks the five-ticket limit and requires the agent to still have an
 active token with lease and status scopes.
 
@@ -171,9 +170,13 @@ The same token and key replay the original result for 48 hours, including
 `empty` and `capacity`. The replayed lease timestamp identifies when a claim
 expires. Claiming and recording its response happen in one SQLite transaction.
 
-The board's **Resume agent** button grants the paused agent a new lease on the
-same ticket. **Release to Ready** clears an active or paused claim and puts the
-ticket at the bottom of Ready. Both controls require the configured administrator.
+Claims stay active in In progress, Blocked, and Review. Moving a ticket to Done,
+Ready, or To do clears its claim; lease expiry also returns it to Ready. The
+board's **Resume agent** button moves a still claimed Blocked ticket back to
+In progress without replacing its lease. For older paused claims, it grants a
+new lease on the same ticket. **Release to Ready** clears an active or paused
+claim and puts the ticket at the bottom of Ready. These controls require the
+configured administrator.
 
 Save one line in a private file outside this repository, with
 `Authorization: Bearer <token>` using the owner-issued token. Set

@@ -34,6 +34,15 @@
   }
   .map-image { width: 100%; }
   canvas { display: block; width: 100%; height: auto; }
+  @media (max-width: 40rem), (pointer: coarse) {
+    .map {
+      aspect-ratio: auto;
+      height: 100%;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+    .map-image, canvas { height: 100%; }
+    canvas { object-fit: contain; }
+  }
   button {
     padding: .5rem .85rem;
     border: 1px solid #185445;

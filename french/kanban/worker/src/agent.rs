@@ -337,16 +337,15 @@ impl Board {
             );
         }
         let position = self.next_position(status)?;
-        let resume_agent = Some(agent_id);
         if let Some(pr_url) = pr_url {
             self.sql.exec(
-                "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=?, pr_url=? WHERE id=?",
-                Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), pr_url.into(), id.into()]),
+                "UPDATE tickets SET status=?, position=?, updated_at=?, resume_agent_id=NULL, pr_url=? WHERE id=?",
+                Some(vec![status.into(), position.into(), now.into(), pr_url.into(), id.into()]),
             )?;
         } else {
             self.sql.exec(
-                "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=? WHERE id=?",
-                Some(vec![status.into(), position.into(), now.into(), resume_agent.into(), id.into()]),
+                "UPDATE tickets SET status=?, position=?, updated_at=?, resume_agent_id=NULL WHERE id=?",
+                Some(vec![status.into(), position.into(), now.into(), id.into()]),
             )?;
         }
         no_store(self.ticket_response(id, 200)?)

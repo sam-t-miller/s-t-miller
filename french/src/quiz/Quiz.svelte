@@ -17,6 +17,29 @@
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let selectedCategory = $state('random');
   let started = $state(false);
+  const playing = $derived(started && !finished);
+  let viewportHeight = $state<number>();
+  let viewportTop = $state(0);
+
+  $effect(() => {
+    const viewport = window.visualViewport;
+    if (!playing || !viewport) return;
+
+    // Safari can pan the visible area as well as shrink it when the keyboard opens.
+    const syncViewport = () => {
+      if (viewport.scale !== 1) return;
+      viewportHeight = viewport.height;
+      viewportTop = viewport.offsetTop;
+    };
+
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+    };
+  });
 
   function startQuiz() {
     questions = chooseQuizQuestions(10, Math.random, selectedCategory);
@@ -39,7 +62,7 @@
         countedCorrect = false;
         result = undefined;
         response = '';
-        input?.focus();
+        input?.focus({ preventScroll: true });
       }
       return;
     }
@@ -57,7 +80,7 @@
     logger.info('quiz', 'graded', { questionId: question.id, correct });
     if (!correct) {
       result = 'incorrect';
-      input?.focus();
+      input?.focus({ preventScroll: true });
       input?.select();
     }
   }
@@ -67,7 +90,11 @@
   }
 </script>
 
-<main>
+<main
+  class:playing
+  style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
+  style:--visible-top={`${viewportTop}px`}
+>
   <header>
     <a class="quiz-breadcrumb" href="/quiz/" aria-label="Geography quiz home">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -107,20 +134,24 @@
         <button type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
-      {#if question.mapCode}
-        <CountryMap code={question.mapCode} />
-      {:else if question.flagCode}
-        <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
-      {:else}
-        <img src={landscape} alt="" />
-      {/if}
-      <form onsubmit={submit}>
+      <div class="visual-clue">
+        {#if question.mapCode}
+          <CountryMap code={question.mapCode} />
+        {:else if question.flagCode}
+          <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
+        {:else}
+          <img src={landscape} alt="" />
+        {/if}
+      </div>
+      <div class="question-copy">
         <p class="progress">Question {current + 1} of {questions.length}</p>
         <h1 id="prompt">
           {#each question.clues as clue (clue.id)}
             <span>{clue.text}</span>
           {/each}
         </h1>
+      </div>
+      <form onsubmit={submit}>
         <label for="answer">Your answer</label>
         <input
           id="answer"
@@ -147,7 +178,7 @@
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
-            Check answer
+            <span>Check answer</span>
             <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
               <path d="M3 12h17m-7-7 7 7-7 7" />
             </svg>
@@ -188,7 +219,8 @@
     box-shadow: 0 1px 3px #173c3312, 0 16px 40px #173c330d;
   }
   img { display: block; width: 100%; }
-  form { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .question-copy { padding: clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem) 0; }
+  form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
@@ -237,4 +269,66 @@
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
+
+  @media (max-width: 40rem), (pointer: coarse) {
+    :global(html:has(main.playing)), :global(body:has(main.playing)) {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    main.playing {
+      position: fixed;
+      inset: var(--visible-top) 0 auto;
+      height: var(--visible-height, 100dvh);
+      box-sizing: border-box;
+      padding: .5rem 0 max(.5rem, env(safe-area-inset-bottom));
+      container-type: size;
+      display: flex;
+      flex-direction: column;
+    }
+    .playing header { margin-bottom: .5rem; }
+    .playing article {
+      flex: 1;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto auto;
+    }
+    .visual-clue { min-height: 0; }
+    .visual-clue img { height: 100%; object-fit: cover; }
+    .visual-clue .flag { object-fit: contain; padding: 1rem; }
+    .question-copy { padding: 1.25rem; }
+    #prompt { margin: .5rem 0 0; overflow-wrap: anywhere; }
+    form {
+      position: relative;
+      padding: 1rem 1.25rem 1.25rem;
+      background: #fffefa;
+      box-shadow: 0 -4px 16px #173c3310;
+    }
+
+    @container (height < 34rem) {
+      .question-copy { padding: .65rem 1rem; }
+      #prompt { margin-top: .25rem; font-size: clamp(1.15rem, 6cqw, 1.6rem); }
+      .visual-clue .flag { padding: .4rem; }
+      form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: .65rem;
+        padding: .75rem;
+      }
+      form label, .quiz-submit span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      input { min-width: 0; padding: .65rem; }
+      button.quiz-submit { grid-area: 1 / 2; margin: 0; padding-inline: .75rem; font-size: .875rem; }
+      #feedback { grid-column: 1 / -1; font-size: .85rem; }
+      #feedback:not(:empty) { margin-top: .5rem; }
+    }
+    @container (height < 22rem) {
+      .playing header { display: none; }
+      .question-copy { padding-block: .35rem; }
+      #prompt { font-size: 1.1rem; }
+    }
+  }
 </style>
