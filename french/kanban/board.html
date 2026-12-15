@@ -120,15 +120,19 @@
     .field textarea { min-height:96px; resize:vertical; line-height:1.5; }
     .field textarea.image-drop-target { border-color:#75a087; outline:2px solid #75a087; outline-offset:1px; background:#f6faf6; }
     .field-hint { color:var(--muted); font-size:11px; line-height:1.45; margin:6px 0 0; }
-    .image-attachments { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; margin-top:10px; }
+    .field label.image-picker-button { position:relative; display:inline-flex; align-items:center; margin:9px 0 0; vertical-align:middle; }
+    .image-picker-button .image-picker-input { position:absolute; inset:0; z-index:1; width:100%; height:100%; margin:0; padding:0; border:0; border-radius:inherit; opacity:0; cursor:pointer; }
+    .image-picker-button svg { width:18px; height:18px; }
+    .image-attachments { display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; margin-top:10px; }
     .image-attachments[hidden], .image-upload-status[hidden] { display:none; }
-    .image-attachment { min-width:0; display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center; gap:8px; padding:6px; border:1px solid var(--line); border-radius:8px; background:#fbfcfa; }
-    .image-attachment img { width:42px; height:42px; object-fit:cover; border-radius:5px; background:#eef0eb; }
-    .image-attachment-name { min-width:0; overflow:hidden; color:#525a55; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
-    .image-attachment button { grid-column:1/-1; min-height:28px; border:1px solid #e2e5df; border-radius:6px; background:#fff; color:#59625c; font-size:10px; }
+    .image-attachment { position:relative; display:grid; place-items:center; min-width:0; min-height:72px; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:#f5f6f2; }
+    .image-attachment img { display:block; width:100%; height:100%; max-height:180px; object-fit:contain; }
+    .image-attachment button { position:absolute; top:5px; right:5px; display:grid; place-items:center; width:27px; height:27px; min-height:27px; padding:0; border:1px solid #ffffffcc; border-radius:50%; background:#202725c9; color:#fff; box-shadow:0 1px 4px #0003; }
+    .image-attachment button:hover { background:#202725; }
+    .image-attachment button svg { width:14px; height:14px; }
     .image-upload-status { margin:7px 0 0; color:var(--muted); font-size:11px; }
     .card-description:has(img) { display:block; }
-    .card-description img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left; margin-top:5px; border-radius:5px; }
+    .card-description img { display:block; width:auto; max-width:100%; max-height:160px; object-fit:contain; object-position:left; margin-top:5px; border-radius:5px; }
     .dialog-foot, .claim-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:19px; }
     .claim-controls[hidden] { display:none; }
     .form-error { font-size:12px; color:#79542b; margin:0; }
@@ -170,6 +174,9 @@
       .footer { margin-top:12px;padding:12px 0 max(12px,env(safe-area-inset-bottom)); }
       .prototype-pill { font-size:10px; }.btn { min-height:40px;height:auto;padding:0 12px; }
       .field input, .field textarea, .field select { font-size:16px; }
+      .image-picker-button { width:42px; min-height:42px; padding:0; justify-content:center; }
+      .image-picker-button span { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+      .image-attachments { grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior:auto !important;transition-duration:.01ms !important; }
@@ -210,7 +217,7 @@
     <div class="dialog-head"><div><h2 id="dialogTitle">Create a task</h2><p id="dialogSubtitle">New tasks are added to the bottom of Ready.</p></div><button class="close" id="closeDialog" aria-label="Close">×</button></div>
     <form class="form" id="createForm">
       <div class="field"><label for="taskTitle">Title</label><input id="taskTitle" name="title" maxlength="120" required></div>
-      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description"></textarea><p class="field-hint">Paste, drop, or choose images from your photo library. Images are saved with the description.</p><label class="btn" for="taskImages">Choose images</label><input id="taskImages" type="file" accept="image/*" multiple hidden><div class="image-attachments" id="imageAttachments" role="list" aria-label="Attached images" hidden></div><p class="image-upload-status" id="imageUploadStatus" role="status" tabindex="-1" hidden></p></div>
+      <div class="field"><label for="taskDescription">Description</label><textarea id="taskDescription" name="description"></textarea><p class="field-hint">Paste, drop, or choose images from your photo library. Images are saved with the description.</p><label class="btn image-picker-button" aria-label="Choose images" title="Choose images"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="8" r="1.5" stroke="currentColor" stroke-width="1.4"/><path d="m4 14 3.5-3.5 2.5 2.5 2-2L16 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Choose images</span><input class="image-picker-input" id="taskImages" type="file" accept="image/*" multiple></label><div class="image-attachments" id="imageAttachments" role="list" aria-label="Attached images" hidden></div><p class="image-upload-status" id="imageUploadStatus" role="status" tabindex="-1" hidden></p></div>
       <div class="field" id="statusField" hidden><label for="taskStatus">Column</label><select id="taskStatus"></select></div>
       <div class="field" id="prUrlField" hidden><label for="prUrl">Pull request URL</label><input id="prUrl" name="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" autocomplete="url"><a id="prLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open pull request ↗</a></div>
       <div class="field" id="positionField" hidden><label for="taskPosition">Position</label><select id="taskPosition"></select></div>
@@ -358,20 +365,18 @@
         item.setAttribute("role", "listitem");
         const preview = document.createElement("img");
         preview.src = attachment.dataUrl;
-        preview.alt = "";
-        const name = document.createElement("span");
-        name.className = "image-attachment-name";
-        name.textContent = attachment.name || `Image ${index + 1}`;
+        preview.alt = attachment.name || `Attached image ${index + 1}`;
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.textContent = "Remove image";
         remove.setAttribute("aria-label", `Remove ${attachment.name || `image ${index + 1}`}`);
+        remove.title = "Remove image";
+        remove.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
         remove.addEventListener("click", () => {
           attachments.splice(index, 1);
           renderAttachments();
           syncControls();
         });
-        item.append(preview, name, remove);
+        item.append(preview, remove);
         imageAttachments.append(item);
       }
     }
