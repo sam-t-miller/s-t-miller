@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 174 138" fill="none" stroke="#293d39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="86" cy="125" rx="47" ry="5" stroke="none" fill="#e8dfc7"/>
+  <g transform="rotate(-7 84 69)">
+    <!-- A folded newspaper in walking shoes -->
+    <path d="M66 96q-1 12-7 18m35-17 10 17"/>
+    <path fill="#ed8c64" d="M62 111q-19-9-19 5 2 6 22 4l-3-9Zm39 1q15-14 20-1 0 5-17 10Z"/>
+    <path d="M35 66Q15 60 22 47m0 1q-10 0-11-6m11 6q-8-7-5-12m5 12q-2-9 3-12"/>
+    <path fill="#b9d7ca" d="M48 16q45 0 86 6l-7 72q-1 12-13 11l-62-3Z"/>
+    <path d="M124 31q-1 34-5 62"/>
+    <path fill="#fffdf0" d="M32 18Q64 13 116 14l-4 79q0 10 7 12l-78-1q-9 0-8-10Z"/>
+    <path d="M41 25q24-3 64-2M40 47l64-2" stroke-width="2"/>
+    <path d="M44 41V30l9 10V29m15 0-8 1v10l8-1m-8-4 6-1m7-5 4 10 4-9 4 9 4-11m14 0c-11-2-12 5-5 5s6 7-4 5"/>
+    <path fill="#f4b4a2" stroke="none" d="M44 73c-9 9 16 11 12 2q-4-6-12-2m46 0c-10 7 15 11 12 1q-5-5-12-1"/>
+    <path d="M42 63q1-13 14-11 12 0 11 12t-13 11Q42 74 42 63ZM77 62q0-12 13-11t12 12q-1 12-14 11T77 62Zm-10 0q5-4 10 0m-36 0-6-3m68 2 7-4"/>
+    <path stroke-width="4" d="M56 62v3m32-4v3"/>
+    <path d="M66 78q6 10 13-1"/>
+    <path stroke-width="2" d="M43 90h30m-30 6 18-1m21-5h20m-21 6 21-1"/>
+    <!-- Pencil -->
+    <path d="M129 70q16 9 17-7"/>
+    <g transform="rotate(21 146 59)">
+      <path fill="#f8c956" d="M141 29l6-17 6 17-1 56h-12Z"/>
+      <path fill="#f6997d" d="M140 78h12v8q-5 4-12-1Z"/>
+      <path fill="#fff1ce" d="M141 29l6-17 6 17-5-2-3 3Z"/>
+      <path d="M145 19h4m-3 16v37" stroke-width="2"/>
+    </g>
+    <path d="M138 58q7-2 8 3t-8 6" fill="#fffdf0"/>
+  </g>
+  <path stroke="#cc603e" d="M21 22l-6-5m17 2-1-9m111 94 6 4m-12 4 3 7"/>
+  <path stroke-width="2" fill="#ffcd60" d="M129 6q1 10 9 10-8 2-9 11-2-10-9-11 8-2 9-10ZM17 77q1 9 8 9-7 1-8 9-2-8-8-9 7-1 8-9Z"/>
+</svg>

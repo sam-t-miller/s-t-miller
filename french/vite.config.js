@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
           rollupOptions: {
             input: {
               index: resolve(projectRoot, 'src/quiz/index.html'),
+              history: resolve(projectRoot, 'src/quiz/history.html'),
               countries: resolve(projectRoot, 'src/quiz/countries.html'),
             },
           },

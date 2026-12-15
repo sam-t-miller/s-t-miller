@@ -1,0 +1,280 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import HomeLink from '../../shared/HomeLink.svelte';
+  import { chooseHistoryQuestions } from './questions';
+  import paper from './paper.svg';
+
+  let questions = $state(chooseHistoryQuestions());
+  let current = $state(0);
+  let question = $derived(questions[current]);
+  let score = $state(0);
+  let guess = $state('');
+  let revealed = $state(false);
+  let input = $state<HTMLInputElement>();
+  let next = $state<HTMLButtonElement>();
+  let replay = $state<HTMLButtonElement>();
+
+  let viewportHeight = $state<number>();
+  let viewportTop = $state(0);
+
+  $effect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const syncViewport = () => {
+      if (viewport.scale !== 1) return;
+      viewportHeight = viewport.height;
+      viewportTop = viewport.offsetTop;
+    };
+
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+    };
+  });
+
+  async function reveal(value: string) {
+    if (revealed) return;
+    guess = value;
+    if (guess === String(question.year)) score++;
+    revealed = true;
+    await tick();
+    next?.focus();
+  }
+
+  async function advance() {
+    current++;
+    revealed = false;
+    guess = '';
+    await tick();
+    if (question) input?.focus();
+    else replay?.focus();
+  }
+
+  async function restart() {
+    questions = chooseHistoryQuestions();
+    score = 0;
+    current = 0;
+    await tick();
+    input?.focus();
+  }
+</script>
+
+<main style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined} style:--visible-top={`${viewportTop}px`}>
+  <nav aria-label="Quiz navigation">
+    <a href="/quiz/"><span aria-hidden="true">←</span> Quizzes</a>
+    <HomeLink />
+  </nav>
+  <article>
+    <header>
+      <span>History / Headlines</span>
+      <span>{question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'}</span>
+    </header>
+    <div class="masthead">
+      <img src={paper} alt="" />
+      <h1>{question ? 'What year was it?' : 'That’s a wrap!'}</h1>
+    </div>
+    {#if question}
+      <ol id="headlines" aria-label="Headlines from the same year">
+        {#each question.clues as clue, index}
+          <li>
+            <span aria-hidden="true">{index + 1}</span>
+            {clue}
+          </li>
+        {/each}
+      </ol>
+      <div class="answer">
+        <p role="status" id="feedback">
+          {#if revealed}
+            {@const distance = Math.abs(Number(guess) - question.year)}
+            {#if !guess}
+              It was <strong>{question.year}</strong>.
+            {:else if distance === 0}
+              Spot on! It was <strong>{question.year}</strong>.
+            {:else}
+              It was <strong>{question.year}</strong>. Your guess of {guess} was {distance} {distance === 1 ? 'year' : 'years'} off.
+            {/if}
+          {/if}
+        </p>
+        {#if revealed}
+          <button bind:this={next} onclick={advance} aria-describedby="feedback">
+            {current === questions.length - 1 ? 'See your score' : 'Next question'} →
+          </button>
+        {:else}
+          <form onsubmit={event => { event.preventDefault(); reveal(guess); }}>
+            <label for="year">Which year do all three headlines share?</label>
+            <input
+              id="year"
+              bind:this={input}
+              bind:value={guess}
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="4"
+              pattern={'[0-9]{4}'}
+              title="Enter a four-digit year"
+              placeholder="1800–2026"
+              aria-describedby="headlines"
+            />
+            <button>Check</button>
+          </form>
+        {/if}
+      </div>
+    {:else}
+      <section>
+        <h2 aria-live="polite" id="result">You got {score} out of {questions.length}</h2>
+        <button bind:this={replay} aria-describedby="result" onclick={restart}>Play again</button>
+      </section>
+    {/if}
+  </article>
+</main>
+
+<style>
+  :global(body) {
+    margin: 0;
+    background: radial-gradient(#b6a17242 .8px, transparent 1px) 0 0 / 18px 18px, #f7eddc;
+    color: #253d38;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    width: min(100% - 2rem, 36rem);
+    margin: auto;
+    padding: clamp(.5rem, 4vh, 3rem) 0 2rem;
+  }
+  nav, header, .masthead, li {
+    display: flex;
+    align-items: center;
+  }
+  nav, header { justify-content: space-between; }
+  nav { margin: 0 .25rem .75rem; }
+  nav a { color: inherit; font-weight: 650; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  nav a span { margin-right: .3rem; font-size: 1.2rem; }
+  article {
+    padding: clamp(1rem, 5vw, 2rem);
+    border: 2px solid;
+    border-radius: 6px 10px 5px 12px / 10px 7px 12px 6px;
+    background: #fffdf4;
+    box-shadow: 4px 5px #ddba81, 5px 6px currentColor, 0 14px 36px #70522c18;
+  }
+  header {
+    border-block: 1px solid;
+    border-bottom: 4px double;
+    padding: .55rem 0;
+    font: bold clamp(.72rem, 3vw, .85rem) ui-monospace, monospace;
+    text-transform: uppercase;
+    letter-spacing: .055em;
+  }
+  .masthead { justify-content: center; gap: 3%; margin: 1.1rem 0; }
+  img { width: 26%; transform: rotate(-3deg); }
+  h1, h2 {
+    margin: 0;
+    font: bold clamp(1.9rem, 7vw, 2.75rem)/1.03 Georgia, serif;
+    letter-spacing: -.04em;
+    text-wrap: balance;
+  }
+  h1::after {
+    content: '';
+    display: block;
+    margin: .15em 0 0;
+    width: 65%;
+    height: .1em;
+    border-radius: 50%;
+    background: #ea906a;
+    transform: rotate(-2deg);
+  }
+  ol { margin: 0; padding: 0; border-block: 1px solid; }
+  li {
+    padding: .82em 0;
+    gap: .8em;
+    font: clamp(1.08rem, 4.5vw, 1.32rem)/1.25 Georgia, serif;
+  }
+  li + li { border-top: 1px dashed #bdb8a2; }
+  li span {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.55em;
+    aspect-ratio: 1;
+    border: 1.7px solid;
+    border-radius: 46% 55% 48% 53%;
+    background: #ffdfa0;
+    font-size: .9em;
+    font-weight: bold;
+    transform: rotate(-6deg);
+  }
+  li:nth-child(2) span { transform: rotate(5deg); background: #f8c0aa; }
+  li:last-child span { background: #bfe0cf; }
+  section, .answer { text-align: center; margin-top: 1.4rem; }
+  form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .85rem;
+  }
+  label { grid-column: 1 / -1; }
+  label { font-size: .95rem; font-weight: 600; }
+  input, button {
+    border: 2px solid #253d38;
+    border-radius: 10px 7px 11px 8px;
+    color: inherit;
+    font: inherit;
+    min-height: 3.25rem;
+  }
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: .45rem;
+    font: bold 1.22rem ui-monospace, monospace;
+    text-align: center;
+    letter-spacing: .04em;
+  }
+  input::placeholder { font-size: 1rem; color: #656b65; }
+  button {
+    cursor: pointer;
+    padding: .65rem clamp(1rem, 5vw, 2.3rem);
+    background: #245e50;
+    color: white;
+    font-weight: 650;
+    box-shadow: 1px 3px #253d38;
+  }
+  button:hover { background: #183f34; }
+  button:active { box-shadow: none; transform: translateY(2px); }
+  :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
+  p { margin: 0; font-size: 1.04rem; }
+  strong { background: #ffe2a7; padding: 0 .2em; }
+  p:not(:empty), h2 { margin-bottom: 1.1rem; }
+  h2 { font-size: 1.7rem; }
+  @media (max-height: 700px), (max-width: 380px) {
+    main { padding-top: .2rem; }
+    nav { margin-bottom: .25rem; }
+    .masthead { margin: .55rem 0; }
+    li { padding-block: .55em; }
+    .answer { margin-top: .85rem; }
+    form { gap: .6rem; }
+  }
+  @media (max-width: 40rem), (pointer: coarse) {
+    :global(html:has(main)), :global(body:has(main)) {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    main {
+      position: fixed;
+      inset: var(--visible-top) 0 auto;
+      width: min(100% - 2rem, 36rem);
+      height: var(--visible-height, 100dvh);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      padding: .5rem 0 max(.5rem, env(safe-area-inset-bottom));
+    }
+    nav { flex: none; }
+    article {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+</style>

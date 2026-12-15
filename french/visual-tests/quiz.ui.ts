@@ -60,12 +60,16 @@ for (const width of [320, 1280]) {
 test('quiz icons fill four equal squares with labels underneath on mobile and desktop', async ({ page }) => {
   await page.goto('./');
 
-  const grid = page.locator('.quiz-tiles');
+  const grid = page.locator('.quiz-tiles').first();
   const countryFinder = page.getByRole('link', { name: 'Country finder' });
+  const headlines = page.getByRole('link', { name: 'Headlines' });
   await expect(grid.locator(':scope > li')).toHaveCount(5);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(headlines).toHaveAttribute('href', '/quiz/history.html');
+  await expect(headlines.locator('img')).toBeVisible();
 
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });

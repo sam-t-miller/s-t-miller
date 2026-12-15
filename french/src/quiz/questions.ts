@@ -1,3 +1,4 @@
+import { sample } from './sample';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
 
@@ -124,10 +125,5 @@ export function chooseQuizQuestions(count = 10, random = Math.random, categoryId
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  const shuffled = [...pool];
-  for (let index = shuffled.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
-  }
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+  return sample(pool, count, random);
 }

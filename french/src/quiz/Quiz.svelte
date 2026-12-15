@@ -11,6 +11,7 @@
   import countriesPatch from './patches/countries.svg';
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
+  import newspaperPatch from './patches/newspaper.svg';
 
   const categoryArt: Record<string, string> = {
     'world-flags': flagsPatch,
@@ -167,6 +168,17 @@
             </ul>
           </section>
         {/each}
+        <section class="category-group" aria-labelledby="group-history">
+          <div class="category-heading"><h2 id="group-history">History</h2></div>
+          <ul class="quiz-tiles">
+            <li>
+              <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
+                <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
+                <span class="tile-label">Headlines</span>
+              </a>
+            </li>
+          </ul>
+        </section>
       </section>
     {:else if finished}
       <section class="results" aria-labelledby="results-heading">
@@ -330,6 +342,7 @@
   .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; }
   .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
   .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
+  .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
   .tile-art {
     position: relative;
     display: grid;

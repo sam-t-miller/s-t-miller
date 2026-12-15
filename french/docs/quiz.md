@@ -56,3 +56,27 @@ These are extension points. The proof of concept has no relationship graph,
 session builder, additional input modes, persistence or server. If the catalog
 moves to JSON or an API, validate IDs, links, clue combinations and accepted
 answers when loading it.
+
+## History quiz
+
+Choose **History quiz** on the quiz page or open `/quiz/history.html`.
+Each round draws ten distinct years. For each question, the player sees
+three randomly chosen headlines about events in one year. An exact guess
+earns a point. **Show answer** reveals the year without awarding a point.
+
+The headlines in `src/quiz/history/headlines.ts` are original summaries.
+Use the year of the specific event named, distinguishing, for example, a
+film's premiere from its Oscar win. Keep five to ten distinct clues for
+each year from 1800 through 2026 and avoid giving away the year in the text.
+Tests check coverage, uniqueness and selection. Dates need editorial review.
+
+References used for spot checks include the annual event timelines
+(e.g. [1800](https://en.wikipedia.org/wiki/1800)), NZ History’s
+[constitutional timeline](https://nzhistory.govt.nz/politics/milestones),
+[shipping history](https://nzhistory.govt.nz/page/first-shipment-frozen-meat-leaves-nz)
+and [Bastion Point history](https://nzhistory.govt.nz/occupation-bastion-point-begins).
+For 2026 see [NASA](https://www.nasa.gov/mission/artemis-ii/),
+[the ECB](https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.pr260101~c830245e42.en.html),
+[the Academy](https://www.oscars.org/oscars/ceremonies/2026),
+[the IOC](https://www.olympics.com/ioc/news/ioc-president-s-speech-milano-cortina-2026-olympic-winter-games-closing-ceremony)
+and [FIFA](https://gpcustomersupportfwc2026.tickets.fifa.com/hc/en-gb/articles/28783291386653-1-When-and-where-is-the-FIFA-World-Cup-2026-being-held).
