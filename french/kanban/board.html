@@ -57,6 +57,7 @@
     .toolbar-note { font-size:11px; color:#9aa09b; margin-left:auto; }
     .mobile-column-nav { display:none; }
     .board { display:grid; grid-template-columns:repeat(6, minmax(210px, 1fr)); gap:13px; align-items:start; min-width: 0; }
+    .board.touch-drag-active { scroll-snap-type:none; }
     .column { min-width:0; background:#eeeee9; border:1px solid #e8e8e2; border-radius:12px; padding:10px; min-height: 390px; transition:background .15s, outline-color .15s; }
     .column.drag-over { outline:2px solid #83ab92; background:#e7eee8; }
     .column-head { display:flex; align-items:center; gap:7px; padding:3px 2px 10px; }
@@ -71,6 +72,9 @@
     .card { background:var(--paper); border:1px solid #e9eae4; border-radius:9px; padding:12px 11px 10px; box-shadow:var(--shadow); cursor:grab; transition:transform .15s, box-shadow .15s, opacity .15s; user-select:none; }
     .card:hover { transform:translateY(-2px); box-shadow:0 6px 15px #20272511, 0 2px 4px #2027250a; }
     .card.dragging { position:fixed; left:-10000px; pointer-events:none; }
+    .card.touch-dragging { z-index:8; opacity:.94; box-shadow:0 12px 28px #20272533; transform:rotate(1deg) scale(1.02); }
+    .drag-handle { display:inline-block; padding:6px 8px; margin:-6px -8px; border-radius:6px; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; }
+    .drag-handle:active { background:#f0f2ed; }
     .drop-placeholder { flex:none; min-height:64px; border:1px dashed #83ab92; border-radius:9px; background:#dce9df80; }
     .column.drag-over .empty { display:none; }
     .card-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
@@ -187,7 +191,7 @@
           <button class="btn btn-primary" id="newBtn"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>New task</button>
         </div>
       </section>
-      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 5</span><span class="toolbar-note">Drag cards or open a task to change its position</span></div>
+      <div class="toolbar"><span class="filter"><svg viewBox="0 0 20 20" fill="none"><path d="M3.5 5.5h13m-10 4h7m-4 4h1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>All tasks</span><span class="filter" id="activeCount">In progress 0 / 5</span><span class="toolbar-note">Drag a card by its grip, or open a task to change its position</span></div>
       <div class="board-error" id="boardError" role="alert" hidden><span id="boardErrorText"></span><button class="btn" id="retryLoad">Retry</button></div>
       <p class="agent-token-availability" id="agentTokenAvailability" role="status" hidden></p>
       <nav class="mobile-column-nav" id="mobileColumnNav" aria-label="Board columns"></nav>
@@ -498,7 +502,7 @@
       board.innerHTML=statuses.map(status=>{
         const list=columnTickets(status.id);
         const cards=list.map(t=>`<article class="card" draggable="true" data-id="${escapeHtml(t.id)}" tabindex="0" role="button" aria-label="Edit ${escapeHtml(t.title)}">
-          <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more" aria-hidden="true">···</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${renderDescription(t.description)}</p>
+          <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more drag-handle" data-drag-handle title="Drag to move task" aria-hidden="true">⠿</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${renderDescription(t.description)}</p>
           <div class="card-foot">${t.claimed_by?`<span class="assignee" title="Claimed by ${escapeHtml(t.claimed_by)}">${escapeHtml(t.claimed_by.slice(0,2).toUpperCase())}</span>`:`<span class="ticket-id">${status.id==="ready"?"Ready to pick up":""}</span>`}${t.claim_expires_at?`<span class="lease">Lease active</span>`:""}</div></article>`).join("");
         return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${list.length}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Create a task" aria-label="Create task"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards||`<div class="empty">Drop a task here</div>`}</div></section>`;
       }).join("");
@@ -506,6 +510,32 @@
       board.querySelectorAll(".card").forEach(card=>{
         card.addEventListener("click",e=>{if(!card.classList.contains("dragging"))openEdit(card.dataset.id);});
         card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEdit(card.dataset.id);}});
+        const dragHandle = card.querySelector("[data-drag-handle]");
+        dragHandle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+        dragHandle.addEventListener("pointerdown", event => {
+          if (event.pointerType === "mouse" || saving || draggedId) return;
+          event.preventDefault();
+          startTouchDrag(card, event);
+          dragHandle.setPointerCapture(event.pointerId);
+        });
+        dragHandle.addEventListener("pointermove", event => {
+          if (touchDragPoint?.pointerId === event.pointerId) moveTouchDrag(event);
+        });
+        dragHandle.addEventListener("pointerup", event => {
+          if (touchDragPoint?.pointerId !== event.pointerId) return;
+          event.preventDefault();
+          const list = document.elementFromPoint(event.clientX, event.clientY)?.closest(".cards");
+          if (dragHandle.hasPointerCapture(event.pointerId)) dragHandle.releasePointerCapture(event.pointerId);
+          if (list && list === dragPlaceholder?.parentElement) finishDroppedCard(list);
+          else finishDrag();
+        });
+        dragHandle.addEventListener("pointercancel", event => {
+          if (touchDragPoint?.pointerId !== event.pointerId) return;
+          touchDragPoint = null;
+          if (touchDragFrame !== null) cancelAnimationFrame(touchDragFrame);
+          touchDragFrame = null;
+          finishDrag();
+        });
         card.addEventListener("dragstart",e=>{
           draggedId=card.dataset.id;
           draggedCard=card;
@@ -544,24 +574,7 @@
         list.addEventListener("drop", async event => {
           if (!draggedId) return;
           event.preventDefault();
-          const ticket = tickets.find(item => item.id === draggedId);
-          const status = list.dataset.drop;
-          if (dragPlaceholder.parentElement !== list) return finishDrag();
-          const next = dragPlaceholder.nextElementSibling === draggedCard
-            ? draggedCard.nextElementSibling : dragPlaceholder.nextElementSibling;
-          const unchanged = dragOrigin.status === status && dragOrigin.next === next;
-          finishDrag();
-          if (!ticket || unchanged) return;
-          const body = { status };
-          const last = columnTickets(status, ticket.id).at(-1);
-          if (next?.dataset.id) body.before_id = next.dataset.id;
-          else if (last) body.after_id = last.id;
-          try {
-            await saveTicket(ticket.id, body);
-            showToast("Task moved");
-          } catch (error) {
-            showToast(error.message);
-          }
+          await finishDroppedCard(list);
         });
       });
     }
@@ -581,13 +594,113 @@
 
     function finishDrag() {
       if (!draggedCard) return;
+      touchDragPoint = null;
+      if (touchDragFrame !== null) cancelAnimationFrame(touchDragFrame);
+      touchDragFrame = null;
       dragPlaceholder.remove();
       draggedCard.classList.remove("dragging");
+      draggedCard.classList.remove("touch-dragging");
+      draggedCard.style.left = "";
+      draggedCard.style.top = "";
+      draggedCard.style.width = "";
       draggedId = null;
       draggedCard=null;
       dragPlaceholder=null;
       dragOrigin=null;
+      board.classList.remove("touch-drag-active");
       board.querySelectorAll(".drag-over").forEach(element => element.classList.remove("drag-over"));
+    }
+
+    let touchDragPoint = null;
+    let touchDragFrame = null;
+
+    function startTouchDrag(card, event) {
+      const rect = card.getBoundingClientRect();
+      draggedId = card.dataset.id;
+      draggedCard = card;
+      dragOrigin = { status: card.parentElement.dataset.drop, next: card.nextElementSibling };
+      dragPlaceholder = document.createElement("div");
+      dragPlaceholder.className = "drop-placeholder";
+      dragPlaceholder.style.height = `${rect.height}px`;
+      dragPlaceholder.setAttribute("aria-hidden", "true");
+      card.before(dragPlaceholder);
+      card.classList.add("dragging", "touch-dragging");
+      board.classList.add("touch-drag-active");
+      card.style.left = `${rect.left}px`;
+      card.style.top = `${rect.top}px`;
+      card.style.width = `${rect.width}px`;
+      touchDragPoint = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+      };
+      moveTouchDrag(event);
+    }
+
+    function moveTouchDrag(event) {
+      if (!draggedCard || !touchDragPoint) return;
+      touchDragPoint.x = event.clientX;
+      touchDragPoint.y = event.clientY;
+      draggedCard.style.left = `${event.clientX - touchDragPoint.offsetX}px`;
+      draggedCard.style.top = `${event.clientY - touchDragPoint.offsetY}px`;
+      const list = document.elementFromPoint(event.clientX, event.clientY)?.closest(".cards");
+      if (list) {
+        board.querySelectorAll(".drag-over").forEach(element => element.classList.remove("drag-over"));
+        list.closest(".column").classList.add("drag-over");
+        const cards = [...list.querySelectorAll(".card:not(.dragging)")];
+        const before = cards.find(card => {
+          const rect = card.getBoundingClientRect();
+          return event.clientY < rect.top + rect.height / 2;
+        });
+        movePlaceholder(list, before ?? null);
+      }
+      if (touchDragFrame === null) touchDragFrame = requestAnimationFrame(autoScrollTouchDrag);
+    }
+
+    function autoScrollTouchDrag() {
+      touchDragFrame = null;
+      if (!touchDragPoint || !draggedCard) return;
+      const rect = board.getBoundingClientRect();
+      const edge = 44;
+      const direction = touchDragPoint.x < rect.left + edge ? -1
+        : touchDragPoint.x > rect.right - edge ? 1 : 0;
+      if (!direction) return;
+      board.scrollLeft += direction * 7;
+      const list = document.elementFromPoint(touchDragPoint.x, touchDragPoint.y)?.closest(".cards");
+      if (list) {
+        const cards = [...list.querySelectorAll(".card:not(.dragging)")];
+        const before = cards.find(card => {
+          const cardRect = card.getBoundingClientRect();
+          return touchDragPoint.y < cardRect.top + cardRect.height / 2;
+        });
+        movePlaceholder(list, before ?? null);
+        board.querySelectorAll(".drag-over").forEach(element => element.classList.remove("drag-over"));
+        list.closest(".column").classList.add("drag-over");
+      }
+      touchDragFrame = requestAnimationFrame(autoScrollTouchDrag);
+    }
+
+    async function finishDroppedCard(list) {
+      const ticket = tickets.find(item => item.id === draggedId);
+      const status = list.dataset.drop;
+      if (!dragPlaceholder || dragPlaceholder.parentElement !== list) return finishDrag();
+      const next = dragPlaceholder.nextElementSibling === draggedCard
+        ? draggedCard.nextElementSibling : dragPlaceholder.nextElementSibling;
+      const unchanged = dragOrigin.status === status && dragOrigin.next === next;
+      finishDrag();
+      if (!ticket || unchanged) return;
+      const body = { status };
+      const last = columnTickets(status, ticket.id).at(-1);
+      if (next?.dataset.id) body.before_id = next.dataset.id;
+      else if (last) body.after_id = last.id;
+      try {
+        await saveTicket(ticket.id, body);
+        showToast("Task moved");
+      } catch (error) {
+        showToast(error.message);
+      }
     }
 
     async function saveTicket(id, body) {
