@@ -4,7 +4,7 @@ import type { GeometryCollection, Topology } from 'topojson-specification';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import { chooseTargets, createCountryQuiz, regions } from './country-regions';
 import { countryCodes } from './flags';
-import { drawRegion, mapHeight, mapWidth, markerRadius } from './maps/region-map';
+import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
 import topology from './maps/world-countries.json';
 
 const world = topology as unknown as Topology<{ countries: GeometryCollection }>;
@@ -27,7 +27,7 @@ describe('country finder regions', () => {
     expect(new Set(regions.flatMap(region => region.codes))).toEqual(new Set(Object.values(countryCodes)));
   });
 
-  it.each(regions)('$name keeps each prompt country visible and markers separate', region => {
+  it.each(regions)('$name keeps each prompt country visible', region => {
     const { codes } = region;
     expect(codes.length).toBeGreaterThanOrEqual(2);
     expect(codes.length).toBeLessThanOrEqual(10);
@@ -37,16 +37,18 @@ describe('country finder regions', () => {
     for (const { area, center: [x, y], d } of shapes) {
       expect(d).toBeTruthy();
       expect(area).toBeGreaterThan(0);
-      expect(x).toBeGreaterThan(markerRadius);
-      expect(x).toBeLessThan(mapWidth - markerRadius);
-      expect(y).toBeGreaterThan(markerRadius);
-      expect(y).toBeLessThan(mapHeight - markerRadius);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(mapWidth);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(mapHeight);
     }
-    const markers = shapes.filter(shape => shape.marker);
-    for (const [index, { center: [x, y] }] of markers.entries()) {
-      for (const { center: [otherX, otherY] } of markers.slice(index + 1)) {
-        expect(Math.hypot(x - otherX, y - otherY)).toBeGreaterThan(2 * markerRadius);
-      }
+  });
+
+  it('keeps the padded width at 44 screen pixels and leaves large countries alone', () => {
+    for (const scale of [0.4, 1, 1.2]) {
+      const width = 10;
+      expect((width + 2 * tapPadding(width ** 2, scale)) * scale).toBeCloseTo(44);
+      expect(tapPadding(200 ** 2, scale)).toBe(0);
     }
   });
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { regions } from '../src/quiz/country-regions';
+import { countryNames, regions } from '../src/quiz/country-regions';
 
-test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
+test.use({ hasTouch: true, baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
 test('a mobile quiz visits ten different regions and resets on replay', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
@@ -21,8 +21,7 @@ test('a mobile quiz visits ten different regions and resets on replay', async ({
 
     for (const chip of await page.locator('.chip').allTextContents()) {
       const choice = page.getByRole('button', { name: chip.replace('○ ', ''), exact: true });
-      if (await choice.locator('circle').count()) await choice.locator('circle').click();
-      else await choice.press('Enter');
+      await choice.press('Enter');
     }
     await page.getByRole('button', { name: question < 10 ? /Next question/ : /See your score/ }).click();
   }
@@ -67,3 +66,38 @@ test('a single miss ends a multi-country question and advances without retry', a
   await page.getByRole('button', { name: 'See your score', exact: true }).click();
   await expect(page.getByText('0 / 10 questions correct')).toBeVisible();
 });
+
+for (const { code, offset, underneath } of [
+  { code: 'VA', offset: 12, underneath: 'IT' },
+  { code: 'VA', offset: 36, underneath: 'IT' },
+  { code: 'BB', offset: 14, underneath: null },
+]) {
+  test(`tap ${offset}px from ${countryNames[code]} without covering the country`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    const region = regions.find(item => item.codes.includes(code))!;
+    await page.addInitScript(({ regionDraw, targetDraw }) => {
+      // Draw ten regions, then one target for the first question.
+      let draw = 0;
+      Math.random = () => ++draw <= 10 ? regionDraw : draw === 11 ? 0 : targetDraw;
+    }, {
+      regionDraw: (regions.indexOf(region) + 0.5) / regions.length,
+      targetDraw: (region.codes.indexOf(code) + 0.5) / region.codes.length,
+    });
+    await page.goto('countries.html');
+    await expect(page.locator('.chip')).toContainText(countryNames[code]);
+    const path = page.locator(`[data-country="${code}"] path`);
+    await expect(path).toBeVisible();
+    await expect(page.locator('[data-country] circle')).toHaveCount(0);
+    const point = await path.evaluate((node, offset) => {
+      const box = node.getBoundingClientRect();
+      const x = box.left + box.width / 2 + offset;
+      const y = box.top + box.height / 2;
+      const hit = document.elementFromPoint(x, y)?.closest('[data-country]');
+      return { x, y, code: hit?.getAttribute('data-country') ?? null };
+    }, offset);
+    expect(point.code).toBe(underneath);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page.locator('.chip.done')).toHaveCount(offset < 22 ? 1 : 0);
+    await expect(page.locator('.miss-mark')).toHaveCount(offset < 22 ? 0 : 1);
+  });
+}

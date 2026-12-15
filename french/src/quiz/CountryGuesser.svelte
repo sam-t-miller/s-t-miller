@@ -3,7 +3,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { countryNames, createCountryQuiz } from './country-regions';
   import { loadCountryAtlas } from './maps/country-map';
-  import { drawRegion, mapHeight, mapWidth, markerRadius } from './maps/region-map';
+  import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
 
   const colors = [
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
@@ -48,9 +48,20 @@
     if (found.length === targets.length) score++;
   }
 
-  function handleMapTap(event: MouseEvent, code: string | null) {
+  function handleMapTap(event: MouseEvent, code: string | null, target?: { code: string; d: string; area: number }) {
+    if (finished || !target) return;
     const svg = (event.currentTarget as SVGElement).ownerSVGElement!;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+    const matrix = svg.getScreenCTM()!;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const padding = tapPadding(target.area, matrix.a);
+    // Only test the requested country's outline. Its padded area wins any
+    // overlap, without hiding neighbors or intercepting their keyboard input.
+    if (code !== target.code && padding > 0) {
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.lineWidth = 2 * padding;
+      context.lineJoin = 'round';
+      if (context.isPointInStroke(new Path2D(target.d), point.x, point.y)) code = target.code;
+    }
     guess(code, point.x, point.y);
   }
 
@@ -90,6 +101,7 @@
     <div class="map loading" role="status">Unfolding the map…</div>
   {:then atlas}
     {@const map = drawRegion(atlas, region)}
+    {@const target = map.choices.find(country => country.code === targets[found.length])}
     <div class="map">
       <svg viewBox="0 0 {mapWidth} {mapHeight}">
         <defs>
@@ -97,9 +109,9 @@
             <path d="M0 30 Q8 27 16 30 T32 30" fill="none" stroke="#ffffff" stroke-opacity=".24" stroke-width="2" />
           </pattern>
         </defs>
-        <rect width={mapWidth} height={mapHeight} fill="#84b8d0" role="button" aria-disabled={finished} tabindex={finished ? -1 : 0} aria-label="Ocean, an incorrect answer" onclick={event => handleMapTap(event, null)} onkeydown={event => handleKeyboardTap(event, null, [mapWidth / 2, mapHeight / 2])} />
+        <rect width={mapWidth} height={mapHeight} fill="#84b8d0" role="button" aria-disabled={finished} tabindex={finished ? -1 : 0} aria-label="Ocean, an incorrect answer" onclick={event => handleMapTap(event, null, target)} onkeydown={event => handleKeyboardTap(event, null, [mapWidth / 2, mapHeight / 2])} />
         <rect width={mapWidth} height={mapHeight} fill="url(#sea-lines)" pointer-events="none" />
-        <path d={map.land} fill="#e2dac7" stroke="#766b5c" stroke-width="2" />
+        <path d={map.land} fill="#e2dac7" stroke="#766b5c" stroke-width="2" pointer-events="none" />
         {#each map.choices as country, i (country.code)}
           {@const code = country.code}
           {@const done = found.includes(code)}
@@ -111,13 +123,10 @@
             aria-disabled={finished}
             tabindex={finished ? -1 : 0}
             aria-label="{countryNames[code]}{done ? ', found' : ''}"
-            onclick={event => handleMapTap(event, code)}
+            onclick={event => handleMapTap(event, code, target)}
             onkeydown={event => handleKeyboardTap(event, code, country.center)}
           >
             <path d={country.d} />
-            {#if country.marker}
-              <circle cx={country.center[0]} cy={country.center[1]} r={markerRadius} />
-            {/if}
           </g>
         {/each}
         {#if miss}
@@ -172,7 +181,6 @@
   .country { stroke:#30271e; stroke-width:2.5; stroke-linejoin:round; cursor:pointer; transition:fill .15s,filter .15s; }
   .country[aria-disabled="true"] { cursor:default; }
   .country[aria-disabled="false"]:hover, .country:focus-visible { filter:brightness(1.1); stroke-width:4; }
-  .country circle { stroke:#30271e; stroke-width:3; }
   .miss-mark { pointer-events:none; }
   .miss-mark circle { fill:#fff8e8; stroke:#30271e; stroke-width:3; }
   .miss-mark path { fill:none; stroke:#ce5449; stroke-width:5; stroke-linecap:round; }

@@ -4,7 +4,13 @@ import { countryNames, type Region } from '../country-regions';
 
 export const mapWidth = 760;
 export const mapHeight = 560;
-export const markerRadius = 19;
+const minTapSize = 44; // CSS pixels
+
+export function tapPadding(area: number, scale: number) {
+  // Approximate the width of the largest land mass, then pad both sides
+  // to give small countries a finger-sized target at the current zoom.
+  return Math.max(0, (minTapSize / scale - Math.sqrt(area)) / 2);
+}
 
 export function drawRegion(atlas: FeatureCollection<Polygon | MultiPolygon>, region: Region) {
   const countries = atlas.features.filter(item => region.codes.includes(String(item.id)));
@@ -31,8 +37,7 @@ export function drawRegion(atlas: FeatureCollection<Polygon | MultiPolygon>, reg
       land.push(d);
       continue;
     }
-    // Anchor small-country markers on the largest visible island, not at
-    // the centroid of an archipelago, which may be far out at sea.
+    // Use the largest visible island for sizing and keyboard feedback.
     const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
     const { polygon, area } = parts.map(coordinates => {
       const polygon: Polygon = { type: 'Polygon', coordinates };
@@ -43,10 +48,8 @@ export function drawRegion(atlas: FeatureCollection<Polygon | MultiPolygon>, reg
       d,
       area,
       center: path.centroid(polygon),
-      marker: inRegion && area < 850,
     });
   }
-  // Paint markers last so neighboring polygons cannot cover them.
-  choices.sort((a, b) => Number(a.marker) - Number(b.marker) || b.area - a.area);
+  choices.sort((a, b) => b.area - a.area);
   return { choices, land: land.join('') };
 }
