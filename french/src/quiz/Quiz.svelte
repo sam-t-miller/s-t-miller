@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
@@ -13,12 +14,75 @@
   let finished = $state(false);
   let countedCorrect = $state(false);
   let input = $state<HTMLInputElement>();
+  let answerForm = $state<HTMLFormElement>();
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let selectedCategory = $state('random');
   let started = $state(false);
+  let answerPanelPinned = $state(false);
+  let keyboardInset = $state(0);
+  let focusStartScrollY: number | null = null;
+  let pageLock: { scrollY: number; bodyStyle: string | null; rootOverflow: string } | null = null;
+
+  function updateKeyboardInset() {
+    const viewport = window.visualViewport;
+    const inset = viewport
+      ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      : 0;
+    keyboardInset = inset > 100 ? inset : 0;
+  }
+
+  function pinAnswerPanel() {
+    if (window.innerWidth > 640 && !window.matchMedia('(pointer: coarse)').matches) return;
+    if (!pageLock) {
+      const scrollY = focusStartScrollY ?? window.scrollY;
+      pageLock = {
+        scrollY,
+        bodyStyle: document.body.getAttribute('style'),
+        rootOverflow: document.documentElement.style.overflow,
+      };
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.left = '0';
+      document.body.style.right = '0';
+      document.body.style.width = '100%';
+      document.body.style.overflow = 'hidden';
+      document.documentElement.style.overflow = 'hidden';
+    }
+    focusStartScrollY = null;
+    answerPanelPinned = true;
+    updateKeyboardInset();
+    window.visualViewport?.addEventListener('resize', updateKeyboardInset);
+    window.visualViewport?.addEventListener('scroll', updateKeyboardInset);
+    window.addEventListener('resize', updateKeyboardInset);
+  }
+
+  function releaseAnswerPanel() {
+    answerPanelPinned = false;
+    keyboardInset = 0;
+    window.visualViewport?.removeEventListener('resize', updateKeyboardInset);
+    window.visualViewport?.removeEventListener('scroll', updateKeyboardInset);
+    window.removeEventListener('resize', updateKeyboardInset);
+    if (!pageLock) return;
+
+    const { scrollY, bodyStyle, rootOverflow } = pageLock;
+    if (bodyStyle === null) document.body.removeAttribute('style');
+    else document.body.setAttribute('style', bodyStyle);
+    document.documentElement.style.overflow = rootOverflow;
+    pageLock = null;
+    window.scrollTo(0, scrollY);
+  }
+
+  function handleAnswerBlur() {
+    queueMicrotask(() => {
+      if (answerForm && !answerForm.contains(document.activeElement)) releaseAnswerPanel();
+    });
+  }
+
+  onDestroy(releaseAnswerPanel);
 
   function startQuiz() {
+    releaseAnswerPanel();
     questions = chooseQuizQuestions(10, Math.random, selectedCategory);
     current = 0;
     score = 0;
@@ -33,6 +97,7 @@
     event.preventDefault();
     if (result) {
       if (current === questions.length - 1) {
+        releaseAnswerPanel();
         finished = true;
       } else {
         current++;
@@ -67,6 +132,7 @@
   }
 
   function changeCategory() {
+    releaseAnswerPanel();
     started = false;
   }
 </script>
@@ -90,7 +156,7 @@
     <HomeLink />
   </header>
 
-  <article>
+  <article class:answering={answerPanelPinned}>
     {#if !started}
       <section class="setup" aria-labelledby="setup-heading">
         <p class="progress">Geography quiz</p>
@@ -112,25 +178,32 @@
         <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
       </section>
     {:else}
-      {#if question.mapCode}
-        <CountryMap code={question.mapCode} />
-      {:else if question.flagCode}
-        <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
-      {:else}
-        <img src={landscape} alt="" />
-      {/if}
-      <form onsubmit={submit}>
+      <div class="visual-clue">
+        {#if question.mapCode}
+          <CountryMap code={question.mapCode} />
+        {:else if question.flagCode}
+          <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
+        {:else}
+          <img src={landscape} alt="" />
+        {/if}
+      </div>
+      <div class="question-copy">
         <p class="progress">Question {current + 1} of {questions.length}</p>
         <h1 id="prompt">
           {#each question.clues as clue (clue.id)}
             <span>{clue.text}</span>
           {/each}
         </h1>
+      </div>
+      <form bind:this={answerForm} class:answer-panel={answerPanelPinned} style={`--keyboard-inset: ${keyboardInset}px`} onsubmit={submit}>
         <label for="answer">Your answer</label>
         <input
           id="answer"
           bind:this={input}
           bind:value={response}
+          onpointerdown={() => (focusStartScrollY = window.scrollY)}
+          onfocus={pinAnswerPanel}
+          onblur={handleAnswerBlur}
           oninput={() => result = undefined}
           readonly={result === 'correct'}
           aria-describedby="prompt feedback"
@@ -194,8 +267,30 @@
     background: #fffefa;
     box-shadow: 0 1px 3px #173c3312, 0 16px 40px #173c330d;
   }
+  article.answering { overflow: visible; }
+  article.answering .visual-clue { height: clamp(6rem, 18dvh, 8rem); }
+  article.answering .visual-clue :global(.map) { height: 100%; aspect-ratio: auto; }
+  article.answering .visual-clue :global(.map-image) { display: grid; height: 100%; place-items: center; }
+  article.answering .visual-clue :global(canvas) { width: auto; height: 100%; max-width: 100%; }
+  article.answering .visual-clue > img { height: 100%; padding: 0.75rem; object-fit: contain; }
+  article.answering > .question-copy { padding-top: 1rem; }
+  article.answering .question-copy h1 { margin: 0.55rem 0 0.9rem; font-size: clamp(1.65rem, 7vw, 2.2rem); }
   img { display: block; width: 100%; }
-  form { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .question-copy { padding: clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem) 0; }
+  form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
+  form.answer-panel {
+    position: fixed;
+    z-index: 20;
+    left: 50%;
+    bottom: var(--keyboard-inset, 0px);
+    width: min(calc(100vw - 2rem), 34rem);
+    margin: 0;
+    padding: 1rem clamp(1.25rem, 6vw, 2.6rem) calc(1rem + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    border-radius: 1.1rem 1.1rem 0 0;
+    background: #fffefa;
+    box-shadow: 0 -10px 30px #173c3326;
+  }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .quiz-actions { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }

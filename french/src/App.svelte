@@ -20,7 +20,6 @@
   let questionIndex = $state(0);
   let selectedAnswer = $state<string | null>(null);
   let typedAnswer = $state('');
-  let answerInputFocused = $state(false);
   let answerCorrect = $state<boolean | null>(null);
   let missedQuestions = $state<QuizQuestion[]>([]);
   let sessionCorrect = $state(0);
@@ -48,7 +47,6 @@
     questionIndex = 0;
     selectedAnswer = null;
     typedAnswer = '';
-    answerInputFocused = false;
     answerCorrect = null;
     missedQuestions = [];
     sessionCorrect = 0;
@@ -78,7 +76,6 @@
     questionIndex += 1;
     selectedAnswer = null;
     typedAnswer = '';
-    answerInputFocused = false;
     answerCorrect = null;
   }
 
@@ -159,17 +156,15 @@
         <button class="text-button" type="button" onclick={() => (sessionStarted = false)}>Back to quiz setup</button>
       </div>
     {:else if currentQuestion}
-      <div class="quiz-card" class:answering={answerInputFocused}>
+      <div class="quiz-card">
         <div class="quiz-progress"><span>Question {questionIndex + 1} of {session.length}</span><span>{sessionCorrect} correct</span></div>
         <div class="progress-track" role="progressbar" aria-label="Quiz progress" aria-valuemin="0" aria-valuemax={session.length} aria-valuenow={questionIndex + (answerCorrect === null ? 0 : 1)}><span style={`width: ${((questionIndex + (answerCorrect === null ? 0 : 1)) / session.length) * 100}%`}></span></div>
-        <div class="question-context">
-          <p class="question-direction">{isWriting ? 'Translate into French' : 'What does this mean?'}</p>
-          <h3 class="question-prompt">{currentQuestion.prompt}</h3>
-        </div>
+        <p class="question-direction">{isWriting ? 'Translate into French' : 'What does this mean?'}</p>
+        <h3 class="question-prompt">{currentQuestion.prompt}</h3>
         {#if isWriting}
           <form class="answer-form" onsubmit={(event) => { event.preventDefault(); submitAnswer(typedAnswer); }}>
             <label class="visually-hidden" for="writing-answer">Your answer in French</label>
-            <input id="writing-answer" class="answer-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={typedAnswer} onfocus={() => (answerInputFocused = true)} onblur={() => (answerInputFocused = false)} disabled={answerCorrect !== null} placeholder="Type your answer…" />
+            <input id="writing-answer" class="answer-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={typedAnswer} disabled={answerCorrect !== null} placeholder="Type your answer…" />
             <button class="primary-button" type="submit" disabled={!typedAnswer.trim() || answerCorrect !== null}>Check answer</button>
           </form>
         {:else}
