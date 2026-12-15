@@ -57,8 +57,7 @@ for (const width of [320, 1280]) {
   });
 }
 
-test('the country finder is an illustrated tile in the four-column quiz grid', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test('quiz tiles use four equal columns on mobile and desktop', async ({ page }) => {
   await page.goto('./');
 
   const grid = page.locator('.quiz-tiles');
@@ -66,7 +65,19 @@ test('the country finder is an illustrated tile in the four-column quiz grid', a
   await expect(grid.locator(':scope > li')).toHaveCount(5);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
-  expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
+  await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
+    const sizes = await grid.locator('.quiz-tile').evaluateAll(tiles =>
+      tiles.map(tile => {
+        const { width: tileWidth, height: tileHeight } = tile.getBoundingClientRect();
+        return { width: Math.round(tileWidth), height: Math.round(tileHeight) };
+      }),
+    );
+    expect(sizes.every(size => size.width === sizes[0].width && size.height === sizes[0].height)).toBe(true);
+  }
 });
 
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
@@ -91,7 +102,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => .9999; });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Find country' }).click();
+  await page.getByRole('button', { name: 'Find countries' }).click();
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();

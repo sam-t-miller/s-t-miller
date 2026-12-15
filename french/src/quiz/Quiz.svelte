@@ -18,7 +18,7 @@
   };
   const categoryLabels: Record<string, string> = {
     'world-flags': 'Flags',
-    'world-countries': 'Find country',
+    'world-countries': 'Find countries',
     'world-capitals': 'Capitals',
   };
 
@@ -293,8 +293,8 @@
   }
   .quiz-tiles {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(.65rem, 1.8vw, 1.15rem);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(.25rem, 1.8vw, 1rem);
     padding: 0;
     margin: 0;
     list-style: none;
@@ -307,9 +307,11 @@
     isolation: isolate;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
+    box-sizing: border-box;
+    min-width: 0;
     width: 100%;
     aspect-ratio: 1;
-    padding: clamp(.65rem, 2vw, 1.15rem);
+    padding: clamp(.25rem, 1.4vw, 1rem);
     margin: 0;
     overflow: hidden;
     border: 1.5px solid var(--tile-edge);
@@ -347,8 +349,10 @@
     display: flex;
     min-height: 2.2em;
     align-items: flex-end;
-    padding-right: .2rem;
-    font-size: clamp(.78rem, 1.7vw, 1rem);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-right: .1rem;
+    font-size: clamp(.55rem, 2.1vw, 1rem);
     font-weight: 700;
     line-height: 1.1;
     letter-spacing: -.02em;
@@ -408,7 +412,9 @@
     button.header-random:enabled:hover { background: #f1d292; }
   }
   @media (min-width: 44rem) {
-    .quiz-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .quiz-tiles { gap: clamp(.75rem, 1.8vw, 1.15rem); }
+    .quiz-tile { padding: clamp(.65rem, 2vw, 1.15rem); }
+    .tile-label { font-size: clamp(.78rem, 1.7vw, 1rem); }
   }
   @media (max-width: 24rem) {
     main.quiz-home header {
