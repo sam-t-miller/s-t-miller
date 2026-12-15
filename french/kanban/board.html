@@ -861,7 +861,7 @@
     closeButton.addEventListener("click", () => dialog.close());
     cancelButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("cancel", event => { if (saving || pendingImageReads > 0) event.preventDefault(); });
-    resumeClaim.addEventListener("click", () => changeClaim("resume", "Agent resumed"));
+    resumeClaim.addEventListener("click", () => changeClaim("resume", editingTicket?.status === "review" ? "Agent moved back to In progress" : "Agent resumed"));
     releaseClaim.addEventListener("click", () => changeClaim("release", "Task released to Ready"));
 
     form.addEventListener("keydown", event => {
@@ -957,7 +957,8 @@
       tokenAvailability.textContent = tokenAvailabilityMessage;
       claimControls.hidden = tokenButton.hidden || (!editingTicket?.claimed_by && !editingTicket?.resume_agent_id);
       resumeClaim.hidden = !(editingTicket?.resume_agent_id ||
-        (editingTicket?.status === "blocked" && editingTicket?.claimed_by));
+        (["blocked", "review"].includes(editingTicket?.status) && editingTicket?.claimed_by));
+      resumeClaim.textContent = editingTicket?.status === "review" ? "Continue feedback" : "Resume agent";
     }
 
     function setAgentTokenAvailability(available, message = "") {

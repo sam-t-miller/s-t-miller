@@ -220,11 +220,11 @@ impl Board {
         let Some(ticket) = self.load_ticket(id)? else {
             return api_error(404, "ticket_not_found", "That task no longer exists.");
         };
-        if ticket.status != "blocked" {
+        if !matches!(ticket.status.as_str(), "blocked" | "review") {
             return api_error(
                 409,
-                "not_blocked_by_agent",
-                "Only a blocked agent ticket can be resumed.",
+                "not_resumable_by_agent",
+                "Only a Blocked or Review ticket can be resumed.",
             );
         }
         if self.in_progress_is_full()? {
@@ -234,7 +234,7 @@ impl Board {
         let Some(agent_id) = agent_id else {
             return api_error(
                 409,
-                "not_blocked_by_agent",
+                "not_resumable_by_agent",
                 "This ticket has no agent to resume.",
             );
         };
@@ -261,7 +261,7 @@ impl Board {
             )?.to_array()?;
             let position = rows.first().map(|row| row.position).unwrap_or(0);
             self.sql.exec(
-                "UPDATE tickets SET status='in_progress', position=?, updated_at=?, resume_agent_id=NULL WHERE id=? AND status='blocked' AND claimed_by=?",
+                "UPDATE tickets SET status='in_progress', position=?, updated_at=?, resume_agent_id=NULL WHERE id=? AND status IN ('blocked','review') AND claimed_by=?",
                 Some(vec![position.into(), now.into(), id.into(), agent_id.into()]),
             )?;
             return no_store(self.ticket_response(id, 200)?);
