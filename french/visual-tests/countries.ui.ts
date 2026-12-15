@@ -6,7 +6,7 @@ test.use({ hasTouch: true, baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_Q
 test('a mobile quiz visits ten different regions and resets on replay', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('./');
-  await page.getByRole('link', { name: /country finder/ }).click();
+  await page.getByRole('link', { name: /country finder/i }).click();
   const seen = new Set<string>();
   for (let question = 1; question <= 10; question++) {
     await expect(page.getByLabel(`Question ${question} of 10`)).toBeVisible();

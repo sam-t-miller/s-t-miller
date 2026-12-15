@@ -338,8 +338,9 @@
     aspect-ratio: 1;
     place-items: center;
     overflow: hidden;
-    border: 1.5px solid var(--tile-edge);
     border-radius: 22%;
+    outline: 1.5px solid var(--tile-edge);
+    outline-offset: -1.5px;
     background: var(--tile-bg);
     box-shadow: 0 3px 0 var(--tile-edge);
   }
