@@ -247,8 +247,8 @@
   header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
   .header-random {
     width: auto;
-    margin: 0 auto 0 1rem;
-    padding: .55rem .9rem;
+    margin: 0 auto 0 .25rem;
+    padding: .55rem .65rem;
     border: 1px solid #c39354;
     border-radius: 999px;
     color: #533a20;
@@ -362,7 +362,7 @@
   }
   h1 span, label { display: block; }
   label { font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
-  input, select, button {
+  input, button {
     box-sizing: border-box;
     width: 100%;
     border: 1px solid #869c92;
@@ -374,7 +374,6 @@
   :focus-visible { outline: 3px solid #27776b; outline-offset: 3px; }
   input[aria-invalid="true"] { border-color: #a24225; }
   input:read-only { background: #edf6ed; }
-  select { display: block; background: white; }
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }

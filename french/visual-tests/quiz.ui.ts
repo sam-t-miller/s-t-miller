@@ -7,11 +7,9 @@ for (const width of [320, 1280]) {
   test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('./');
-    const heading = page.getByRole('heading');
-    await expect(heading).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.getByLabel('Category').selectOption('world-capitals');
-    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await page.getByRole('button', { name: 'Capitals' }).click();
 
     const answer = page.getByRole('textbox', { name: 'Your answer' });
     const feedback = page.getByRole('status');
@@ -22,7 +20,7 @@ for (const width of [320, 1280]) {
     await expect(progress).toHaveText('Question 1 of 10');
     await answer.fill('definitely not a capital');
     await answer.press('Enter');
-    const firstPrompt = await heading.innerText();
+    const firstPrompt = await page.locator('#prompt').innerText();
     const first = worldCapitalQuestions.find(question => question.clues[0].text === firstPrompt);
     expect(first).toBeDefined();
     await expect(feedback).toHaveText(`Not quite. The correct answer is ${first!.answer.accepted[0]}.`);
@@ -37,7 +35,7 @@ for (const width of [320, 1280]) {
 
     for (let index = 2; index < 10; index++) {
       await expect(progress).toHaveText(`Question ${index + 1} of 10`);
-      const prompt = await heading.innerText();
+      const prompt = await page.locator('#prompt').innerText();
       const question = worldCapitalQuestions.find(item => item.clues[0].text === prompt);
       expect(question).toBeDefined();
       await answer.fill(question!.answer.accepted[0]);
@@ -53,17 +51,15 @@ for (const width of [320, 1280]) {
     await expect(answer).toBeEditable();
     await expect(progress).toHaveText('Question 1 of 10');
     await page.getByRole('link', { name: 'Geography quiz home' }).click();
-    await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
-    await page.getByLabel('Category').selectOption('world-flags');
-    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
+    await page.getByRole('button', { name: 'Flags' }).click();
     await expect(page.getByRole('img', { name: 'Country flag' })).toBeVisible();
   });
 }
 
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
   await page.goto('./');
-  await page.getByLabel('Category').selectOption('world-flags');
-  await page.getByRole('button', { name: 'Start quiz' }).click();
+  await page.getByRole('button', { name: 'Flags' }).click();
 
   const flag = page.getByRole('img', { name: 'Country flag' });
   await expect(flag).toBeVisible();
@@ -75,7 +71,7 @@ test('the flags category shows a flag and accepts a case-insensitive country nam
   await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
   await expect(page.getByRole('status')).toContainText('Correct!');
   await page.getByRole('link', { name: 'Geography quiz home' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
 });
 
 test('the map quiz renders the highlighted country and grades a typed answer', async ({ page }) => {
@@ -83,8 +79,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => .9999; });
   await page.goto('./');
-  await page.getByLabel('Category').selectOption({ label: 'Guess the country' });
-  await page.getByRole('button', { name: 'Start quiz' }).click();
+  await page.getByRole('button', { name: 'Find country' }).click();
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();
