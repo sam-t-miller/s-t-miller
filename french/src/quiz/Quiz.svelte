@@ -402,6 +402,17 @@
   @media (min-width: 44rem) {
     .quiz-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
+  @media (max-width: 24rem) {
+    main.quiz-home header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: .5rem;
+    }
+    main.quiz-home .quiz-breadcrumb { grid-column: 1; grid-row: 1; min-width: 0; }
+    main.quiz-home .header-random { grid-column: 1; grid-row: 2; margin: 0; }
+    main.quiz-home header :global(a:last-child) { grid-column: 2; grid-row: 1; }
+  }
   @media (max-width: 40rem), (pointer: coarse) {
     :global(html:has(main.playing)), :global(body:has(main.playing)) {
       overflow: hidden;
