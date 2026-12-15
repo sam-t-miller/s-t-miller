@@ -70,7 +70,7 @@
   </nav>
   <article>
     <header>
-      <span>History quiz</span>
+      <span>History / Headlines</span>
       <span>{question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'}</span>
     </header>
     <div class="masthead">

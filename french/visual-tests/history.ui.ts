@@ -7,7 +7,8 @@ for (const width of [320, 1280]) {
   test(`guess, skip and replay a history round at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('./');
-    await page.getByRole('link', { name: 'History quiz' }).click();
+    await page.getByRole('link', { name: 'Headlines' }).click();
+    await expect(page.getByText('History / Headlines')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'What year was it?' })).toBeVisible();
     if (width === 320) {
       expect(await page.locator('main').evaluate(element => getComputedStyle(element).position)).toBe('fixed');
@@ -56,6 +57,6 @@ for (const width of [320, 1280]) {
     await expect(input).toHaveValue('');
     await expect(page.getByText('Question 1 of 10')).toBeVisible();
     await page.getByRole('link', { name: 'Quizzes' }).click();
-    await expect(page.getByRole('heading', { name: 'Choose your quiz' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
   });
 }

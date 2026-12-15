@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <clipPath id="globe">
+      <circle cx="112" cy="108" r="77" />
+    </clipPath>
+  </defs>
+
+  <circle cx="112" cy="108" r="85" fill="#F7F1E3" stroke="#58664F" stroke-width="7" />
+  <circle cx="112" cy="108" r="76" stroke="#9EAF91" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" />
+  <g clip-path="url(#globe)">
+    <circle cx="112" cy="108" r="77" fill="#B9D8D5" />
+    <path d="M36 108h152M112 31c-21 19-31 45-31 77s10 58 31 77m0-154c21 19 31 45 31 77s-10 58-31 77M43 71c20 15 43 22 69 22s49-7 69-22M43 145c20-15 43-22 69-22s49 7 69 22" stroke="#F5F4E9" stroke-width="3" stroke-linecap="round" />
+
+    <path d="m55 68 13-12 17 2 8 9-5 11 8 8-5 11-13 1-8 12-10-3-6-13-9-4 2-11-7-5 5-8Z" fill="#88A67A" stroke="#54664F" stroke-width="3.5" stroke-linejoin="round" />
+    <path d="m78 109 8 7 5 16-2 16 8 16-3 18-9-10-6-18-7-13 2-17-7-9 2-8Z" fill="#88A67A" stroke="#54664F" stroke-width="3.5" stroke-linejoin="round" />
+
+    <path d="m111 82 10-8 14 2 6 8-6 7-12-2-7 7-9-5 4-9Z" fill="#88A67A" stroke="#54664F" stroke-width="3.5" stroke-linejoin="round" />
+    <path d="m119 101 11-7 13 4 3 13-7 13-2 20-11 19-9-7-4-18-7-12 3-18-7-9 7-8Z" fill="#D97A58" stroke="#54664F" stroke-width="3.5" stroke-linejoin="round" />
+    <path d="m143 75 13-8 21 6 10 13-8 8-17-4-10 7-8-9 5-7-6-6Zm29 40 10 4 7 12-10 8-11-5-5-11 9-8Zm-38 61 12-4 14 8-3 11-13 5-10-8v-12Z" fill="#88A67A" stroke="#54664F" stroke-width="3.5" stroke-linejoin="round" />
+
+    <path d="m55 80 13 4m-3 14 13-2m-4 20 11 1m39-27 5 12m8 1 10-3m18-14 4 12m-34 21 10 5m-2 19 10 3" stroke="#EEF0DB" stroke-width="2.5" stroke-linecap="round" />
+  </g>
+  <circle cx="112" cy="108" r="77" stroke="#58664F" stroke-width="5" />
+
+  <path d="m159 148 47 49" stroke="#66513F" stroke-width="14" stroke-linecap="round" />
+  <path d="m159 148 47 49" stroke="#E3B56F" stroke-width="7" stroke-linecap="round" />
+  <circle cx="154" cy="143" r="31" fill="#FFF9F0" stroke="#66513F" stroke-width="7" />
+  <circle cx="154" cy="143" r="23" fill="#D6E9E3" stroke="#A3B7A6" stroke-width="2.5" />
+  <path d="m145 137 7-5 6 2 3 8-5 8-7-2-4-6Z" fill="#D97A58" stroke="#66513F" stroke-width="2.5" stroke-linejoin="round" />
+  <path d="m144 151 6 4m8-20 6 4" stroke="#FFF9F0" stroke-width="2" stroke-linecap="round" />
+  <path d="m42 180 4 9 9 4-9 4-4 9-4-9-9-4 9-4 4-9Z" fill="#E5B75F" stroke="#66513F" stroke-width="2.5" stroke-linejoin="round" />
+</svg>
