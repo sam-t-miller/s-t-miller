@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
@@ -171,7 +172,7 @@
       <section class="results" aria-labelledby="results-heading">
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
-        <button type="button" onclick={restart}>Play again</button>
+        <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
       <div class="visual-clue">
@@ -214,7 +215,7 @@
             The answer is {question.answer.accepted[0]}.
           {/if}
         </p>
-        <button class="quiz-submit">
+        <button class="quiz-button quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
@@ -250,7 +251,11 @@
     gap: .65rem;
     font-weight: 600;
   }
-  header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
+  header {
+    justify-content: space-between;
+    margin: 0 .25rem 1rem;
+    font-size: .9rem;
+  }
   .header-random {
     width: auto;
     margin: 0 auto 0 .25rem;
@@ -382,16 +387,6 @@
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }
-  button {
-    justify-content: center;
-    margin-top: 1.25rem;
-    border: none;
-    font-weight: 600;
-    color: white;
-    background: #185445;
-    cursor: pointer;
-  }
-  button.quiz-submit { min-height: 2.75rem; padding-block: .65rem; line-height: 1.2; white-space: nowrap; flex-wrap: nowrap; }
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
