@@ -33,7 +33,7 @@
   }
 
   function pinAnswerPanel() {
-    if (window.innerWidth > 640 && !window.matchMedia('(pointer: coarse)').matches) return;
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
     if (!pageLock) {
       const scrollY = focusStartScrollY ?? window.scrollY;
       pageLock = {
