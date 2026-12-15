@@ -57,7 +57,7 @@ for (const width of [320, 1280]) {
   });
 }
 
-test('quiz tiles use four equal columns on mobile and desktop', async ({ page }) => {
+test('quiz icons fill four equal squares with labels underneath on mobile and desktop', async ({ page }) => {
   await page.goto('./');
 
   const grid = page.locator('.quiz-tiles');
@@ -70,13 +70,22 @@ test('quiz tiles use four equal columns on mobile and desktop', async ({ page })
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
-    const sizes = await grid.locator('.quiz-tile').evaluateAll(tiles =>
+    const layout = await grid.locator('.quiz-tile').evaluateAll(tiles =>
       tiles.map(tile => {
-        const { width: tileWidth, height: tileHeight } = tile.getBoundingClientRect();
-        return { width: Math.round(tileWidth), height: Math.round(tileHeight) };
+        const art = tile.querySelector('.tile-art')!.getBoundingClientRect();
+        const image = tile.querySelector('.tile-art img')!.getBoundingClientRect();
+        const label = tile.querySelector('.tile-label')!.getBoundingClientRect();
+        return {
+          art: { width: Math.round(art.width), height: Math.round(art.height), bottom: art.bottom },
+          image: { width: Math.round(image.width), height: Math.round(image.height) },
+          labelTop: label.top,
+        };
       }),
     );
-    expect(sizes.every(size => size.width === sizes[0].width && size.height === sizes[0].height)).toBe(true);
+    expect(layout.every(item => item.art.width === layout[0].art.width && item.art.height === layout[0].art.height)).toBe(true);
+    expect(layout.every(item => item.art.width === item.art.height)).toBe(true);
+    expect(layout.every(item => item.image.width === item.art.width && item.image.height === item.art.height)).toBe(true);
+    expect(layout.every(item => item.labelTop >= item.art.bottom)).toBe(true);
   }
 });
 
