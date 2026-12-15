@@ -14,6 +14,28 @@
   let next = $state<HTMLButtonElement>();
   let replay = $state<HTMLButtonElement>();
 
+  let viewportHeight = $state<number>();
+  let viewportTop = $state(0);
+
+  $effect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const syncViewport = () => {
+      if (viewport.scale !== 1) return;
+      viewportHeight = viewport.height;
+      viewportTop = viewport.offsetTop;
+    };
+
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+    };
+  });
+
   async function reveal(value: string) {
     if (revealed) return;
     guess = value;
@@ -41,7 +63,7 @@
   }
 </script>
 
-<main>
+<main style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined} style:--visible-top={`${viewportTop}px`}>
   <nav aria-label="Quiz navigation">
     <a href="/quiz/"><span aria-hidden="true">←</span> Quizzes</a>
     <HomeLink />
@@ -231,5 +253,28 @@
     li { padding-block: .55em; }
     .answer { margin-top: .85rem; }
     form { gap: .6rem; }
+  }
+  @media (max-width: 40rem), (pointer: coarse) {
+    :global(html:has(main)), :global(body:has(main)) {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    main {
+      position: fixed;
+      inset: var(--visible-top) 0 auto;
+      width: min(100% - 2rem, 36rem);
+      height: var(--visible-height, 100dvh);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      padding: .5rem 0 max(.5rem, env(safe-area-inset-bottom));
+    }
+    nav { flex: none; }
+    article {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
   }
 </style>

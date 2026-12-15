@@ -9,6 +9,10 @@ for (const width of [320, 1280]) {
     await page.goto('./');
     await page.getByRole('link', { name: 'History quiz' }).click();
     await expect(page.getByRole('heading', { name: 'What year was it?' })).toBeVisible();
+    if (width === 320) {
+      expect(await page.locator('main').evaluate(element => getComputedStyle(element).position)).toBe('fixed');
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+    }
 
     const input = page.getByRole('textbox');
     const feedback = page.getByRole('status');
