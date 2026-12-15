@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
@@ -125,14 +126,14 @@
             <option value={category.id}>{category.name}</option>
           {/each}
         </select>
-        <button type="button" onclick={startQuiz}>Start quiz</button>
+        <button class="quiz-button" type="button" onclick={startQuiz}>Start quiz</button>
         <a class="country-game-link" href="/quiz/countries.html">Try the country finder <span aria-hidden="true">→</span></a>
       </section>
     {:else if finished}
       <section class="results" aria-labelledby="results-heading">
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
-        <button type="button" onclick={restart}>Play again</button>
+        <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
       <div class="visual-clue">
@@ -175,7 +176,7 @@
             The answer is {question.answer.accepted[0]}.
           {/if}
         </p>
-        <button class="quiz-submit">
+        <button class="quiz-button quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
@@ -202,13 +203,15 @@
     margin: auto;
     padding: clamp(1.5rem, 8vh, 6rem) 0 2rem;
   }
-  header, button {
+  header {
     display: flex;
     align-items: center;
     gap: .65rem;
     font-weight: 600;
+    justify-content: space-between;
+    margin: 0 .25rem 1rem;
+    font-size: .9rem;
   }
-  header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
   .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
@@ -242,7 +245,7 @@
   }
   h1 span, label { display: block; }
   label { font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
-  input, select, button {
+  input, select {
     box-sizing: border-box;
     width: 100%;
     border: 1px solid #869c92;
@@ -258,19 +261,7 @@
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }
-  button {
-    justify-content: center;
-    margin-top: 1.25rem;
-    border: none;
-    font-weight: 600;
-    color: white;
-    background: #185445;
-    cursor: pointer;
-  }
-  button.quiz-submit { min-height: 2.75rem; padding-block: .65rem; line-height: 1.2; white-space: nowrap; flex-wrap: nowrap; }
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
-  button:enabled:hover { background: #0e4135; }
-  button:disabled { background: #566e65; cursor: default; }
 
   @media (max-width: 40rem), (pointer: coarse) {
     :global(html:has(main.playing)), :global(body:has(main.playing)) {
