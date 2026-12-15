@@ -27,7 +27,7 @@ test('a mobile quiz visits ten different regions and resets on replay', async ({
     await page.getByRole('button', { name: question < 10 ? /Next question/ : /See your score/ }).click();
   }
   await expect(page.getByRole('heading')).toHaveText('All done!');
-  await expect(page.getByText('10 / 10 questions solved on the first try')).toBeVisible();
+  await expect(page.getByText('10 / 10 questions correct')).toBeVisible();
   await page.getByRole('button', { name: /Play again/ }).click();
   await expect(page.getByLabel('Question 1 of 10')).toBeVisible();
   await expect(page.locator('.chip.done')).toHaveCount(0);
@@ -39,20 +39,31 @@ test('neighboring countries fill the map and count as guesses', async ({ page })
   await page.goto('countries.html');
   await expect(page.locator('.region')).toHaveText('Balkans');
   await page.getByRole('button', { name: 'Hungary', exact: true }).press('Enter');
-  await expect(page.locator('.answer')).toContainText('That’s Hungary.');
+  await expect(page.locator('.prompt')).toContainText('That’s Hungary.');
   await expect(page.locator('.miss-mark')).toHaveCount(1);
 });
 
-test('retry keeps the same question, region and target order', async ({ page }) => {
+test('a single miss ends a multi-country question and advances without retry', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0.999; });
   await page.goto('countries.html');
+  await expect(page.locator('.chip')).toHaveCount(4);
   const region = await page.locator('.region').innerText();
-  const chips = page.locator('.chip');
-  const first = await chips.allTextContents();
   const ocean = page.getByRole('button', { name: /Ocean/ });
-  for (const _ of first) await ocean.press('Space');
-  await page.getByRole('button', { name: /Try this question again/ }).click();
-  await expect(page.getByLabel('Question 1 of 10')).toBeVisible();
-  await expect(page.locator('.region')).toHaveText(region);
-  expect(await chips.allTextContents()).toEqual(first);
+  await ocean.press('Space');
+  await expect(page.locator('.miss-mark')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
+  const next = page.getByRole('button', { name: 'Next question', exact: true });
+  await expect(next).toHaveCSS('background-color', 'rgb(24, 84, 69)');
+  await next.click();
+  await expect(page.getByLabel('Question 2 of 10')).toBeVisible();
+  await expect(page.locator('.region')).not.toHaveText(region);
   await expect(page.locator('.miss-mark')).toHaveCount(0);
+
+  for (let question = 2; question < 10; question++) {
+    await ocean.press('Space');
+    await next.click();
+  }
+  await ocean.press('Space');
+  await page.getByRole('button', { name: 'See your score', exact: true }).click();
+  await expect(page.getByText('0 / 10 questions correct')).toBeVisible();
 });

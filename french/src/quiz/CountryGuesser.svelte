@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { countryNames, createCountryQuiz } from './country-regions';
   import { loadCountryAtlas } from './maps/country-map';
@@ -13,29 +14,18 @@
   let index = $state(0);
   let { region, targets } = $derived(quiz[index]);
   let found = $state<string[]>([]);
-  let misses = $state<{ x: number; y: number }[]>([]);
-  let attempts = $state(0);
-  let lastGuess = $state<string | null>(null);
-  let finished = $state(false);
+  let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
+  let finished = $derived(miss !== null || found.length === targets.length);
   let gameComplete = $state(false);
-  let firstTryWins = $state(0);
-  let retrying = $state(false);
-
-  function resetAttempts(retry = false) {
-    retrying = retry;
-    found = [];
-    misses = [];
-    attempts = 0;
-    lastGuess = null;
-    finished = false;
-    gameComplete = false;
-  }
+  let score = $state(0);
 
   function restart() {
     quiz = createCountryQuiz();
     index = 0;
-    firstTryWins = 0;
-    resetAttempts();
+    score = 0;
+    gameComplete = false;
+    found = [];
+    miss = null;
   }
 
   function continueGame() {
@@ -44,24 +34,18 @@
       return;
     }
     index++;
-    resetAttempts();
+    found = [];
+    miss = null;
   }
 
   function guess(code: string | null, x: number, y: number) {
-    if (finished || attempts >= targets.length) return;
-    attempts++;
-    lastGuess = code;
-    const nextTarget = targets[found.length];
-    if (code === nextTarget) {
-      found = [...found, code];
-      if (found.length === targets.length) {
-        finished = true;
-        if (!retrying) firstTryWins++;
-      }
-    } else {
-      misses = [...misses, { x, y }];
+    if (finished) return;
+    if (code !== targets[found.length]) {
+      miss = { code, x, y };
+      return;
     }
-    if (attempts >= targets.length && found.length < targets.length) finished = true;
+    found.push(code);
+    if (found.length === targets.length) score++;
   }
 
   function handleMapTap(event: MouseEvent, code: string | null) {
@@ -90,13 +74,13 @@
   </header>
   <section class="intro">
     <h1>{gameComplete ? 'All done!' : 'Find the countries'}</h1>
-    <p class="prompt">
+    <p class="prompt" aria-live="polite">
       {#if gameComplete}
         You finished all {quiz.length} regions.
-      {:else if finished && found.length === targets.length}
-        Lovely work! You found them all.
+      {:else if miss}
+        {miss.code ? `That’s ${countryNames[miss.code]}.` : 'Not quite.'} You needed {countryNames[targets[found.length]]}.
       {:else if finished}
-        Out of taps. Try this question again.
+        Lovely work! You found them all.
       {:else}
         Find these countries in order, with {targets.length} {targets.length === 1 ? 'tap' : 'taps'}.
       {/if}
@@ -113,7 +97,7 @@
             <path d="M0 30 Q8 27 16 30 T32 30" fill="none" stroke="#ffffff" stroke-opacity=".24" stroke-width="2" />
           </pattern>
         </defs>
-        <rect width={mapWidth} height={mapHeight} fill="#84b8d0" role="button" tabindex="0" aria-label="Ocean, an incorrect answer" onclick={event => handleMapTap(event, null)} onkeydown={event => handleKeyboardTap(event, null, [mapWidth / 2, mapHeight / 2])} />
+        <rect width={mapWidth} height={mapHeight} fill="#84b8d0" role="button" aria-disabled={finished} tabindex={finished ? -1 : 0} aria-label="Ocean, an incorrect answer" onclick={event => handleMapTap(event, null)} onkeydown={event => handleKeyboardTap(event, null, [mapWidth / 2, mapHeight / 2])} />
         <rect width={mapWidth} height={mapHeight} fill="url(#sea-lines)" pointer-events="none" />
         <path d={map.land} fill="#e2dac7" stroke="#766b5c" stroke-width="2" />
         {#each map.choices as country, i (country.code)}
@@ -124,7 +108,8 @@
             fill={done ? '#63ae80' : colors[i % colors.length]}
             data-country={code}
             role="button"
-            tabindex="0"
+            aria-disabled={finished}
+            tabindex={finished ? -1 : 0}
             aria-label="{countryNames[code]}{done ? ', found' : ''}"
             onclick={event => handleMapTap(event, code)}
             onkeydown={event => handleKeyboardTap(event, code, country.center)}
@@ -135,9 +120,9 @@
             {/if}
           </g>
         {/each}
-        {#each misses as miss, i (i)}
+        {#if miss}
           <g class="miss-mark" transform="translate({miss.x} {miss.y})" aria-label="Wrong tap"><circle r="17" /><path d="M-8 -8 L8 8 M8 -8 L-8 8" /></g>
-        {/each}
+        {/if}
       </svg>
       <span class="north" aria-hidden="true">N ↑</span>
     </div>
@@ -152,21 +137,19 @@
           <span class:done={found.includes(code)} class="chip">{#if found.includes(code)}✓{:else}○{/if} {countryNames[code]}</span>
         {/each}
       </div>
-      <p aria-live="polite">
-        {#if lastGuess && !found.includes(lastGuess)}That’s {countryNames[lastGuess]}. {/if}
-        {#if finished && found.length === targets.length}
-          <button class="inline" onclick={continueGame}>{index + 1 < quiz.length ? 'Next question →' : 'See your score →'}</button>
-        {:else if finished}
-          No taps left · <button class="inline" onclick={() => resetAttempts(true)}>Try this question again ↻</button>
-        {:else}
-          {targets.length - attempts} {targets.length - attempts === 1 ? 'tap' : 'taps'} left
-        {/if}
-      </p>
+      {#if finished}
+        <button class="quiz-button quiz-submit" onclick={continueGame}>
+          {index + 1 < quiz.length ? 'Next question' : 'See your score'}
+        </button>
+      {:else}
+        {@const remaining = targets.length - found.length}
+        <p aria-live="polite">{remaining} {remaining === 1 ? 'tap' : 'taps'} left</p>
+      {/if}
     </section>
   {:else}
     <section class="answer" aria-live="polite">
-      <p>{firstTryWins} / {quiz.length} questions solved on the first try</p>
-      <button class="inline" onclick={restart}>Play again ↻</button>
+      <p>{score} / {quiz.length} questions correct</p>
+      <button class="quiz-button" onclick={restart}>Play again</button>
     </section>
   {/if}
   <footer><a href="/quiz/">Back to quizzes</a><span>Take your time · the map is made for tapping</span></footer>
@@ -187,7 +170,8 @@
   .map { position:relative; width:100%; border:5px solid #30271e; border-radius:1.35rem; overflow:hidden; background:#84b8d0; box-shadow:5px 7px #30271e35; touch-action:manipulation; }
   svg { display:block; width:100%; height:auto; }
   .country { stroke:#30271e; stroke-width:2.5; stroke-linejoin:round; cursor:pointer; transition:fill .15s,filter .15s; }
-  .country:hover, .country:focus-visible { filter:brightness(1.1); stroke-width:4; }
+  .country[aria-disabled="true"] { cursor:default; }
+  .country[aria-disabled="false"]:hover, .country:focus-visible { filter:brightness(1.1); stroke-width:4; }
   .country circle { stroke:#30271e; stroke-width:3; }
   .miss-mark { pointer-events:none; }
   .miss-mark circle { fill:#fff8e8; stroke:#30271e; stroke-width:3; }
@@ -198,7 +182,7 @@
   .chip { min-height:3rem; padding:.55rem 1rem; border:2px solid #30271e; border-radius:999px; background:#fffdf5; font-size:clamp(1rem,3vw,1.3rem); box-shadow:2px 3px #30271e20; }
   .chip.done { background:#63ae80; }
   .answer p { min-height:1.6rem; margin:.65rem 0 0; font-size:1.05rem; }
-  .inline { border:0; background:none; color:#8e452e; text-decoration:underline; font:inherit; cursor:pointer; }
+  .quiz-button { max-width: 29rem; margin-inline: auto; }
   footer { margin-top:auto; padding-top:.8rem; display:flex; justify-content:space-between; gap:1rem; font: .8rem system-ui,sans-serif; color:#766b5c; }
   footer a { color:inherit; }
   .retry { margin:3rem auto; padding:1rem; }
