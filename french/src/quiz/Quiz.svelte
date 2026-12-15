@@ -130,16 +130,11 @@
   function restart() {
     startQuiz();
   }
-
-  function changeCategory() {
-    releaseAnswerPanel();
-    started = false;
-  }
 </script>
 
 <main>
   <header>
-    <div class="quiz-breadcrumb">
+    <a class="quiz-breadcrumb" href="/quiz/" aria-label="Geography quiz home">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <circle cx="12" cy="12" r="10" />
         <ellipse cx="12" cy="12" rx="4.5" ry="10" />
@@ -152,7 +147,7 @@
           Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
         {/if}
       </span>
-    </div>
+    </a>
     <HomeLink />
   </header>
 
@@ -175,7 +170,6 @@
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
         <button type="button" onclick={restart}>Play again</button>
-        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
       </section>
     {:else}
       <div class="visual-clue">
@@ -221,7 +215,7 @@
             The answer is {question.answer.accepted[0]}.
           {/if}
         </p>
-        <button>
+        <button class="quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
@@ -232,9 +226,6 @@
           {/if}
         </button>
       </form>
-      <div class="quiz-actions">
-        <button type="button" class="secondary-button" onclick={changeCategory}>Change category</button>
-      </div>
     {/if}
   </article>
 </main>
@@ -258,7 +249,8 @@
     font-weight: 600;
   }
   header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
-  .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; }
+  .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
+  .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
   .breadcrumb-divider { margin-inline: .25rem; color: #85988c; font-weight: 400; }
   article {
@@ -293,7 +285,6 @@
   }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
-  .quiz-actions { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;
@@ -336,8 +327,8 @@
     background: #185445;
     cursor: pointer;
   }
+  button.quiz-submit { min-height: 2.75rem; padding-block: .65rem; line-height: 1.2; white-space: nowrap; flex-wrap: nowrap; }
+  button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
-  button.secondary-button { margin-top: .65rem; border: 1px solid #869c92; color: #185445; background: transparent; }
-  button.secondary-button:hover { background: #edf6ed; }
   button:disabled { background: #566e65; cursor: default; }
 </style>
