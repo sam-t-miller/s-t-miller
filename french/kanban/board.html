@@ -956,7 +956,8 @@
       tokenAvailability.hidden = !boardReady || !tokenAvailabilityMessage;
       tokenAvailability.textContent = tokenAvailabilityMessage;
       claimControls.hidden = tokenButton.hidden || (!editingTicket?.claimed_by && !editingTicket?.resume_agent_id);
-      resumeClaim.hidden = !editingTicket?.resume_agent_id;
+      resumeClaim.hidden = !(editingTicket?.resume_agent_id ||
+        (editingTicket?.status === "blocked" && editingTicket?.claimed_by));
     }
 
     function setAgentTokenAvailability(available, message = "") {
