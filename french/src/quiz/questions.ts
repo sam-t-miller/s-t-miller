@@ -107,7 +107,11 @@ export const worldCountryQuestions: readonly Question[] = countries.map(({ name,
   } satisfies Question;
 });
 
-export const quizCategories = [worldCapitals, worldFlags, worldCountries] as const;
+export const quizCategories = [worldFlags, worldCountries, worldCapitals] as const;
+export const quizGroups = [...new Map(quizCategories.map(category => [
+  category.metacategory.id,
+  category.metacategory,
+])).values()];
 export const allQuizQuestions: readonly Question[] = [
   ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions,
 ];
@@ -117,7 +121,9 @@ export const newZealandCapital = worldCapitalQuestions.find(question => question
 export function chooseQuizQuestions(count = 10, random = Math.random, categoryId = 'world-capitals'): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
-    : allQuizQuestions.filter(question => question.category.id === categoryId);
+    : allQuizQuestions.filter(question =>
+      question.category.id === categoryId || question.category.metacategory.id === categoryId,
+    );
   const shuffled = [...pool];
   for (let index = shuffled.length - 1; index > 0; index--) {
     const other = Math.floor(random() * (index + 1));

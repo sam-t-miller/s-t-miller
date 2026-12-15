@@ -2,9 +2,24 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import { chooseQuizQuestions, quizCategories, type Question } from './questions';
+  import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
   import CountryMap from './maps/CountryMap.svelte';
   import landscape from './landscape.svg';
+  import randomPatch from './patches/random.svg';
+  import flagsPatch from './patches/flags.svg';
+  import countriesPatch from './patches/countries.svg';
+  import capitalsPatch from './patches/capitals.svg';
+
+  const categoryArt: Record<string, string> = {
+    'world-flags': flagsPatch,
+    'world-countries': countriesPatch,
+    'world-capitals': capitalsPatch,
+  };
+  const categoryLabels: Record<string, string> = {
+    'world-flags': 'Flags',
+    'world-countries': 'Find country',
+    'world-capitals': 'Capitals',
+  };
 
   let questions = $state<Question[]>([]);
   let current = $state(0);
@@ -15,7 +30,6 @@
   let input = $state<HTMLInputElement>();
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
-  let selectedCategory = $state('random');
   let started = $state(false);
   const playing = $derived(started && !finished);
   let viewportHeight = $state<number>();
@@ -41,8 +55,8 @@
     };
   });
 
-  function startQuiz() {
-    questions = chooseQuizQuestions(10, Math.random, selectedCategory);
+  function startQuiz(categoryId = 'random') {
+    questions = chooseQuizQuestions(10, Math.random, categoryId);
     current = 0;
     score = 0;
     finished = false;
@@ -91,6 +105,7 @@
 </script>
 
 <main
+  class:quiz-home={!started}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
@@ -110,6 +125,11 @@
         {/if}
       </span>
     </a>
+    {#if !started}
+      <button class="header-random" type="button" onclick={() => startQuiz('random')}>
+        <span aria-hidden="true">✳</span> Random all
+      </button>
+    {/if}
     <HomeLink />
   </header>
 
@@ -117,15 +137,28 @@
     {#if !started}
       <section class="setup" aria-labelledby="setup-heading">
         <p class="progress">Geography quiz</p>
-        <h1 id="setup-heading">Choose your quiz</h1>
-        <label for="category">Category</label>
-        <select id="category" bind:value={selectedCategory}>
-          <option value="random">Random mix</option>
-          {#each quizCategories as category (category.id)}
-            <option value={category.id}>{category.name}</option>
-          {/each}
-        </select>
-        <button type="button" onclick={startQuiz}>Start quiz</button>
+        <h1 id="setup-heading">Choose a quiz</h1>
+        {#each quizGroups as group (group.id)}
+          <section class="category-group" aria-labelledby={`group-${group.id}`}>
+            <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
+            <ul class="quiz-tiles">
+              <li>
+                <button class="quiz-tile tile-random" type="button" onclick={() => startQuiz(group.id)}>
+                  <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                  <span class="tile-label">Random</span>
+                </button>
+              </li>
+              {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
+                <li>
+                  <button class={`quiz-tile tile-${category.id}`} type="button" onclick={() => startQuiz(category.id)}>
+                    <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
+                    <span class="tile-label">{categoryLabels[category.id]}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/each}
         <a class="country-game-link" href="/quiz/countries.html">Try the country finder <span aria-hidden="true">→</span></a>
       </section>
     {:else if finished}
@@ -202,6 +235,9 @@
     margin: auto;
     padding: clamp(1.5rem, 8vh, 6rem) 0 2rem;
   }
+  main.quiz-home {
+    width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
+  }
   header, button {
     display: flex;
     align-items: center;
@@ -209,6 +245,17 @@
     font-weight: 600;
   }
   header { justify-content: space-between; margin: 0 .25rem 1rem; font-size: .9rem; }
+  .header-random {
+    width: auto;
+    margin: 0 auto 0 1rem;
+    padding: .55rem .9rem;
+    border: 1px solid #c39354;
+    border-radius: 999px;
+    color: #533a20;
+    background: #f4dba9;
+    box-shadow: 0 2px 0 #c39354;
+    white-space: nowrap;
+  }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
   .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
@@ -225,6 +272,79 @@
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .country-game-link { display: inline-flex; gap: .5rem; margin: 1rem 0 0; color: #185445; font-weight: 650; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+  #setup-heading { margin-bottom: 2.1rem; }
+  .category-group + .category-group { margin-top: 2.8rem; }
+  .category-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .category-heading h2 {
+    margin: 0;
+    font: 600 clamp(1.35rem, 3vw, 1.8rem)/1.1 Georgia, serif;
+    letter-spacing: -.025em;
+  }
+  .quiz-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.65rem, 1.8vw, 1.15rem);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .quiz-tile {
+    --tile-bg: #f1dfcd;
+    --tile-edge: #b7896e;
+    --patch-bg: #f7cdb4;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    aspect-ratio: 1;
+    padding: clamp(.65rem, 2vw, 1.15rem);
+    margin: 0;
+    overflow: hidden;
+    border: 1.5px solid var(--tile-edge);
+    border-radius: 1.1rem 1.25rem 1.05rem 1.3rem;
+    color: #28342e;
+    background: var(--tile-bg);
+    box-shadow: 0 3px 0 var(--tile-edge);
+    text-align: left;
+    cursor: pointer;
+    transition: translate 160ms ease, box-shadow 160ms ease;
+  }
+  .tile-random { --tile-bg: #eee3f4; --tile-edge: #9c82ad; --patch-bg: #d9c5e9; }
+  .tile-world-flags { --tile-bg: #f6dfd2; --tile-edge: #be8970; --patch-bg: #f4c4a9; }
+  .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; --patch-bg: #c8dab8; }
+  .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; --patch-bg: #e4d995; }
+  .tile-art {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    place-items: center;
+  }
+  .tile-art::before {
+    position: absolute;
+    z-index: -1;
+    inset: 12% 10% 10%;
+    transform: rotate(-5deg);
+    border-radius: 53% 47% 49% 51% / 48% 55% 45% 52%;
+    background: var(--patch-bg);
+    content: "";
+  }
+  .tile-art img { width: 100%; height: 100%; object-fit: contain; }
+  .tile-label {
+    display: flex;
+    min-height: 2.2em;
+    align-items: flex-end;
+    padding-right: .2rem;
+    font-size: clamp(.78rem, 1.7vw, 1rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -.02em;
+  }
   .flag { box-sizing: border-box; height: 14rem; padding: 1.5rem; object-fit: contain; background: #f2f2ee; }
   .progress {
     margin: 0;
@@ -271,7 +391,18 @@
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
-
+  .quiz-tile:focus-visible, .header-random:focus-visible {
+    outline: 3px solid #27776b;
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    .quiz-tile:hover { translate: 0 -3px; box-shadow: 0 6px 0 var(--tile-edge); }
+    button.quiz-tile:enabled:hover { background: var(--tile-bg); }
+    button.header-random:enabled:hover { background: #f1d292; }
+  }
+  @media (min-width: 44rem) {
+    .quiz-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
   @media (max-width: 40rem), (pointer: coarse) {
     :global(html:has(main.playing)), :global(body:has(main.playing)) {
       overflow: hidden;
@@ -332,5 +463,8 @@
       .question-copy { padding-block: .35rem; }
       #prompt { font-size: 1.1rem; }
     }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .quiz-tile { transition: none; }
   }
 </style>
