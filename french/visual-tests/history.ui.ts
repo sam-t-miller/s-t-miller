@@ -34,8 +34,8 @@ for (const width of [320, 1280]) {
         await input.press('Enter');
         await expect(feedback).toContainText('1 year off');
       } else if (i === 1) {
-        await input.fill(String(year));
-        await page.getByRole('button', { name: 'Show answer' }).click();
+        await expect(input).toHaveValue('');
+        await input.press('Enter');
       } else {
         await input.fill(String(year));
         await input.press('Enter');

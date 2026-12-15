@@ -95,10 +95,8 @@
               title="Enter a four-digit year"
               placeholder="1800–2026"
               aria-describedby="headlines"
-              required
             />
             <button>Check</button>
-            <button type="button" class="skip" onclick={() => reveal('')}>Show answer</button>
           </form>
         {/if}
       </div>
@@ -193,7 +191,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: .85rem;
   }
-  label, .skip { grid-column: 1 / -1; }
+  label { grid-column: 1 / -1; }
   label { font-size: .95rem; font-weight: 600; }
   input, button {
     border: 2px solid #253d38;
@@ -221,19 +219,6 @@
   }
   button:hover { background: #183f34; }
   button:active { box-shadow: none; transform: translateY(2px); }
-  .skip {
-    justify-self: center;
-    min-height: 2.75rem;
-    margin-bottom: -.7rem;
-    background: transparent;
-    box-shadow: none;
-    border: none;
-    color: #536257;
-    font-size: .9rem;
-    text-decoration: underline;
-    text-underline-offset: .22em;
-  }
-  .skip:hover { color: #253d38; }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
   p { margin: 0; font-size: 1.04rem; }
   strong { background: #ffe2a7; padding: 0 .2em; }
