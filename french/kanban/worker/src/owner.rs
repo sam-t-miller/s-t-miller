@@ -223,10 +223,17 @@ impl Board {
         let Some(agent_id) = ticket.resume_agent_id else {
             return api_error(
                 409,
-                "not_blocked_by_agent",
+                "not_paused_by_agent",
                 "This ticket has no paused agent to resume.",
             );
         };
+        if !matches!(ticket.status.as_str(), "blocked" | "review") {
+            return api_error(
+                409,
+                "not_paused_by_agent",
+                "This ticket is not waiting for its agent to resume.",
+            );
+        }
         if self.in_progress_is_full()? {
             return api_error(409, "capacity", "Five tasks are already in progress.");
         }

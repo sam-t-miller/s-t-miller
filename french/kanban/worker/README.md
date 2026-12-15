@@ -137,6 +137,12 @@ release verification, credentials, and recovery.
 | `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review` and end the caller's live claim. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
 | `POST /kanban/agent-api/tickets/{id}/complete-merged` | `tickets:complete-merged` | Move a ticket from Review to Done after its linked pull request is merged; repeated calls for a Done ticket succeed. |
 
+When an agent moves a claimed ticket to Review, the Worker records the agent ID
+as paused. The owner can use **Continue feedback** on that Review ticket to
+restore the same agent's claim and move it to the top of In progress. This
+operation checks the five-ticket limit and requires the agent to still have an
+active token with lease and status scopes.
+
 ### Complete tickets after a pull request merge
 
 The `Complete Kanban ticket after merge` workflow runs for pull requests

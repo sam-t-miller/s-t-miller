@@ -337,7 +337,7 @@ impl Board {
             );
         }
         let position = self.next_position(status)?;
-        let resume_agent = (status == "blocked").then_some(agent_id);
+        let resume_agent = Some(agent_id);
         if let Some(pr_url) = pr_url {
             self.sql.exec(
                 "UPDATE tickets SET status=?, position=?, claimed_by=NULL, claim_expires_at=NULL, updated_at=?, resume_agent_id=?, pr_url=? WHERE id=?",
