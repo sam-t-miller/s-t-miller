@@ -47,6 +47,7 @@ const worldCountries: Category = {
 
 const countryNameAliases: Readonly<Record<string, readonly string[]>> = {
   BS: ['Bahamas'],
+  CF: ['CAR'],
   CD: ['Democratic Republic of the Congo', 'DR Congo', 'DRC'],
   CG: ['Republic of the Congo', 'Congo-Brazzaville'],
   CI: ["Côte d'Ivoire", 'Côte d’Ivoire'],
@@ -58,9 +59,13 @@ const countryNameAliases: Readonly<Record<string, readonly string[]>> = {
   TL: ['Timor-Leste', 'Timor Leste'],
   TR: ['Türkiye'],
   AE: ['UAE'],
-  US: ['United States of America', 'USA', 'US'],
+  US: ['United States of America', 'USA', 'US', 'America'],
   VA: ['Vatican', 'Holy See'],
 };
+
+function countryAnswer(name: string, code: string): Question['answer'] {
+  return { kind: 'typed', accepted: [name, ...(countryNameAliases[code] ?? [])] as const };
+}
 
 export const worldCapitalQuestions: readonly Question[] = Array.from(
   { length: capitals.length / 2 },
@@ -88,7 +93,7 @@ export const worldFlagQuestions: readonly Question[] = countries.map(({ name, co
     category: worldFlags,
     flagCode: code.toLowerCase(),
     clues: [{ id: 'country-flag', kind: 'text', text: `Which country does this flag belong to?` }] as const,
-    answer: { kind: 'typed', accepted: [name] as const },
+    answer: countryAnswer(name, code),
   } satisfies Question;
 });
 
@@ -98,7 +103,7 @@ export const worldCountryQuestions: readonly Question[] = countries.map(({ name,
     category: worldCountries,
     mapCode: code,
     clues: [{ id: 'country-map', kind: 'text', text: 'Which country is highlighted?' }] as const,
-    answer: { kind: 'typed', accepted: [name, ...(countryNameAliases[code] ?? [])] as const },
+    answer: countryAnswer(name, code),
   } satisfies Question;
 });
 
