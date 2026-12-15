@@ -1,6 +1,6 @@
 <script lang="ts">
   import HomeLink from '../shared/HomeLink.svelte';
-  import { chooseTargets, countryNames, regionGroups } from './country-regions';
+  import { countryNames, createCountryQuiz } from './country-regions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, markerRadius } from './maps/region-map';
 
@@ -8,10 +8,10 @@
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
-  let region = $state.raw(regionGroups[0].regions[0]);
+  let quiz = $state.raw(createCountryQuiz());
   let atlasPromise = $state(loadCountryAtlas());
-  let round = $state(0);
-  let targets = $state<string[]>([]);
+  let index = $state(0);
+  let { region, targets } = $derived(quiz[index]);
   let found = $state<string[]>([]);
   let misses = $state<{ x: number; y: number }[]>([]);
   let attempts = $state(0);
@@ -21,12 +21,8 @@
   let firstTryWins = $state(0);
   let retrying = $state(false);
 
-  function startRound(retry = false) {
+  function resetAttempts(retry = false) {
     retrying = retry;
-    if (!retry) {
-      targets = chooseTargets(region);
-      round++;
-    }
     found = [];
     misses = [];
     attempts = 0;
@@ -34,20 +30,21 @@
     finished = false;
     gameComplete = false;
   }
-  startRound();
 
   function restart() {
-    round = 0;
+    quiz = createCountryQuiz();
+    index = 0;
     firstTryWins = 0;
-    startRound();
+    resetAttempts();
   }
 
   function continueGame() {
-    if (round >= 10) {
+    if (index === quiz.length - 1) {
       gameComplete = true;
       return;
     }
-    startRound();
+    index++;
+    resetAttempts();
   }
 
   function guess(code: string | null, x: number, y: number) {
@@ -88,32 +85,18 @@
 <main class="game">
   <header>
     <HomeLink />
-    <label class="picker">
-      <span>{region.name} ▾</span>
-      <select aria-label="Region" bind:value={() => region, next => {
-        region = next;
-        restart();
-      }}>
-        {#each regionGroups as group (group.name)}
-          <optgroup label={group.name}>
-            {#each group.regions as option (option.name)}
-              <option value={option}>{option.name}</option>
-            {/each}
-          </optgroup>
-        {/each}
-      </select>
-    </label>
-    <div class="score" aria-label="Round {round} of 10">{round}<small> / 10</small></div>
+    <span class="region" aria-live="polite">{region.name}</span>
+    <div class="score" aria-label="Question {index + 1} of {quiz.length}">{index + 1}<small> / {quiz.length}</small></div>
   </header>
   <section class="intro">
     <h1>{gameComplete ? 'All done!' : 'Find the countries'}</h1>
     <p class="prompt">
       {#if gameComplete}
-        You finished all 10 rounds in {region.name}.
+        You finished all {quiz.length} regions.
       {:else if finished && found.length === targets.length}
         Lovely work! You found them all.
       {:else if finished}
-        Out of taps. Try this round again.
+        Out of taps. Try this question again.
       {:else}
         Find these countries in order, with {targets.length} {targets.length === 1 ? 'tap' : 'taps'}.
       {/if}
@@ -172,9 +155,9 @@
       <p aria-live="polite">
         {#if lastGuess && !found.includes(lastGuess)}That’s {countryNames[lastGuess]}. {/if}
         {#if finished && found.length === targets.length}
-          <button class="inline" onclick={continueGame}>{round < 10 ? 'Next round →' : 'See your score →'}</button>
+          <button class="inline" onclick={continueGame}>{index + 1 < quiz.length ? 'Next question →' : 'See your score →'}</button>
         {:else if finished}
-          No taps left · <button class="inline" onclick={() => startRound(true)}>Try this round again ↻</button>
+          No taps left · <button class="inline" onclick={() => resetAttempts(true)}>Try this question again ↻</button>
         {:else}
           {targets.length - attempts} {targets.length - attempts === 1 ? 'tap' : 'taps'} left
         {/if}
@@ -182,7 +165,7 @@
     </section>
   {:else}
     <section class="answer" aria-live="polite">
-      <p>{firstTryWins} / 10 rounds solved on the first try</p>
+      <p>{firstTryWins} / {quiz.length} questions solved on the first try</p>
       <button class="inline" onclick={restart}>Play again ↻</button>
     </section>
   {/if}
@@ -195,9 +178,7 @@
   .game { width: min(100% - 1.5rem, 52rem); min-height: 100svh; margin: auto; padding: 1rem 0 1.5rem; display: flex; flex-direction: column; }
   header { display:flex; justify-content:space-between; align-items:center; min-height:3.5rem; }
   :global(header .home-link) { color:inherit; }
-  .picker { position:relative; width:min(60%, 21rem); padding:.55rem .4rem; border:2px solid; border-radius:1rem; text-align:center; text-wrap:balance; background:#fffdf5; }
-  .picker:focus-within { outline:2px solid #185445; outline-offset:3px; }
-  select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:1rem; cursor:pointer; }
+  .region { width:60%; text-align:center; text-wrap:balance; color:#8b6243; font:700 .95rem system-ui,sans-serif; }
   .score { border:2px solid #30271e; border-radius:50%; width:3.2rem; height:3.2rem; display:flex; align-items:baseline; justify-content:center; padding-top:.8rem; gap:.15rem; font-size:1.05rem; box-shadow:3px 4px #30271e2b; }
   .score small { font-size:.8rem; }
   .intro { text-align:center; padding:.5rem 0 .8rem; }

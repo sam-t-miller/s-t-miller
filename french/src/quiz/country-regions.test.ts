@@ -2,16 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
-import { chooseTargets, regionGroups } from './country-regions';
+import { chooseTargets, createCountryQuiz, regions } from './country-regions';
 import { countryCodes } from './flags';
 import { drawRegion, mapHeight, mapWidth, markerRadius } from './maps/region-map';
 import topology from './maps/world-countries.json';
 
-const regions = regionGroups.flatMap(group => group.regions);
 const world = topology as unknown as Topology<{ countries: GeometryCollection }>;
 const atlas = feature(world, world.objects.countries) as FeatureCollection<Polygon | MultiPolygon>;
 
 describe('country finder regions', () => {
+  it('draws ten different regions and chooses targets from each one', () => {
+    for (const value of [0, 0.5, 0.999]) {
+      const quiz = createCountryQuiz(() => value);
+      expect(quiz).toHaveLength(10);
+      expect(new Set(quiz.map(question => question.region.name)).size).toBe(10);
+      for (const { region, targets } of quiz) {
+        expect(region.codes).toEqual(expect.arrayContaining(targets));
+      }
+    }
+    expect(createCountryQuiz(() => 0)[0].region).not.toBe(createCountryQuiz(() => 0.999)[0].region);
+  });
+
   it('covers the complete quiz reference set', () => {
     expect(new Set(regions.flatMap(region => region.codes))).toEqual(new Set(Object.values(countryCodes)));
   });
