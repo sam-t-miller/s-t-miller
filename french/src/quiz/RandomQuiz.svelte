@@ -4,7 +4,9 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import { countryNames } from './country-regions';
+  import { countryNames, finderId } from './country-regions';
+  import { createQuizProgress } from './progress-storage';
+  import { historyId } from './history/questions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
   import CountryMap from './maps/CountryMap.svelte';
@@ -18,25 +20,28 @@
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
-  let questions = $state<RandomQuizQuestion[]>(chooseRandomQuizQuestions(10, groupId));
+  const progress = createQuizProgress();
+  let questions = $state<RandomQuizQuestion[]>(chooseRandomQuizQuestions(10, groupId, Math.random, progress.read()));
   let atlasPromise = $state(loadCountryAtlas());
   let current = $state(0);
   let question = $derived(questions[current]);
   let score = $state(0);
-  let finished = $state(false);
+  let finished = $state(questions.length === 0);
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
+  let attempted = false;
   let input = $state<HTMLInputElement>();
   let found = $state<string[]>([]);
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
 
   function restart() {
-    questions = chooseRandomQuizQuestions(10, groupId);
+    questions = chooseRandomQuizQuestions(10, groupId, Math.random, progress.read());
     current = 0;
     score = 0;
-    finished = false;
+    finished = questions.length === 0;
     response = '';
     result = undefined;
+    attempted = false;
     found = [];
     miss = null;
   }
@@ -49,6 +54,7 @@
     current++;
     response = '';
     result = undefined;
+    attempted = false;
     found = [];
     miss = null;
     await tick();
@@ -64,6 +70,10 @@
     }
     if (!response.trim()) {
       result = 'revealed';
+      if (!attempted) {
+        attempted = true;
+        progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, false);
+      }
       return;
     }
 
@@ -73,6 +83,10 @@
     const correct = gradeTypedAnswer(answer, response);
     result = correct ? 'correct' : 'incorrect';
     if (correct) score++;
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, correct);
+    }
     logger.info('quiz', 'graded', {
       questionId: question.kind === 'history' ? `history-${question.year}` : question.question.id,
       correct,
@@ -82,10 +96,12 @@
   function guessCountry(code: string | null, x: number, y: number) {
     if (question.kind !== 'country-finder' || result) return;
     if (code !== question.targets[found.length]) {
+      progress.record(finderId(question.targets[found.length]), false);
       miss = { code, x, y };
       result = 'incorrect';
       return;
     }
+    progress.record(finderId(code), true);
     found = [...found, code];
     if (found.length === question.targets.length) {
       result = 'correct';
@@ -139,7 +155,12 @@
   {#if finished}
     <section class="results" aria-labelledby="results-heading">
       <p class="progress">Quiz complete</p>
-      <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
+      {#if questions.length}
+        <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
+      {:else}
+        <h1 id="results-heading">All questions mastered!</h1>
+        <p>You have mastered every question in this random pool.</p>
+      {/if}
       <button class="quiz-button" type="button" onclick={restart}>Play again</button>
     </section>
   {:else if question.kind === 'country-finder'}
