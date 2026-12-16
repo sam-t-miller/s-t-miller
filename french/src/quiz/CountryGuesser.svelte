@@ -1,7 +1,8 @@
 <script lang="ts">
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
-  import { countryNames, createCountryQuiz } from './country-regions';
+  import { createQuizProgress } from './progress-storage';
+  import { countryNames, createCountryQuiz, finderId } from './country-regions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
 
@@ -9,10 +10,12 @@
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
-  let quiz = $state.raw(createCountryQuiz());
+  const progress = createQuizProgress();
+  let quiz = $state.raw(createCountryQuiz(Math.random, progress.read()));
   let atlasPromise = $state(loadCountryAtlas());
   let index = $state(0);
-  let { region, targets } = $derived(quiz[index]);
+  let region = $derived(quiz[index]?.region);
+  let targets = $derived(quiz[index]?.targets ?? []);
   let found = $state<string[]>([]);
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
   let finished = $derived(miss !== null || found.length === targets.length);
@@ -20,7 +23,7 @@
   let score = $state(0);
 
   function restart() {
-    quiz = createCountryQuiz();
+    quiz = createCountryQuiz(Math.random, progress.read());
     index = 0;
     score = 0;
     gameComplete = false;
@@ -40,7 +43,9 @@
 
   function guess(code: string | null, x: number, y: number) {
     if (finished) return;
-    if (code !== targets[found.length]) {
+    const target = targets[found.length];
+    progress.record(finderId(target), code === target);
+    if (code !== target) {
       miss = { code, x, y };
       return;
     }
@@ -77,6 +82,15 @@
   <meta name="theme-color" content="#fbf7ee" />
 </svelte:head>
 
+{#if !region}
+  <main class="game">
+    <section class="intro">
+      <h1>All countries mastered!</h1>
+      <p>You found every country five times in a row.</p>
+      <a href="/quiz/">Choose another quiz</a>
+    </section>
+  </main>
+{:else}
 <main class="game">
   <header>
     <HomeLink />
@@ -87,7 +101,7 @@
     <h1>{gameComplete ? 'All done!' : 'Find the countries'}</h1>
     <p class="prompt" aria-live="polite">
       {#if gameComplete}
-        You finished all {quiz.length} regions.
+        You finished {quiz.length} {quiz.length === 1 ? 'region' : 'regions'}.
       {:else if miss}
         {miss.code ? `That’s ${countryNames[miss.code]}.` : 'Not quite.'} You needed {countryNames[targets[found.length]]}.
       {:else if finished}
@@ -157,12 +171,13 @@
     </section>
   {:else}
     <section class="answer" aria-live="polite">
-      <p>{score} / {quiz.length} questions correct</p>
+      <p>{score} / {quiz.length} {quiz.length === 1 ? 'question' : 'questions'} correct</p>
       <button class="quiz-button" onclick={restart}>Play again</button>
     </section>
   {/if}
   <footer><a href="/quiz/">Back to quizzes</a><span>Take your time · the map is made for tapping</span></footer>
 </main>
+{/if}
 
 <style>
   :global(*) { box-sizing: border-box; }

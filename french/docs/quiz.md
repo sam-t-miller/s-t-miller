@@ -1,8 +1,9 @@
-# Geography quiz proof of concept
+# Quizzes
 
 From `french/`, run `pnpm dev:quiz` and open the printed `/quiz/` URL.
-Choose a category or a random mix to start a ten-question round. Refreshing
-starts over. The quiz runs in the browser with bundled answers.
+Choose a category or a random mix to start a round of up to ten questions.
+Refreshing ends the current round but keeps past attempts. The quiz runs in
+the browser with bundled answers.
 
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.
@@ -17,6 +18,26 @@ Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
   compares a typed response to the accepted answers. The first accepted
   spelling is the one shown after success. Case, extra whitespace and
   accents are ignored.
+
+## Practice history
+
+The quiz saves the last five outcomes for each question in this browser under
+`quiz.attempts.v1`. Only the first submission counts toward practice history.
+A blank answer reveals the solution and counts as a miss. Editing an answer
+after seeing feedback cannot erase the miss. If storage is unavailable or
+malformed, the quiz keeps progress in memory for the page session and leaves
+the saved data untouched.
+
+Category and random rounds share question IDs. Headlines tracks each year
+across variations in the clues. Country finder tracks each requested country
+across regions, separately from the typed map quiz. A wrong tap ends the
+region without recording results for any remaining targets.
+
+Each eligible question starts with a weight of one, plus one for each miss in
+its last five attempts. Five consecutive correct answers retire the question.
+Rounds draw without replacement. Country finder weights each region by its
+highest-weight target before drawing individual countries. When no eligible
+questions remain, the player can choose another quiz.
 
 ## Country maps
 
@@ -53,16 +74,15 @@ as “What is the capital of this country?” so the hidden name stays hidden.
 | Map taps or drag and drop | Add answer kinds with their own response types, controls and pure graders. Use coordinates relative to the displayed image for regions, or item-to-target ID pairs for drops. Provide keyboard controls. |
 
 These are extension points. The proof of concept has no relationship graph,
-session builder, additional input modes, persistence or server. If the catalog
-moves to JSON or an API, validate IDs, links, clue combinations and accepted
-answers when loading it.
+session builder or server. If the catalog moves to JSON or an API, validate
+IDs, links, clue combinations and accepted answers when loading it.
 
 ## History quiz
 
-Choose **History quiz** on the quiz page or open `/quiz/history.html`.
-Each round draws ten distinct years. For each question, the player sees
+Choose **Headlines** on the quiz page or open `/quiz/history.html`.
+Each round draws up to ten distinct years. For each question, the player sees
 three randomly chosen headlines about events in one year. An exact guess
-earns a point. **Show answer** reveals the year without awarding a point.
+earns a point. Submitting a blank answer reveals the year without awarding a point.
 
 The headlines in `src/quiz/history/headlines.ts` are original summaries.
 Use the year of the specific event named, distinguishing, for example, a

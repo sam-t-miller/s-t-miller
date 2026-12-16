@@ -31,13 +31,13 @@ describe('history quiz', () => {
   });
 
   it('can draw both ends of the range and vary the clues for a year', () => {
-    const first = chooseHistoryQuestions(() => 0.9999);
+    const first = chooseHistoryQuestions(() => 0);
     expect(first[0]).toEqual({ year: 1800, clues: headlines[1800].slice(0, 3) });
-    const other = chooseHistoryQuestions(() => 0);
-    expect(other[0].year).toBe(first[1].year);
-    expect(other[0].clues).not.toEqual(first[1].clues);
     let draw = 0;
-    const last = chooseHistoryQuestions(() => draw++ === 0 ? 0 : 0.9999);
+    const other = chooseHistoryQuestions(() => draw++ === 0 ? 0 : 0.9999);
+    expect(other[0].year).toBe(first[0].year);
+    expect(other[0].clues).not.toEqual(first[0].clues);
+    const last = chooseHistoryQuestions(() => 0.9999);
     expect(last[0].year).toBe(2026);
   });
 });

@@ -1,3 +1,4 @@
+import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
@@ -146,11 +147,13 @@ export const allQuizQuestions: readonly Question[] = [
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
-export function chooseQuizQuestions(count = 10, random = Math.random, categoryId = 'world-capitals'): Question[] {
+export function chooseQuizQuestions(
+  count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
+): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  return sample(pool, count, random);
+  return sample(pool, count, random, question => questionWeight(attempts, question.id));
 }
