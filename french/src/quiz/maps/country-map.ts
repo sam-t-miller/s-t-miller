@@ -47,7 +47,7 @@ export function drawCountryMap(canvas: HTMLCanvasElement, atlas: CountryAtlas, c
     type: 'MultiPolygon',
     coordinates: [main.polygon.coordinates, ...nearby.map(part => part.polygon.coordinates)],
   };
-  projection.fitExtent([[mapWidth * .16, mapHeight * .16], [mapWidth * .84, mapHeight * .84]], focus);
+  projection.fitExtent([[mapWidth * .2, mapHeight * .2], [mapWidth * .8, mapHeight * .8]], focus);
   projection.clipExtent([[0, 0], [mapWidth, mapHeight]]);
   // Keep borders and coastlines in view when the target is a microstate or a small island.
   if (projection.scale() > 7000) projection.scale(7000).translate([mapWidth / 2, mapHeight / 2]);
