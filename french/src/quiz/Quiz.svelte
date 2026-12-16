@@ -5,6 +5,7 @@
   import { createQuizProgress } from './progress-storage';
   import { gradeTypedAnswer } from './grade';
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
+  import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import nzPatch from './patches/new-zealand.svg';
@@ -31,6 +32,8 @@
 
   const progress = createQuizProgress();
   let selectedQuiz = 'random';
+  let randomGroupId = $state<string | undefined>();
+  let randomSession = $state(false);
   let questions = $state<Question[]>([]);
   let current = $state(0);
   let question = $derived(questions[current]);
@@ -77,6 +80,11 @@
     started = true;
   }
 
+  function startRandomQuiz(groupId?: string) {
+    randomGroupId = groupId;
+    randomSession = true;
+  }
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (result) {
@@ -112,6 +120,9 @@
   }
 </script>
 
+{#if randomSession}
+  <RandomQuiz groupId={randomGroupId} />
+{:else}
 <main
   class:quiz-home={!started}
   class:playing
@@ -134,7 +145,7 @@
       </span>
     </a>
     {#if !started}
-      <button class="header-random" type="button" onclick={() => startQuiz('random')}>
+      <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
         <span aria-hidden="true">✳</span> Random all
       </button>
     {/if}
@@ -151,7 +162,7 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" onclick={() => startQuiz(group.id)}>
+                <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz(group.id)}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
@@ -176,6 +187,12 @@
         <section class="category-group" aria-labelledby="group-history">
           <div class="category-heading"><h2 id="group-history">History</h2></div>
           <ul class="quiz-tiles">
+            <li>
+              <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz('history')}>
+                <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                <span class="tile-label">Random</span>
+              </button>
+            </li>
             <li>
               <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
                 <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
@@ -254,6 +271,7 @@
     {/if}
   </article>
 </main>
+{/if}
 
 <style>
   :global(body) {
