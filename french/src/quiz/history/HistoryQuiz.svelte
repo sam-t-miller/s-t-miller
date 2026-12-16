@@ -79,10 +79,17 @@
     </div>
     {#if question}
       <ol id="headlines" aria-label="Headlines from the same year">
-        {#each question.clues as clue, index}
+        {#each question.clues as clue, index (clue.title)}
           <li>
-            <span aria-hidden="true">{index + 1}</span>
-            {clue}
+            <button class="headline" popovertarget={`summary-${index}`}>
+              <span aria-hidden="true">{index + 1}</span>
+              {clue.title}
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                <circle cx="10" cy="10" r="8.5" />
+                <path d="M10 9v5M10 5.5v2" />
+              </svg>
+            </button>
+            <div popover="auto" id={`summary-${index}`}>{clue.summary}</div>
           </li>
         {/each}
       </ol>
@@ -143,7 +150,7 @@
     margin: auto;
     padding: clamp(.5rem, 4vh, 3rem) 0 2rem;
   }
-  nav, header, .masthead, li {
+  nav, header, .masthead, .headline {
     display: flex;
     align-items: center;
   }
@@ -185,11 +192,38 @@
     background: #ea906a;
     transform: rotate(-2deg);
   }
-  ol { margin: 0; padding: 0; border-block: 1px solid; }
-  li {
+  ol { margin: 0; padding: 0; border-block: 1px solid; list-style: none; anchor-name: --headlines; }
+  .headline {
+    width: 100%;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    text-align: left;
     padding: .82em 0;
     gap: .8em;
     font: clamp(1.08rem, 4.5vw, 1.32rem)/1.25 Georgia, serif;
+  }
+  .headline svg { flex: none; width: 1em; margin-left: auto; color: #245e50; }
+  .headline:hover, li:has(:popover-open) .headline { background: #fff1d4; }
+  [popover] {
+    box-sizing: border-box;
+    width: min(100vw - 3rem, 29rem);
+    padding: .8rem 1rem;
+    border: 2px solid;
+    border-radius: 8px;
+    box-shadow: 2px 3px #253d38;
+    background: #fff1d4;
+    color: #253d38;
+    font: 1rem/1.4 system-ui, sans-serif;
+  }
+  @supports (position-area: top) {
+    [popover] {
+      position-anchor: --headlines;
+      position-area: top;
+      position-try-fallbacks: flip-block;
+      inset: auto;
+      margin: .5rem 0;
+    }
   }
   li + li { border-top: 1px dashed #bdb8a2; }
   li span {
@@ -215,7 +249,7 @@
   }
   label { grid-column: 1 / -1; }
   label { font-size: .95rem; font-weight: 600; }
-  input, button {
+  input, button:not(.headline) {
     border: 2px solid #253d38;
     border-radius: 10px 7px 11px 8px;
     color: inherit;
@@ -231,16 +265,16 @@
     letter-spacing: .04em;
   }
   input::placeholder { font-size: 1rem; color: #656b65; }
-  button {
-    cursor: pointer;
+  button { cursor: pointer; }
+  button:not(.headline) {
     padding: .65rem clamp(1rem, 5vw, 2.3rem);
     background: #245e50;
     color: white;
     font-weight: 650;
     box-shadow: 1px 3px #253d38;
   }
-  button:hover { background: #183f34; }
-  button:active { box-shadow: none; transform: translateY(2px); }
+  button:not(.headline):hover { background: #183f34; }
+  button:not(.headline):active { box-shadow: none; transform: translateY(2px); }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
   p { margin: 0; font-size: 1.04rem; }
   strong { background: #ffe2a7; padding: 0 .2em; }
@@ -250,7 +284,7 @@
     main { padding-top: .2rem; }
     nav { margin-bottom: .25rem; }
     .masthead { margin: .55rem 0; }
-    li { padding-block: .55em; }
+    .headline { padding-block: .55em; }
     .answer { margin-top: .85rem; }
     form { gap: .6rem; }
   }

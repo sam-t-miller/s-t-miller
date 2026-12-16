@@ -7,14 +7,16 @@ describe('history quiz', () => {
     const years = Array.from({ length: 227 }, (_, index) => 1800 + index);
     expect(Object.keys(headlines).map(Number)).toEqual(years);
     const all = Object.values(headlines).flat();
-    expect(new Set(all).size).toEqual(all.length);
+    expect(new Set(all.map(clue => clue.title)).size).toEqual(all.length);
     for (const year of years) {
       const clues = headlines[year];
       expect(clues.length).toBeGreaterThanOrEqual(5);
       expect(clues.length).toBeLessThanOrEqual(10);
-      for (const clue of clues) {
-        expect(clue.trim()).not.toBe('');
-        expect(clue).not.toContain(String(year));
+      for (const { title, summary } of clues) {
+        expect(title.trim()).not.toBe('');
+        expect(title).not.toContain(String(year));
+        expect(summary, title).toMatch(/^[A-Z][^.!?]+\.$/);
+        expect(summary, title).not.toMatch(/\d|\b(eighteen|nineteen|twenty|two thousand)\b/i);
       }
     }
   });
@@ -25,7 +27,7 @@ describe('history quiz', () => {
     expect(new Set(questions.map(q => q.year)).size).toBe(10);
     for (const { year, clues } of questions) {
       expect(clues).toHaveLength(3);
-      expect(new Set(clues).size).toBe(3);
+      expect(new Set(clues.map(clue => clue.title)).size).toBe(3);
       expect(headlines[year]).toEqual(expect.arrayContaining(clues));
     }
   });
