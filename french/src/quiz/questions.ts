@@ -2,6 +2,7 @@ import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
+import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
 import { lakes, mountains, parks, passes, ranges, towns } from './new-zealand/places';
 
 export interface Category {
@@ -149,11 +150,17 @@ export const newZealandCapital = worldCapitalQuestions.find(question => question
 
 export function chooseQuizQuestions(
   count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
+  newZealandDifficulty: NewZealandDifficulty = 'all',
 ): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  return sample(pool, count, random, question => questionWeight(attempts, question.id));
+  const eligible = categoryId === newZealand.id && newZealandDifficulty !== 'all'
+    ? pool.filter(question =>
+      newZealandPlaceDifficulty(question.answer.accepted[0]) === newZealandDifficulty,
+    )
+    : pool;
+  return sample(eligible, count, random, question => questionWeight(attempts, question.id));
 }

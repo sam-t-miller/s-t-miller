@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
@@ -7,6 +8,7 @@
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
+  import { newZealandDifficulties, type NewZealandDifficulty } from './new-zealand/difficulty';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import nzPatch from './patches/new-zealand.svg';
   import landscape from './landscape.svg';
@@ -32,6 +34,9 @@
 
   const progress = createQuizProgress();
   let selectedQuiz = 'random';
+  let choosingNewZealandDifficulty = $state(false);
+  let difficultyHeading = $state<HTMLHeadingElement>();
+  let selectedNewZealandDifficulty = $state<NewZealandDifficulty>('all');
   let randomGroupId = $state<string | undefined>();
   let randomSession = $state(false);
   let questions = $state<Question[]>([]);
@@ -68,9 +73,21 @@
     };
   });
 
-  function startQuiz(categoryId = 'random') {
+  async function chooseQuiz(categoryId: string) {
+    if (categoryId === 'new-zealand') {
+      choosingNewZealandDifficulty = true;
+      await tick();
+      difficultyHeading?.focus();
+      return;
+    }
+    startQuiz(categoryId);
+  }
+
+  function startQuiz(categoryId = 'random', difficulty: NewZealandDifficulty = 'all') {
     selectedQuiz = categoryId;
-    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read());
+    selectedNewZealandDifficulty = difficulty;
+    choosingNewZealandDifficulty = false;
+    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), difficulty);
     current = 0;
     score = 0;
     finished = questions.length === 0;
@@ -116,7 +133,7 @@
   }
 
   function restart() {
-    startQuiz(selectedQuiz);
+    startQuiz(selectedQuiz, selectedNewZealandDifficulty);
   }
 </script>
 
@@ -124,7 +141,7 @@
   <RandomQuiz groupId={randomGroupId} />
 {:else}
 <main
-  class:quiz-home={!started}
+  class:quiz-home={!started && !choosingNewZealandDifficulty}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
@@ -139,12 +156,18 @@
       <span>
         {#if started && question}
           {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
+          {#if question.category.id === 'new-zealand'}
+            <span class="breadcrumb-divider" aria-hidden="true">/</span>
+            <span class="difficulty-label">{selectedNewZealandDifficulty}</span>
+          {/if}
+        {:else if choosingNewZealandDifficulty}
+          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
         {:else}
           Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
         {/if}
       </span>
     </a>
-    {#if !started}
+    {#if !started && !choosingNewZealandDifficulty}
       <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
         <span aria-hidden="true">✳</span> Random all
       </button>
@@ -153,7 +176,18 @@
   </header>
 
   <article>
-    {#if !started}
+    {#if choosingNewZealandDifficulty}
+      <section class="setup" aria-labelledby="difficulty-heading">
+        <h1 id="difficulty-heading" bind:this={difficultyHeading} tabindex="-1">Choose a difficulty</h1>
+        <div class="difficulty-options">
+          {#each newZealandDifficulties as { id, label } (id)}
+            <button class="difficulty-button" type="button" onclick={() => startQuiz('new-zealand', id)}>
+              {label}
+            </button>
+          {/each}
+        </div>
+      </section>
+    {:else if !started}
       <section class="setup" aria-labelledby="setup-heading">
         <p class="progress">Geography quiz</p>
         <h1 id="setup-heading">Choose a quiz</h1>
@@ -169,7 +203,7 @@
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
-                  <button class={`quiz-tile tile-${category.id}`} type="button" onclick={() => startQuiz(category.id)}>
+                  <button class={`quiz-tile tile-${category.id}`} type="button" onclick={() => chooseQuiz(category.id)}>
                     <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
                     <span class="tile-label">{categoryLabels[category.id]}</span>
                   </button>
@@ -325,6 +359,25 @@
   form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
   .setup { padding: clamp(1.5rem, 6vw, 2.6rem); }
+  .difficulty-label { text-transform: capitalize; }
+  .difficulty-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.35rem, 2vw, .75rem);
+  }
+  @media (min-width: 28rem) {
+    .difficulty-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .difficulty-options .difficulty-button {
+    justify-content: center;
+    padding-inline: .35rem;
+    border-color: #7797a6;
+    background: #dbe9ef;
+    color: #173c33;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .difficulty-options .difficulty-button:enabled:hover { background: #c8dfe9; }
   #setup-heading { margin-bottom: 2.1rem; }
   .category-group + .category-group { margin-top: 2.8rem; }
   .category-heading {
