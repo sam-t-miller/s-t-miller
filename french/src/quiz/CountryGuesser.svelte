@@ -117,7 +117,7 @@
           {@const done = found.includes(code)}
           <g
             class="country"
-            fill={done ? '#63ae80' : colors[i % colors.length]}
+            fill={miss && targets[found.length] === code ? '#d85d55' : done ? '#63ae80' : colors[i % colors.length]}
             data-country={code}
             role="button"
             aria-disabled={finished}

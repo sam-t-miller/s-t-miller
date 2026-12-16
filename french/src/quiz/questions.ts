@@ -1,6 +1,7 @@
 import { sample } from './sample';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
+import { lakes, mountains, parks, passes, ranges, towns } from './new-zealand/places';
 
 export interface Category {
   readonly id: string;
@@ -26,6 +27,7 @@ export interface Question {
   readonly answer: TypedAnswer;
   readonly flagCode?: string;
   readonly mapCode?: string;
+  readonly nzLocation?: [longitude: number, latitude: number];
 }
 
 const worldCapitals: Category = {
@@ -108,7 +110,32 @@ export const worldCountryQuestions: readonly Question[] = countries.map(({ name,
   } satisfies Question;
 });
 
-export const quizCategories = [worldFlags, worldCountries, worldCapitals] as const;
+const newZealand: Category = {
+  id: 'new-zealand',
+  name: 'New Zealand',
+  metacategory: { id: 'geography', name: 'Geography' },
+};
+
+const nzPlaces = [
+  ['town or city', towns],
+  ['mountain pass', passes],
+  ['mountain', mountains],
+  ['mountain range', ranges],
+  ['national park', parks],
+  ['lake', lakes],
+] as const;
+
+export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind, places]) =>
+  places.map(([name, longitude, latitude, ...aliases]): Question => ({
+    id: `nz-${name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-')}`,
+    category: newZealand,
+    nzLocation: [longitude, latitude],
+    clues: [{ id: 'nz-map', kind: 'text', text: `Which ${kind} is marked?` }],
+    answer: { kind: 'typed', accepted: [name, ...aliases] },
+  })),
+);
+
+export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand] as const;
 export const quizGroups = [...new Map(quizCategories.map(category => [
   category.metacategory.id,
   category.metacategory,
@@ -139,7 +166,7 @@ export function chooseRandomQuizExperience(groupId?: string, random = Math.rando
 }
 
 export const allQuizQuestions: readonly Question[] = [
-  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions,
+  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions,
 ];
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
