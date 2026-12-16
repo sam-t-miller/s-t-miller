@@ -5,6 +5,8 @@
   import { gradeTypedAnswer } from './grade';
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
   import CountryMap from './maps/CountryMap.svelte';
+  import NewZealandMap from './new-zealand/NewZealandMap.svelte';
+  import nzPatch from './patches/new-zealand.svg';
   import landscape from './landscape.svg';
   import randomPatch from './patches/random.svg';
   import flagsPatch from './patches/flags.svg';
@@ -17,13 +19,16 @@
     'world-flags': flagsPatch,
     'world-countries': mapPatch,
     'world-capitals': capitalsPatch,
+    'new-zealand': nzPatch,
   };
   const categoryLabels: Record<string, string> = {
     'world-flags': 'Flags',
     'world-countries': 'Find countries',
     'world-capitals': 'Capitals',
+    'new-zealand': 'New Zealand',
   };
 
+  let selectedQuiz = 'random';
   let questions = $state<Question[]>([]);
   let current = $state(0);
   let question = $derived(questions[current]);
@@ -59,6 +64,7 @@
   });
 
   function startQuiz(categoryId = 'random') {
+    selectedQuiz = categoryId;
     questions = chooseQuizQuestions(10, Math.random, categoryId);
     current = 0;
     score = 0;
@@ -103,7 +109,7 @@
   }
 
   function restart() {
-    startQuiz();
+    startQuiz(selectedQuiz);
   }
 </script>
 
@@ -188,7 +194,9 @@
       </section>
     {:else}
       <div class="visual-clue">
-        {#if question.mapCode}
+        {#if question.nzLocation}
+          <NewZealandMap location={question.nzLocation} />
+        {:else if question.mapCode}
           <CountryMap code={question.mapCode} />
         {:else if question.flagCode}
           <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
@@ -341,6 +349,7 @@
   .tile-world-flags { --tile-bg: #f6dfd2; --tile-edge: #be8970; }
   .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; }
   .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
+  .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
   .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
   .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
   .tile-art {
@@ -386,6 +395,7 @@
   }
   h1 span, label { display: block; }
   label { font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
+  input { color: inherit; }
   input, button {
     box-sizing: border-box;
     width: 100%;
@@ -393,7 +403,6 @@
     border-radius: .7rem;
     padding: .95rem 1rem;
     font: inherit;
-    color: inherit;
   }
   :focus-visible { outline: 3px solid #27776b; outline-offset: 3px; }
   input[aria-invalid="true"] { border-color: #a24225; }
