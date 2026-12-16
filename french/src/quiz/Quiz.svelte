@@ -3,7 +3,8 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import { chooseQuizQuestions, chooseRandomQuizExperience, quizCategories, quizGroups, type Question } from './questions';
+  import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
+  import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import nzPatch from './patches/new-zealand.svg';
@@ -29,6 +30,8 @@
   };
 
   let selectedQuiz = 'random';
+  let randomGroupId = $state<string | undefined>();
+  let randomSession = $state(false);
   let questions = $state<Question[]>([]);
   let current = $state(0);
   let question = $derived(questions[current]);
@@ -76,12 +79,8 @@
   }
 
   function startRandomQuiz(groupId?: string) {
-    const experience = chooseRandomQuizExperience(groupId);
-    if (experience.href) {
-      window.location.assign(experience.href);
-      return;
-    }
-    startQuiz(experience.categoryId!);
+    randomGroupId = groupId;
+    randomSession = true;
   }
 
   function submit(event: SubmitEvent) {
@@ -122,6 +121,9 @@
   }
 </script>
 
+{#if randomSession}
+  <RandomQuiz groupId={randomGroupId} />
+{:else}
 <main
   class:quiz-home={!started}
   class:playing
@@ -264,6 +266,7 @@
     {/if}
   </article>
 </main>
+{/if}
 
 <style>
   :global(body) {
