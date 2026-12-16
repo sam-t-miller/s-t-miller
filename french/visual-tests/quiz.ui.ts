@@ -149,11 +149,16 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   await expect(page.getByRole('status')).toHaveText('Not quite. The correct answer is Albania.');
 });
 
-test('New Zealand shows a new dot, reveals misses and replays the selected quiz', async ({ page }) => {
+test('New Zealand shows a new dot, reveals misses and keeps Hard on replay', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 });
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
   await page.getByRole('button', { name: 'New Zealand' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a difficulty' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Easy', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Medium', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Hard', exact: true }).click();
   const map = page.getByRole('img', { name: /Map of New Zealand/ });
   const marker = map.locator('g');
   const answer = page.getByRole('textbox', { name: 'Your answer' });
@@ -161,14 +166,14 @@ test('New Zealand shows a new dot, reveals misses and replays the selected quiz'
   await expect(page.getByRole('heading', { name: 'Which town or city is marked?' })).toBeVisible();
   await expect(marker).toBeInViewport({ ratio: 1 });
   const first = await marker.getAttribute('transform');
-  await answer.fill('Auckland');
+  await answer.fill('Kumeū');
   await answer.press('Enter');
-  await expect(feedback).toHaveText('Correct! The answer is Auckland.');
+  await expect(feedback).toHaveText('Correct! The answer is Kumeū-Huapai.');
   await page.getByRole('button', { name: 'Next question' }).click();
   await expect(marker).not.toHaveAttribute('transform', first!);
-  await answer.fill('Auckland');
+  await answer.fill('Kumeū');
   await answer.press('Enter');
-  await expect(feedback).toHaveText('Not quite. The correct answer is Christchurch.');
+  await expect(feedback).toHaveText('Not quite. The correct answer is Beachlands-Pine Harbour.');
   await expect(marker).toBeInViewport({ ratio: 1 });
   for (let i = 2; i < 10; i++) {
     await page.getByRole('button', { name: 'Next question' }).click();
@@ -179,4 +184,6 @@ test('New Zealand shows a new dot, reveals misses and replays the selected quiz'
   await page.getByRole('button', { name: 'Play again' }).click();
   await expect(map).toBeVisible();
   await expect(answer).toHaveValue('');
+  await answer.press('Enter');
+  await expect(feedback).toHaveText('The answer is Kumeū-Huapai.');
 });

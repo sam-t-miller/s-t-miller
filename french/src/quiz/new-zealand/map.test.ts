@@ -31,6 +31,38 @@ describe('New Zealand geography', () => {
     expect(gradeTypedAnswer(answer('Aoraki / Mount Cook'), 'Ruapehu')).toBe(false);
   });
 
+  it('offers the selected places in Easy, the remaining places in Hard and both in Medium', () => {
+    const easy = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'easy');
+    const medium = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'medium');
+    const hard = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'hard');
+
+    expect(hard.map(question => question.answer.accepted[0])).toEqual([
+      'Kumeū-Huapai',
+      'Beachlands-Pine Harbour',
+      'Waitara',
+      'Stratford',
+      'Tuakau',
+      'Carterton',
+      'Ōmokoroa',
+      'Woodend',
+      'Marton',
+      'Ngongotahā',
+      'Ōtaki',
+      'Ōpōtiki',
+      'Waipukurau',
+      'Kaikohe',
+      'Wairoa',
+      'Putāruru',
+      'Tūrangi',
+      'Te Kauwhata',
+      'Kihikihi',
+    ]);
+    expect(easy).toHaveLength(128);
+    expect(easy.every(question => !hard.includes(question))).toBe(true);
+    expect(medium).toEqual(newZealandQuestions);
+    expect([...easy, ...hard]).toEqual(expect.arrayContaining(medium));
+  });
+
   it('keeps every dot safely inside a frame showing at least a third of a main island', () => {
     const islands: Polygon[] = land.slice(0, 2).map(ring => ({ type: 'Polygon', coordinates: [ring] }));
     const full = geoPath(nzProjection());
