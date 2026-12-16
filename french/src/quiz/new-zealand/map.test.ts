@@ -31,11 +31,15 @@ describe('New Zealand geography', () => {
     expect(gradeTypedAnswer(answer('Aoraki / Mount Cook'), 'Ruapehu')).toBe(false);
   });
 
-  it('offers the selected places in Easy, the remaining places in Hard and both in Medium', () => {
+  it('partitions the catalog into Easy, Medium and Hard and includes every place in All', () => {
     const easy = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'easy');
     const medium = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'medium');
     const hard = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'hard');
+    const all = chooseQuizQuestions(500, () => 0, 'new-zealand', {}, 'all');
 
+    expect(easy.map(question => question.answer.accepted[0])).toEqual([
+      'Auckland', 'Christchurch', 'Wellington', 'Hamilton', 'Dunedin', 'Rotorua', 'Taupō', 'Lake Taupō',
+    ]);
     expect(hard.map(question => question.answer.accepted[0])).toEqual([
       'Kumeū-Huapai',
       'Beachlands-Pine Harbour',
@@ -57,10 +61,9 @@ describe('New Zealand geography', () => {
       'Te Kauwhata',
       'Kihikihi',
     ]);
-    expect(easy).toHaveLength(128);
-    expect(easy.every(question => !hard.includes(question))).toBe(true);
-    expect(medium).toEqual(newZealandQuestions);
-    expect([...easy, ...hard]).toEqual(expect.arrayContaining(medium));
+    expect(medium).toHaveLength(120);
+    expect(all).toEqual(newZealandQuestions);
+    expect(new Set([...easy, ...medium, ...hard])).toEqual(new Set(all));
   });
 
   it('keeps every dot safely inside a frame showing at least a third of a main island', () => {

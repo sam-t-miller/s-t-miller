@@ -36,7 +36,7 @@
   let selectedQuiz = 'random';
   let choosingNewZealandDifficulty = $state(false);
   let difficultyHeading = $state<HTMLHeadingElement>();
-  let selectedNewZealandDifficulty = $state<NewZealandDifficulty>('medium');
+  let selectedNewZealandDifficulty = $state<NewZealandDifficulty>('all');
   let randomGroupId = $state<string | undefined>();
   let randomSession = $state(false);
   let questions = $state<Question[]>([]);
@@ -83,7 +83,7 @@
     startQuiz(categoryId);
   }
 
-  function startQuiz(categoryId = 'random', difficulty: NewZealandDifficulty = 'medium') {
+  function startQuiz(categoryId = 'random', difficulty: NewZealandDifficulty = 'all') {
     selectedQuiz = categoryId;
     selectedNewZealandDifficulty = difficulty;
     choosingNewZealandDifficulty = false;
@@ -362,8 +362,11 @@
   .difficulty-label { text-transform: capitalize; }
   .difficulty-options {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(.35rem, 2vw, .75rem);
+  }
+  @media (min-width: 28rem) {
+    .difficulty-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   .difficulty-options .difficulty-button {
     justify-content: center;

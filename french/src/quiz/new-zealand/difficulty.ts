@@ -2,25 +2,30 @@ export const newZealandDifficulties = [
   { id: 'easy', label: 'Easy' },
   { id: 'medium', label: 'Medium' },
   { id: 'hard', label: 'Hard' },
+  { id: 'all', label: 'All' },
 ] as const;
 
 export type NewZealandDifficulty = (typeof newZealandDifficulties)[number]['id'];
 
-// The primary answers selected for Easy. Hard contains the rest of the catalog.
-export const easyNewZealandAnswers: ReadonlySet<string> = new Set([
+const easyNewZealandAnswers: ReadonlySet<string> = new Set([
   'Auckland',
   'Christchurch',
   'Wellington',
   'Hamilton',
+  'Dunedin',
+  'Rotorua',
+  'Taupō',
+  'Lake Taupō',
+]);
+
+const mediumNewZealandAnswers: ReadonlySet<string> = new Set([
   'Tauranga',
   'Lower Hutt',
-  'Dunedin',
   'Palmerston North',
   'Hibiscus Coast',
   'Napier',
   'Porirua',
   'New Plymouth',
-  'Rotorua',
   'Whangārei',
   'Invercargill',
   'Nelson',
@@ -34,7 +39,6 @@ export const easyNewZealandAnswers: ReadonlySet<string> = new Set([
   'Pukekohe',
   'Timaru',
   'Queenstown',
-  'Taupō',
   'Cambridge',
   'Masterton',
   'Ashburton',
@@ -126,7 +130,6 @@ export const easyNewZealandAnswers: ReadonlySet<string> = new Set([
   'Whanganui National Park',
   'Aoraki / Mount Cook National Park',
 
-  'Lake Taupō',
   'Lake Wānaka',
   'Lake Wakatipu',
   'Lake Te Anau',
@@ -142,3 +145,8 @@ export const easyNewZealandAnswers: ReadonlySet<string> = new Set([
   'Lake Coleridge',
   'Lake Dunstan',
 ]);
+
+export function newZealandPlaceDifficulty(name: string): Exclude<NewZealandDifficulty, 'all'> {
+  if (easyNewZealandAnswers.has(name)) return 'easy';
+  return mediumNewZealandAnswers.has(name) ? 'medium' : 'hard';
+}
