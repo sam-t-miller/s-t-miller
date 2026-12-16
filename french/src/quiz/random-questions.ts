@@ -4,10 +4,12 @@ import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
 import { allQuizQuestions, quizCategories, type Question } from './questions';
 
+type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
+
 export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
   | { readonly kind: 'country-finder'; readonly region: Region; readonly targets: string[] }
-  | { readonly kind: 'history'; readonly year: number; readonly clues: string[] };
+  | { readonly kind: 'history'; readonly year: number; readonly clues: HistoryQuestion['clues'] };
 
 interface QuestionPool {
   questions: RandomQuizQuestion[];

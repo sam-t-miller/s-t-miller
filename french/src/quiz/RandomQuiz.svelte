@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
@@ -21,12 +21,17 @@
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
   const progress = createQuizProgress();
-  let questions = $state<RandomQuizQuestion[]>(chooseRandomQuizQuestions(10, groupId, Math.random, progress.read()));
+  const initialGroupId = untrack(() => groupId);
+  function createRound() {
+    return chooseRandomQuizQuestions(10, groupId, Math.random, progress.read());
+  }
+  const initialQuestions = chooseRandomQuizQuestions(10, initialGroupId, Math.random, progress.read());
+  let questions = $state<RandomQuizQuestion[]>(initialQuestions);
   let atlasPromise = $state(loadCountryAtlas());
   let current = $state(0);
   let question = $derived(questions[current]);
   let score = $state(0);
-  let finished = $state(questions.length === 0);
+  let finished = $state(initialQuestions.length === 0);
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let attempted = false;
@@ -35,7 +40,7 @@
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
 
   function restart() {
-    questions = chooseRandomQuizQuestions(10, groupId, Math.random, progress.read());
+    questions = createRound();
     current = 0;
     score = 0;
     finished = questions.length === 0;
@@ -95,8 +100,10 @@
 
   function guessCountry(code: string | null, x: number, y: number) {
     if (question.kind !== 'country-finder' || result) return;
-    if (code !== question.targets[found.length]) {
-      progress.record(finderId(question.targets[found.length]), false);
+    const targetCode = question.targets[found.length];
+    if (!targetCode) return;
+    if (code !== targetCode) {
+      progress.record(finderId(targetCode), false);
       miss = { code, x, y };
       result = 'incorrect';
       return;
@@ -233,8 +240,13 @@
       <p class="progress">History · Headlines</p>
       <h1 id="prompt">What year was it?</h1>
       <ol class="headlines" aria-label="Headlines from the same year">
-        {#each question.clues as clue, index}
-          <li><span aria-hidden="true">{index + 1}</span>{clue}</li>
+          {#each question.clues as clue, index (clue.title)}
+          <li>
+            <button class="headline" type="button" popovertarget={`summary-${index}`}>
+              <span aria-hidden="true">{index + 1}</span>{clue.title}
+            </button>
+            <div popover="auto" id={`summary-${index}`}>{clue.summary}</div>
+          </li>
         {/each}
       </ol>
       <form onsubmit={submitTypedAnswer}>
@@ -312,8 +324,10 @@
   .chip.done { background:#63ae80; }
   .taps-left { min-height:1.4rem; margin:.65rem 0 0; text-align:center; }
   .headlines { display:grid; gap:.8rem; padding:0; list-style:none; }
-  .headlines li { display:flex; align-items:flex-start; gap:.7rem; font:1.1rem/1.4 Georgia,serif; }
-  .headlines li span { display:grid; flex:none; width:1.65rem; height:1.65rem; place-items:center; border-radius:50%; color:#fffefa; background:#765d35; font:600 .8rem system-ui,sans-serif; }
+  .headlines li { position:relative; font:1.1rem/1.4 Georgia,serif; }
+  .headline { display:flex; align-items:flex-start; gap:.7rem; width:100%; border:0; padding:0; color:inherit; background:transparent; text-align:left; font:inherit; cursor:pointer; }
+  .headline span { display:grid; flex:none; width:1.65rem; height:1.65rem; place-items:center; border-radius:50%; color:#fffefa; background:#765d35; font:600 .8rem system-ui,sans-serif; }
+  .headlines [popover] { max-width:min(24rem,calc(100vw - 3rem)); padding:.85rem 1rem; border:1px solid #b9aa8d; border-radius:.7rem; color:#30271e; background:#fffdf5; box-shadow:0 8px 24px #30271e22; font:1rem/1.45 Georgia,serif; }
   .retry { display:block; margin:2rem auto; padding:.8rem 1rem; }
   @media (max-width:520px) { .random-round { width:calc(100% - 1rem); padding-top:.5rem; } .map { border-width:4px; border-radius:.9rem; } }
 </style>
