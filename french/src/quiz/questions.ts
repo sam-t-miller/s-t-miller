@@ -125,5 +125,18 @@ export function chooseQuizQuestions(count = 10, random = Math.random, categoryId
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  return sample(pool, count, random);
+  const targetCount = Math.min(Math.max(0, count), pool.length);
+  if (targetCount === 0) return [];
+
+  // Random sessions should expose every quiz type in the selected pool when
+  // the requested count allows it, then fill the rest from the whole pool.
+  const categoryIds = [...new Set(pool.map(question => question.category.id))];
+  const categoryOrder = sample(categoryIds, categoryIds.length, random);
+  const selected = categoryOrder.slice(0, targetCount).flatMap(id => {
+    const categoryPool = pool.filter(question => question.category.id === id);
+    return sample(categoryPool, 1, random);
+  });
+  const selectedIds = new Set(selected.map(question => question.id));
+  const remaining = pool.filter(question => !selectedIds.has(question.id));
+  return [...selected, ...sample(remaining, targetCount - selected.length, random)];
 }
