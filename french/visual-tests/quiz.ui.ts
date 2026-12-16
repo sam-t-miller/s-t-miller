@@ -63,7 +63,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   const grid = page.locator('.quiz-tiles').first();
   const countryFinder = page.getByRole('link', { name: 'Country finder' });
   const headlines = page.getByRole('link', { name: 'Headlines' });
-  await expect(grid.locator(':scope > li')).toHaveCount(5);
+  await expect(grid.locator(':scope > li')).toHaveCount(6);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();
@@ -147,4 +147,36 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   await answer.fill('Afghanistan');
   await answer.press('Enter');
   await expect(page.getByRole('status')).toHaveText('Not quite. The correct answer is Albania.');
+});
+
+test('New Zealand shows a new dot, reveals misses and replays the selected quiz', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.addInitScript(() => { Math.random = () => .9999; });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'New Zealand' }).click();
+  const map = page.getByRole('img', { name: /Map of New Zealand/ });
+  const marker = map.locator('g');
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const feedback = page.getByRole('status');
+  await expect(page.getByRole('heading', { name: 'Which town or city is marked?' })).toBeVisible();
+  await expect(marker).toBeInViewport({ ratio: 1 });
+  const first = await marker.getAttribute('transform');
+  await answer.fill('Auckland');
+  await answer.press('Enter');
+  await expect(feedback).toHaveText('Correct! The answer is Auckland.');
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(marker).not.toHaveAttribute('transform', first!);
+  await answer.fill('Auckland');
+  await answer.press('Enter');
+  await expect(feedback).toHaveText('Not quite. The correct answer is Christchurch.');
+  await expect(marker).toBeInViewport({ ratio: 1 });
+  for (let i = 2; i < 10; i++) {
+    await page.getByRole('button', { name: 'Next question' }).click();
+    await answer.press('Enter');
+  }
+  await page.getByRole('button', { name: 'See your score' }).click();
+  await expect(page.getByRole('heading', { name: 'Your score: 1 out of 10' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await expect(map).toBeVisible();
+  await expect(answer).toHaveValue('');
 });
