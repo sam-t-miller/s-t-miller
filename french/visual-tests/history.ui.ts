@@ -3,6 +3,49 @@ import { headlines } from '../src/quiz/history/headlines';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
+test.describe('event summaries', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+  test('tapping or using the keyboard opens one year-free summary at a time', async ({ page }) => {
+    await page.goto('./history.html');
+    const input = page.getByRole('textbox');
+    const buttons = page.getByRole('listitem').getByRole('button');
+    const popup = page.locator(':popover-open');
+    await input.fill('18');
+    await expect(popup).toHaveCount(0);
+    await expect(buttons).toHaveCount(3);
+
+    for (const button of await buttons.all()) {
+      const title = await button.innerText();
+      const clue = Object.values(headlines).flat().find(item => title.endsWith(item.title));
+      if (!clue) throw new Error(`Unknown headline ${title}`);
+      await button.tap();
+      await expect(popup).toHaveCount(1);
+      await expect(popup).toHaveText(clue.summary);
+      await expect(popup).toBeInViewport({ ratio: 1 });
+    }
+    await buttons.last().tap();
+    await expect(popup).toHaveCount(0);
+    await buttons.first().press('Enter');
+    await expect(popup).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(popup).toHaveCount(0);
+    await expect(input).toHaveValue('18');
+    await buttons.first().tap();
+    await input.tap();
+    await expect(popup).toHaveCount(0);
+
+    await input.fill('');
+    await input.press('Enter');
+    const next = page.getByRole('button', { name: 'Next question' });
+    await buttons.last().tap();
+    await expect(popup).toHaveCount(1);
+    await next.press('Enter');
+    await expect(popup).toHaveCount(0);
+    await expect(input).toBeFocused();
+  });
+});
+
 for (const width of [320, 1280]) {
   test(`guess, skip and replay a history round at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -23,9 +66,9 @@ for (const width of [320, 1280]) {
       await expect(input).toHaveValue('');
       const items = page.getByRole('listitem');
       await expect(items).toHaveCount(3);
-      const clues = await items.allInnerTexts();
+      const clues = await items.getByRole('button').allInnerTexts();
       const year = Number(Object.keys(headlines).find(key =>
-        clues.every(text => headlines[Number(key)].some(clue => text.endsWith(clue)))));
+        clues.every(text => headlines[Number(key)].some(clue => text.endsWith(clue.title)))));
       expect(year).toBeGreaterThanOrEqual(1800);
       expect(seen.has(year)).toBe(false);
       seen.add(year);
