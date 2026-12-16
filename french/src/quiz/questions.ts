@@ -113,6 +113,31 @@ export const quizGroups = [...new Map(quizCategories.map(category => [
   category.metacategory.id,
   category.metacategory,
 ])).values()];
+export interface QuizExperience {
+  readonly id: string;
+  readonly groupId: string;
+  readonly categoryId?: string;
+  readonly href?: string;
+}
+
+export const quizExperiences: readonly QuizExperience[] = [
+  ...quizCategories.map(category => ({
+    id: category.id,
+    groupId: category.metacategory.id,
+    categoryId: category.id,
+  })),
+  { id: 'country-finder', groupId: 'geography', href: '/quiz/countries.html' },
+  { id: 'history-headlines', groupId: 'history', href: '/quiz/history.html' },
+];
+
+export function chooseRandomQuizExperience(groupId?: string, random = Math.random): QuizExperience {
+  const pool = groupId
+    ? quizExperiences.filter(experience => experience.groupId === groupId)
+    : quizExperiences;
+  if (pool.length === 0) throw new RangeError(`No quiz experiences for ${groupId}`);
+  return pool[Math.floor(random() * pool.length)];
+}
+
 export const allQuizQuestions: readonly Question[] = [
   ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions,
 ];

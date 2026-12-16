@@ -3,7 +3,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { gradeTypedAnswer } from './grade';
-  import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
+  import { chooseQuizQuestions, chooseRandomQuizExperience, quizCategories, quizGroups, type Question } from './questions';
   import CountryMap from './maps/CountryMap.svelte';
   import landscape from './landscape.svg';
   import randomPatch from './patches/random.svg';
@@ -34,6 +34,7 @@
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let started = $state(false);
+  let activeCategoryId = $state('random');
   const playing = $derived(started && !finished);
   let viewportHeight = $state<number>();
   let viewportTop = $state(0);
@@ -59,6 +60,7 @@
   });
 
   function startQuiz(categoryId = 'random') {
+    activeCategoryId = categoryId;
     questions = chooseQuizQuestions(10, Math.random, categoryId);
     current = 0;
     score = 0;
@@ -67,6 +69,15 @@
     result = undefined;
     response = '';
     started = true;
+  }
+
+  function startRandomQuiz(groupId?: string) {
+    const experience = chooseRandomQuizExperience(groupId);
+    if (experience.href) {
+      window.location.assign(experience.href);
+      return;
+    }
+    startQuiz(experience.categoryId!);
   }
 
   function submit(event: SubmitEvent) {
@@ -103,7 +114,7 @@
   }
 
   function restart() {
-    startQuiz();
+    startQuiz(activeCategoryId);
   }
 </script>
 
@@ -129,7 +140,7 @@
       </span>
     </a>
     {#if !started}
-      <button class="header-random" type="button" onclick={() => startQuiz('random')}>
+      <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
         <span aria-hidden="true">✳</span> Random all
       </button>
     {/if}
@@ -146,7 +157,7 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" onclick={() => startQuiz(group.id)}>
+                <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz(group.id)}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
@@ -171,6 +182,12 @@
         <section class="category-group" aria-labelledby="group-history">
           <div class="category-heading"><h2 id="group-history">History</h2></div>
           <ul class="quiz-tiles">
+            <li>
+              <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz('history')}>
+                <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                <span class="tile-label">Random</span>
+              </button>
+            </li>
             <li>
               <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
                 <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
