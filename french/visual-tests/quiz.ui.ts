@@ -113,7 +113,7 @@ test('the flags category shows a flag and accepts a case-insensitive country nam
 test('the map quiz renders the highlighted country and grades a typed answer', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   // Preserve catalog order to exercise the first two countries predictably.
-  await page.addInitScript(() => { Math.random = () => .9999; });
+  await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
   await page.getByRole('button', { name: 'Find countries' }).click();
 
@@ -151,7 +151,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
 
 test('New Zealand shows a new dot, reveals misses and replays the selected quiz', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 });
-  await page.addInitScript(() => { Math.random = () => .9999; });
+  await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
   await page.getByRole('button', { name: 'New Zealand' }).click();
   const map = page.getByRole('img', { name: /Map of New Zealand/ });

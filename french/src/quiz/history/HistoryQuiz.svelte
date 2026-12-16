@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
-  import { chooseHistoryQuestions } from './questions';
+  import { createQuizProgress } from '../progress-storage';
+  import { chooseHistoryQuestions, historyId } from './questions';
   import paper from './paper.svg';
 
-  let questions = $state(chooseHistoryQuestions());
+  const progress = createQuizProgress();
+  let questions = $state(chooseHistoryQuestions(Math.random, progress.read()));
   let current = $state(0);
   let question = $derived(questions[current]);
   let score = $state(0);
@@ -39,7 +41,9 @@
   async function reveal(value: string) {
     if (revealed) return;
     guess = value;
-    if (guess === String(question.year)) score++;
+    const correct = guess === String(question.year);
+    progress.record(historyId(question.year), correct);
+    if (correct) score++;
     revealed = true;
     await tick();
     next?.focus();
@@ -55,7 +59,7 @@
   }
 
   async function restart() {
-    questions = chooseHistoryQuestions();
+    questions = chooseHistoryQuestions(Math.random, progress.read());
     score = 0;
     current = 0;
     await tick();
@@ -122,6 +126,12 @@
           </form>
         {/if}
       </div>
+    {:else if !questions.length}
+      <section>
+        <h2>All years mastered!</h2>
+        <p>You guessed every year correctly five times in a row.</p>
+        <a href="/quiz/">Choose another quiz</a>
+      </section>
     {:else}
       <section>
         <h2 aria-live="polite" id="result">You got {score} out of {questions.length}</h2>

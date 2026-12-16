@@ -1,3 +1,5 @@
+import { questionWeight, type Attempts } from './progress';
+import { sample } from './sample';
 import { countryCodes } from './flags';
 
 export const countryNames = Object.fromEntries(
@@ -55,19 +57,30 @@ export const regions = [
   region('Southern South America', 'PE BO BR PY UY AR CL', [-59, -24], 19),
 ];
 
-function sample<T>(items: readonly T[], count: number, random: () => number): T[] {
-  const pool = [...items];
-  return Array.from({ length: count }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
+export const finderId = (code: string) => `finder-${code}`;
+
+export function chooseTargets(
+  region: Region, random = Math.random, attempts: Attempts = {}, used = new Set<string>(),
+): string[] {
+  const eligible = region.codes.filter(code => !used.has(code) && questionWeight(attempts, finderId(code)) > 0);
+  const count = 1 + Math.floor(random() * Math.min(4, eligible.length));
+  return sample(eligible, count, random, code => questionWeight(attempts, finderId(code)));
 }
 
-export function chooseTargets(region: Region, random = Math.random): string[] {
-  const count = 1 + Math.floor(random() * Math.min(4, region.codes.length));
-  return sample(region.codes, count, random);
-}
-
-export function createCountryQuiz(random = Math.random) {
-  return sample(regions, 10, random).map(region => ({
-    region,
-    targets: chooseTargets(region, random),
-  }));
+export function createCountryQuiz(random = Math.random, attempts: Attempts = {}) {
+  // Give regions containing difficult targets more chances, even on a one-tap round.
+  const ordered = sample(regions, regions.length, random, region =>
+    Math.max(...region.codes.map(code => questionWeight(attempts, finderId(code)))),
+  );
+  const used = new Set<string>();
+  const quiz = [];
+  for (const region of ordered) {
+    const targets = chooseTargets(region, random, attempts, used);
+    // A country may also belong to a region already in the round.
+    if (!targets.length) continue;
+    targets.forEach(code => used.add(code));
+    quiz.push({ region, targets });
+    if (quiz.length === 10) break;
+  }
+  return quiz;
 }

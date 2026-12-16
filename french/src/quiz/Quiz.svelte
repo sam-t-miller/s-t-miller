@@ -2,6 +2,7 @@
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
+  import { createQuizProgress } from './progress-storage';
   import { gradeTypedAnswer } from './grade';
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
@@ -29,6 +30,7 @@
     'new-zealand': 'New Zealand',
   };
 
+  const progress = createQuizProgress();
   let selectedQuiz = 'random';
   let randomGroupId = $state<string | undefined>();
   let randomSession = $state(false);
@@ -37,7 +39,7 @@
   let question = $derived(questions[current]);
   let score = $state(0);
   let finished = $state(false);
-  let countedCorrect = $state(false);
+  let attempted = false;
   let input = $state<HTMLInputElement>();
   let response = $state('');
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
@@ -68,11 +70,11 @@
 
   function startQuiz(categoryId = 'random') {
     selectedQuiz = categoryId;
-    questions = chooseQuizQuestions(10, Math.random, categoryId);
+    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read());
     current = 0;
     score = 0;
-    finished = false;
-    countedCorrect = false;
+    finished = questions.length === 0;
+    attempted = false;
     result = undefined;
     response = '';
     started = true;
@@ -90,7 +92,7 @@
         finished = true;
       } else {
         current++;
-        countedCorrect = false;
+        attempted = false;
         result = undefined;
         response = '';
         input?.focus({ preventScroll: true });
@@ -98,19 +100,16 @@
       return;
     }
 
-    if (!response.trim()) {
-      result = 'revealed';
-      return;
-    }
     const correct = gradeTypedAnswer(question.answer, response);
-    result = correct ? 'correct' : 'incorrect';
-    if (correct && !countedCorrect) {
-      score++;
-      countedCorrect = true;
+    // Editing after the answer is shown is practice, not another attempt.
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.id, correct);
     }
+    if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
-    if (!correct) {
-      result = 'incorrect';
+    result = !response.trim() ? 'revealed' : correct ? 'correct' : 'incorrect';
+    if (result === 'incorrect') {
       input?.focus({ preventScroll: true });
       input?.select();
     }
@@ -202,6 +201,12 @@
             </li>
           </ul>
         </section>
+      </section>
+    {:else if !questions.length}
+      <section class="results">
+        <h1>All questions mastered!</h1>
+        <p>You answered every question in this quiz correctly five times in a row.</p>
+        <a href="/quiz/">Choose another quiz</a>
       </section>
     {:else if finished}
       <section class="results" aria-labelledby="results-heading">

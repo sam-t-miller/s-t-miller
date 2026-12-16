@@ -75,11 +75,12 @@ for (const { code, offset, underneath } of [
   test(`tap ${offset}px from ${countryNames[code]} without covering the country`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 740 });
     const region = regions.find(item => item.codes.includes(code))!;
-    await page.addInitScript(({ regionDraw, targetDraw }) => {
-      // Draw ten regions, then one target for the first question.
+    await page.addInitScript(({ regionDraw, targetDraw, regionCount }) => {
+      // Order the regions, then one target for the first question.
       let draw = 0;
-      Math.random = () => ++draw <= 10 ? regionDraw : draw === 11 ? 0 : targetDraw;
+      Math.random = () => ++draw <= regionCount ? regionDraw : draw === regionCount + 1 ? 0 : targetDraw;
     }, {
+      regionCount: regions.length,
       regionDraw: (regions.indexOf(region) + 0.5) / regions.length,
       targetDraw: (region.codes.indexOf(code) + 0.5) / region.codes.length,
     });

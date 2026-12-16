@@ -1,3 +1,4 @@
+import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
@@ -146,24 +147,13 @@ export const allQuizQuestions: readonly Question[] = [
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
-export function chooseQuizQuestions(count = 10, random = Math.random, categoryId = 'world-capitals'): Question[] {
+export function chooseQuizQuestions(
+  count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
+): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  const targetCount = Math.min(Math.max(0, count), pool.length);
-  if (targetCount === 0) return [];
-
-  // Random sessions should expose every quiz type in the selected pool when
-  // the requested count allows it, then fill the rest from the whole pool.
-  const categoryIds = [...new Set(pool.map(question => question.category.id))];
-  const categoryOrder = sample(categoryIds, categoryIds.length, random);
-  const selected = categoryOrder.slice(0, targetCount).flatMap(id => {
-    const categoryPool = pool.filter(question => question.category.id === id);
-    return sample(categoryPool, 1, random);
-  });
-  const selectedIds = new Set(selected.map(question => question.id));
-  const remaining = pool.filter(question => !selectedIds.has(question.id));
-  return [...selected, ...sample(remaining, targetCount - selected.length, random)];
+  return sample(pool, count, random, question => questionWeight(attempts, question.id));
 }
