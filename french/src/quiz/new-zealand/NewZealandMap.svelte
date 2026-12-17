@@ -4,11 +4,11 @@
   let { location }: { location: [number, number] } = $props();
   const point = $derived(locate(location));
   const locationKey = $derived(location.join(','));
-  const mapTransform = $derived(`translate(${panX} ${panY}) translate(${point.frame[0] + point.frame[2] / 2} ${point.frame[1] + point.frame[3] / 2}) scale(${zoom}) translate(${-point.frame[0] - point.frame[2] / 2} ${-point.frame[1] - point.frame[3] / 2})`);
   let zoom = $state(1);
   let panX = $state(0);
   let panY = $state(0);
   let dragging = $state(false);
+  const mapTransform = $derived(`translate(${panX} ${panY}) translate(${point.frame[0] + point.frame[2] / 2} ${point.frame[1] + point.frame[3] / 2}) scale(${zoom}) translate(${-point.frame[0] - point.frame[2] / 2} ${-point.frame[1] - point.frame[3] / 2})`);
   let svg: SVGSVGElement;
   let previousPointer: DOMPoint | undefined;
 
