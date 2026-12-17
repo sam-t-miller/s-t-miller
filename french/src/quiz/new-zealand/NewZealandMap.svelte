@@ -4,6 +4,7 @@
   let { location }: { location: [number, number] } = $props();
   const point = $derived(locate(location));
   const locationKey = $derived(location.join(','));
+  const mapTransform = $derived(`translate(${panX} ${panY}) translate(${point.frame[0] + point.frame[2] / 2} ${point.frame[1] + point.frame[3] / 2}) scale(${zoom}) translate(${-point.frame[0] - point.frame[2] / 2} ${-point.frame[1] - point.frame[3] / 2})`);
   let zoom = $state(1);
   let panX = $state(0);
   let panY = $state(0);
@@ -62,13 +63,11 @@
     onpointerup={pointerUp}
     onpointercancel={pointerUp}
   >
-    <g transform={`translate(${panX} ${panY}) translate(${point.frame[0] + point.frame[2] / 2} ${point.frame[1] + point.frame[3] / 2}) scale(${zoom}) translate(${-point.frame[0] - point.frame[2] / 2} ${-point.frame[1] - point.frame[3] / 2})`}>
-      <path d={coastline} fill="#c2d6ad" stroke="#587b66" stroke-linejoin="round" stroke-width="1.5" />
-      <path d={lakeOutlines} fill="#94cbd8" stroke="#6398a5" />
-      <g transform={`translate(${point.x} ${point.y})`}>
-        <circle r="16" fill="none" stroke="#a4271d" stroke-width="2" />
-        <circle r="7" fill="#c52d21" stroke="#fffefa" stroke-width="3" />
-      </g>
+    <path transform={mapTransform} d={coastline} fill="#c2d6ad" stroke="#587b66" stroke-linejoin="round" stroke-width="1.5" />
+    <path transform={mapTransform} d={lakeOutlines} fill="#94cbd8" stroke="#6398a5" />
+    <g transform={`${mapTransform} translate(${point.x} ${point.y})`}>
+      <circle r="16" fill="none" stroke="#a4271d" stroke-width="2" />
+      <circle r="7" fill="#c52d21" stroke="#fffefa" stroke-width="3" />
     </g>
   </svg>
   <div class="map-controls" aria-label="Map controls">
