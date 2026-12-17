@@ -9,14 +9,21 @@
   let error = $state('');
   let feedId = $state('');
   let unreadOnly = $state(false);
+  let hidePaid = $state(false);
+  const paidPreference = 'blogs.hidePaid';
+  function togglePaid() {
+    hidePaid = !hidePaid;
+    try { localStorage.setItem(paidPreference, String(hidePaid)); } catch { /* Storage may be disabled. */ }
+  }
   let selected = $derived(library.feeds.find(feed => feed.id === feedId));
-  let articles = $derived(library.articles.filter(item =>
+  let matching = $derived(library.articles.filter(item =>
     (!selected || item.feed === selected.id) && (!unreadOnly || !item.read)));
+  let articles = $derived(hidePaid ? matching.filter(item => !item.paid) : matching);
   let sources = $derived(new Map(library.feeds.map(feed => [feed.id, feed.title])));
   let counts = $derived.by(() => {
     const counts = new Map<string, number>();
     for (const article of library.articles) {
-      if (article.read) continue;
+      if (article.read || (hidePaid && article.paid)) continue;
       for (const key of ['', article.feed]) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
@@ -155,6 +162,7 @@
   }
 
   onMount(() => {
+    try { hidePaid = localStorage.getItem(paidPreference) === 'true'; } catch { /* Use the default. */ }
     history.scrollRestoration = 'manual';
     void sync().then(() => { if (history.state?.article && !current) void navigate(); });
   });
@@ -164,6 +172,17 @@
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d={path} />
   </svg>
+{/snippet}
+
+{#snippet lock()}
+  {@render icon('M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2', 15)}
+{/snippet}
+
+{#snippet byline(item: Article)}
+  <span class="byline">
+    {sources.get(item.feed)} <span>{dateLabel(item.published)}</span>
+    {#if item.paid}<small class="paid">{@render lock()} Paid</small>{/if}
+  </span>
 {/snippet}
 
 <svelte:window onkeydown={event => { if (current && event.key === 'Escape') history.back(); }} onpopstate={navigate} />
@@ -199,7 +218,7 @@
           {item.read ? 'Mark as unread' : 'Mark as read'}
         </button>
       </div>
-      <p class="byline">{sources.get(item.feed)} <span>{dateLabel(item.published)}</span></p>
+      {@render byline(item)}
       <h1 tabindex="-1">{item.title}</h1>
       <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
         Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
@@ -240,16 +259,21 @@
       <section class="list">
         <div class="tools">
           <h1>{selected?.title ?? 'All articles'}</h1>
-          <button class="filter" aria-pressed={unreadOnly} onclick={() => unreadOnly = !unreadOnly}>
-            <span class="dot"></span> Unread
-          </button>
+          <div class="filters">
+            <button class="filter" aria-pressed={unreadOnly} onclick={() => unreadOnly = !unreadOnly}>
+              <span class="dot"></span> Unread
+            </button>
+            <button class="filter" aria-pressed={hidePaid} onclick={togglePaid}>
+              {@render lock()} Hide paid
+            </button>
+          </div>
         </div>
         {#if busy}<p role="status">Refreshing feeds…</p>{/if}
         {#each articles as item (item.id)}
           {@const label = item.read ? 'Mark as unread' : 'Mark as read'}
           <div class="row" class:read={!!item.read}>
             <button class="entry" onclick={() => open(item)}>
-              <span class="byline">{sources.get(item.feed)} <span>{dateLabel(item.published)}</span></span>
+              {@render byline(item)}
               <strong>{item.title}</strong>
               <span class="preview">{feedText(item.preview)}</span>
             </button>
@@ -259,7 +283,11 @@
             </button>
           </div>
         {:else}
-          <p class="center">{unreadOnly ? 'You’re all caught up.' : 'No articles in this feed yet.'}</p>
+          {#if matching.length}
+            <p class="center">Only paid articles match. <button class="show-paid" onclick={togglePaid}>Show paid articles</button></p>
+          {:else}
+            <p class="center">{unreadOnly ? 'You’re all caught up.' : 'No articles in this feed yet.'}</p>
+          {/if}
         {/each}
         {#if selected}
           <button class="remove" disabled={busy} onclick={() => openForm(true)}>Remove feed</button>

@@ -21,6 +21,14 @@ content each. Read status follows the feed's GUID, Atom ID or article URL.
 Removing a feed also removes its articles and read status. The browser
 renders text only. Use **Open original** for full pages, media or links.
 
+**Hide paid** hides posts labelled **Paid** from the list and unread counts.
+The preference is saved per browser and never changes read status. The
+importer checks item access metadata, paid categories and explicit payment
+notices. For Stratechery, it also recognises Daily Update and Interviews
+entries that only repeat the description. Refreshing a feed can update the
+label. Unlabelled entries may still require payment when publishers omit
+those signals.
+
 ## Local checks
 
 - In `french/kanban/worker`, run `npm ci`, `npm run dry-run` and

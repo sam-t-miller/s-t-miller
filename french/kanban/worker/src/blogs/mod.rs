@@ -45,6 +45,7 @@ struct Article {
     link: String,
     published: i64,
     read: i64,
+    paid: i64,
     preview: String,
 }
 
@@ -75,7 +76,7 @@ impl Board {
             "CREATE TABLE IF NOT EXISTS articles (
             id TEXT PRIMARY KEY, feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
             title TEXT NOT NULL, link TEXT NOT NULL, published INTEGER NOT NULL,
-            read INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL
+            read INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL, paid INTEGER NOT NULL DEFAULT 0
         )",
             None,
         )?;
@@ -83,6 +84,24 @@ impl Board {
             "CREATE INDEX IF NOT EXISTS articles_by_feed ON articles(feed, published DESC)",
             None,
         )?;
+
+        // Existing preview libraries predate access labels. Refresh their feeds
+        // once to recover the item categories without discarding read status.
+        #[derive(Deserialize)]
+        struct Column {
+            name: String,
+        }
+        let columns: Vec<Column> = self
+            .sql
+            .exec("PRAGMA table_info(articles)", None)?
+            .to_array()?;
+        if !columns.iter().any(|column| column.name == "paid") {
+            self.sql.exec(
+                "ALTER TABLE articles ADD COLUMN paid INTEGER NOT NULL DEFAULT 0",
+                None,
+            )?;
+            self.sql.exec("UPDATE feeds SET updated=0", None)?;
+        }
 
         let path = req.path();
         if req.method() == Method::Get {
@@ -97,7 +116,7 @@ impl Board {
                 let articles: Vec<Article> = self
                     .sql
                     .exec(
-                        "SELECT id,feed,title,link,published,read,substr(body,1,600) AS preview
+                        "SELECT id,feed,title,link,published,read,paid,substr(body,1,600) AS preview
                      FROM articles ORDER BY published DESC, rowid DESC",
                         None,
                     )?
@@ -192,12 +211,12 @@ impl Board {
             for entry in feed.entries.into_iter().rev() {
                 let key = format!("{:x}", Sha256::digest(format!("{id}:{}", entry.key)));
                 reader.sql.exec(
-                    "INSERT INTO articles(id,feed,title,link,published,body) VALUES(?,?,?,?,?,?)
+                    "INSERT INTO articles(id,feed,title,link,published,body,paid) VALUES(?,?,?,?,?,?,?)
                      ON CONFLICT(id) DO UPDATE SET title=excluded.title, link=excluded.link,
-                       published=excluded.published, body=excluded.body
-                     WHERE title<>excluded.title OR link<>excluded.link OR published<>excluded.published OR body<>excluded.body",
+                       published=excluded.published, body=excluded.body, paid=excluded.paid
+                     WHERE title<>excluded.title OR link<>excluded.link OR published<>excluded.published OR body<>excluded.body OR paid<>excluded.paid",
                     Some(vec![key.into(), id.clone().into(), entry.title.into(), entry.link.into(),
-                        entry.published.into(), entry.body.into()])
+                        entry.published.into(), entry.body.into(), (entry.paid as i64).into()])
                 )?;
             }
             reader.sql.exec(

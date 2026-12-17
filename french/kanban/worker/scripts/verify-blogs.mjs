@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 export const reader = '/kanban/api/blogs';
 const rss = 'https://publisher.example/feed';
 let offline = false;
+let unlocked = false;
 
 export async function publisher(request) {
   assert.equal(request.headers.get('cookie'), null);
@@ -20,6 +21,22 @@ export async function publisher(request) {
       return new Response(`<feed xmlns="http://www.w3.org/2005/Atom"><title>Notes</title>
         <entry><title>Second</title><link rel="self" href="/xml"/><link href="/second"/>
         <updated>2026-12-02T00:00:00Z</updated><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Newer</p></div></content></entry></feed>`);
+    case 'https://stratechery.com/feed/':
+      return new Response(`<rss><channel><title>Example</title>
+        <item><title>Update</title><link>/update</link><category>Daily Update</category>
+          <description>Teaser.</description><content><![CDATA[<p>Teaser.</p>${unlocked ? '<p>Full post.</p>' : ''}]]></content></item>
+        <item><title>Public video</title><link>/video</link><category>Daily Update</category>
+          <description>Preview.</description><content>Public video and full text.</content></item>
+        <item><title>Short free article</title><link>/free</link><category>Articles</category>
+          <description>One line.</description></item>
+      </channel></rss>`);
+    case 'https://publisher.example/access':
+      return new Response(`<feed xmlns="http://www.w3.org/2005/Atom">
+        <entry><title>Category</title><link href="/paid"/><category term="Paid"/></entry>
+        <entry><title>Metadata</title><link href="/premium"/><isAccessibleForFree>false</isAccessibleForFree></entry>
+        <entry><title>Notice</title><link href="/excerpt"/><summary>This post is for paid subscribers only.</summary></entry>
+        <entry><title>Unrelated</title><link href="/update"/><category term="Daily Update"/><description>Subscribe to our newsletter.</description></entry>
+      </feed>`);
     case 'https://publisher.example/redirect':
       return Response.redirect('https://127.0.0.1/private');
     default:
@@ -61,5 +78,18 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   await requireStatus(404, reader + '/' + article);
   await write({ action: 'refresh', id }, 404);
   assert.equal((await list()).articles.length, 1);
+  const publication = await subscribe('https://stratechery.com/feed/');
+  await subscribe('https://publisher.example/access');
+  const posts = (await list()).articles;
+  assert.deepEqual(posts.filter(item => item.paid).map(item => item.title).sort(),
+    ['Category', 'Metadata', 'Notice', 'Update']);
+  const update = posts.find(item => item.title === 'Update');
+  await write({ action: 'read', id: update.id, read: true });
+  unlocked = true;
+  await write({ action: 'refresh', id: publication.id });
+  const changed = (await list()).articles.find(item => item.id === update.id);
+  assert.equal(changed.paid, 0);
+  assert.equal(changed.read, 1);
+  console.log('PASS: paid previews, public articles, access metadata and unlocking on refresh.');
   console.log('PASS: owner RSS and Atom subscriptions, refresh, chronology, read status and removal.');
 }

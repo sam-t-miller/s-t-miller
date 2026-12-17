@@ -7,6 +7,7 @@ export type Article = {
   link: string;
   preview: string;
   read: number;
+  paid: number;
 };
 export type Library = { feeds: Feed[]; articles: Article[] };
 

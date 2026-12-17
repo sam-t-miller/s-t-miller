@@ -74,6 +74,9 @@ button[aria-pressed=true] { color: var(--accent); background: var(--soft); }
 nav button:nth-of-type(3n) .initial { color: #603977; background: #ebe1f0; }
 nav button:nth-of-type(3n + 1) .initial { color: #775213; background: #f6e8c6; }
 .tools { justify-content: space-between; margin-bottom: 1.3rem; }
+.filters { display: flex; gap: .5rem; }
+.paid { display: inline-flex; align-items: center; gap: .2rem; margin-left: .45rem; padding: .1rem .42rem; vertical-align: middle; border-radius: .35rem; background: #f4e7c7; color: #745015; font-size: .78rem; }
+.show-paid { margin: .3rem auto; color: var(--accent); text-decoration: underline; }
 .filter { border: 1px solid var(--line); border-radius: 2rem; min-height: 38px; font-size: .85rem; }
 .dot { background: var(--accent); width: .52rem; height: .52rem; display: block; border-radius: 50%; }
 .row { display: flex; border-top: 1px solid var(--line); align-items: start; }
@@ -111,6 +114,7 @@ input { display: block; width: 100%; border: 1px solid #b3ada2; border-radius: .
   nav button { width: auto; max-width: 85%; flex-shrink: 0; margin: 0; }
   nav button:focus-visible { outline-offset: -3px; }
   .tools { margin-bottom: 1rem; }
+  .list .tools { align-items: start; flex-direction: column; gap: 1rem; }
   h1 { font-size: 2rem; }
   .entry strong { font-size: 1.45rem; }
   .entry { padding-block: 1.2rem; }

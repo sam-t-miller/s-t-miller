@@ -11,7 +11,7 @@ for (const width of [390, 1200]) {
     const body = '<p>Somewhere over the Pacific.</p><script>alert(1)</script><img src="https://tracker.invalid/"><p>Another paragraph.</p>';
     const articles = ['A postcard from the islands', 'The long way home'].map((title, i) => ({
       id: String(i), title, feed: feed.id, published: Date.now() - i * 86400000,
-      preview: body, read: 0, link: 'https://example.org/' + i,
+      preview: body, read: 0, paid: Number(i === 0), link: 'https://example.org/' + i,
     }));
     const external: string[] = [];
     page.on('request', request => {
@@ -53,7 +53,24 @@ for (const width of [390, 1200]) {
     await expect(button('Refresh feeds')).toBeEnabled();
     await expect(page.locator('.entry')).toHaveCount(2);
     await page.screenshot({ path: 'visual-snapshots/blogs-list-' + width + '.png' });
+    await expect(page.getByText('Paid', { exact: true })).toHaveCount(1);
+    await button('Hide paid').click();
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await expect(page.locator('.entry')).toContainText(articles[1].title);
+    await expect(page.locator('.count')).toHaveText(['1', '1']);
+    expect(articles[0].read).toBe(0);
+    await page.reload();
+    await expect(button('Hide paid')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await button('Unread').click();
+    await button('Mark as read · ' + articles[1].title).click();
+    await button('Show paid articles').click();
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await expect(page.locator('.entry')).toContainText(articles[0].title);
+    await button('Unread').click();
+    await button('Mark as unread · ' + articles[1].title).click();
     await page.getByText(articles[0].title, { exact: true }).click();
+    await expect(page.getByText('Paid', { exact: true })).toBeVisible();
     await expect(button('Mark as unread')).toBeEnabled();
     await expect(page.locator('.story')).toHaveText('Somewhere over the Pacific. Another paragraph.');
     await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute('href', articles[0].link);

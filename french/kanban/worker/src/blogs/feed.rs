@@ -19,6 +19,7 @@ pub struct Entry {
     pub link: String,
     pub published: i64,
     pub body: String,
+    pub paid: bool,
 }
 
 const INVALID: &str = "That address didn’t return a readable RSS or Atom feed. Check the feed URL.";
@@ -133,6 +134,65 @@ fn article_body(node: Node<'_, '_>, xml: &str) -> String {
     String::new()
 }
 
+// Missing access metadata means unknown. An excerpt or a generic subscription
+// link alone says nothing about whether the original article is free.
+fn is_paid(node: Node<'_, '_>, link: &Url, body: &str) -> bool {
+    if let Some(value) = field(node, &["isAccessibleForFree"]) {
+        match value.to_ascii_lowercase().as_str() {
+            "false" | "0" => return true,
+            "true" | "1" => return false,
+            _ => (),
+        }
+    }
+    if field(node, &["isPaid", "paid"])
+        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "1")
+    {
+        return true;
+    }
+
+    for category in node
+        .children()
+        .filter(|n| n.tag_name().name() == "category")
+    {
+        let term = category
+            .attribute("term")
+            .or_else(|| category.text())
+            .unwrap_or_default();
+        match term.trim().to_ascii_lowercase().as_str() {
+            "paid" | "paid only" | "paid subscribers only" | "paid-only" | "paywalled" => {
+                return true
+            }
+            // Stratechery also publishes full, public posts in Daily Update.
+            // Paid entries repeat just the description inside a paragraph.
+            "daily update" | "interviews"
+                if matches!(
+                    link.host_str(),
+                    Some("stratechery.com" | "www.stratechery.com")
+                ) =>
+            {
+                if field(node, &["description"])
+                    .is_some_and(|summary| body == summary || body == format!("<p>{summary}</p>"))
+                {
+                    return true;
+                }
+            }
+            _ => (),
+        }
+    }
+
+    let lower = body.to_ascii_lowercase();
+    [
+        "this post is for paid subscribers",
+        "this article is for paid subscribers",
+        "this post is for paying subscribers",
+        "this post is for paying members only",
+        "upgrade to paid to read",
+        "subscribe to stratechery plus for full access",
+    ]
+    .iter()
+    .any(|notice| lower.contains(notice))
+}
+
 fn parse(xml: &str, base: &Url) -> Result<Feed, &'static str> {
     let document = Document::parse_with_options(
         xml,
@@ -178,7 +238,9 @@ fn parse(xml: &str, base: &Url) -> Result<Feed, &'static str> {
         let published = field(node, &["pubDate", "published", "date", "updated"])
             .map(|date| js_sys::Date::parse(date) as i64)
             .unwrap_or(0);
+        let body = article_body(node, xml);
         entries.push(Entry {
+            paid: is_paid(node, &link, &body),
             key,
             title: field(node, &["title"])
                 .unwrap_or("Untitled article")
@@ -187,7 +249,7 @@ fn parse(xml: &str, base: &Url) -> Result<Feed, &'static str> {
                 .collect(),
             link: link.into(),
             published,
-            body: article_body(node, xml),
+            body,
         });
     }
     if entries.is_empty() && channel.children().any(|n| n.tag_name().name() == item) {
