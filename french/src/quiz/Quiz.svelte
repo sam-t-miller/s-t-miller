@@ -233,6 +233,12 @@
                 <span class="tile-label">Headlines</span>
               </a>
             </li>
+            <li>
+              <a class="quiz-tile tile-history-timeline" href="/quiz/timeline.html">
+                <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
+                <span class="tile-label">Timeline</span>
+              </a>
+            </li>
           </ul>
         </section>
       </section>
@@ -428,6 +434,7 @@
   .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
   .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
   .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
+  .tile-history-timeline { --tile-bg: #e4e9d8; --tile-edge: #829071; }
   .tile-art {
     position: relative;
     display: grid;
