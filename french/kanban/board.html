@@ -89,6 +89,9 @@
     .lease { font-size:9px; color:#8b938d; display:flex; align-items:center; gap:4px; }
     .lease::before { content:""; width:5px;height:5px;border-radius:50%;background:#93b69d; }
     .empty { color:#a0a69f; font-size:10px; text-align:center; padding:24px 10px; border:1px dashed #d9dcd4; border-radius:8px; }
+    .done-load-more { width:100%; min-height:36px; border:1px solid #dfe3dc; border-radius:8px; background:#fff; color:#496b56; font-size:11px; font-weight:650; }
+    .done-load-more:hover { border-color:#b8cfc0; background:#f8fbf8; }
+    .done-load-more:disabled { cursor:wait; opacity:.65; }
     .column[data-status="todo"] .dot { background:#b0b4af; }
     .column[data-status="ready"] .dot { background:#72a886; }
     .column[data-status="in_progress"] .dot { background:#6b8cc2; }
@@ -264,6 +267,9 @@
   <script>
     const statuses = [{id:"todo",name:"To do"},{id:"ready",name:"Ready"},{id:"in_progress",name:"In progress"},{id:"blocked",name:"Blocked"},{id:"review",name:"Review"},{id:"done",name:"Done"}];
     let tickets = [];
+    let doneLoaded = false;
+    let doneLoading = false;
+    let doneHasMore = false;
     let draggedId = null;
     let draggedCard = null;
     let dragPlaceholder = null;
@@ -491,7 +497,8 @@
         error.code = data?.error;
         throw error;
       }
-      if (reading ? !Array.isArray(data) : typeof (data?.id ?? data?.token_id) !== "string") {
+      const donePage = reading && path.startsWith("/tickets/done/");
+      if (reading ? (donePage ? !Array.isArray(data?.tickets) || typeof data?.has_more !== "boolean" : !Array.isArray(data)) : typeof (data?.id ?? data?.token_id) !== "string") {
         throw new Error(reading ? "The board returned an unexpected response. Try refreshing the page." : uncertain);
       }
       return data;
@@ -522,6 +529,9 @@
         try {
           const next = await request("/tickets");
           if (activeRead !== pending || draggedId) return false;
+          const loadedDone = tickets.filter(ticket => ticket.status === "done");
+          const refreshedIds = new Set(next.map(ticket => ticket.id));
+          next.push(...loadedDone.filter(ticket => !refreshedIds.has(ticket.id)));
           const becameAvailable = !boardReady;
           if (becameAvailable || JSON.stringify(next) !== JSON.stringify(tickets)) {
             tickets = next;
@@ -561,12 +571,32 @@
       return tickets.filter(ticket => ticket.status === status && ticket.id !== excludingId);
     }
 
+    async function loadDonePage() {
+      if (doneLoading || !boardReady || (doneLoaded && !doneHasMore)) return;
+      doneLoading = true;
+      render();
+      try {
+        const loadedDone = columnTickets("done");
+        const cursor = loadedDone.length ? `${loadedDone.at(-1).updated_at}/${encodeURIComponent(loadedDone.at(-1).id)}` : "first";
+        const page = await request(`/tickets/done/${cursor}`);
+        const known = new Set(tickets.map(ticket => ticket.id));
+        tickets.push(...page.tickets.filter(ticket => !known.has(ticket.id)));
+        doneLoaded = true;
+        doneHasMore = page.has_more;
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        doneLoading = false;
+        render();
+      }
+    }
+
     function render() {
       document.getElementById("activeCount").textContent=`In progress ${tickets.filter(t=>t.status==="in_progress").length} / 5`;
       mobileColumnNav.querySelectorAll("[data-column]").forEach(button => {
         const status = button.dataset.column;
         const count = tickets.filter(ticket => ticket.status === status).length;
-        button.textContent = statuses.find(item => item.id === status).name + " " + count;
+        button.textContent = statuses.find(item => item.id === status).name + (status === "done" && !doneLoaded ? "" : " " + count);
       });
       const focusedId = document.activeElement?.dataset.id;
       board.innerHTML=statuses.map(status=>{
@@ -574,9 +604,14 @@
         const cards=list.map(t=>`<article class="card" draggable="true" data-id="${escapeHtml(t.id)}" tabindex="0" role="button" aria-label="Edit ${escapeHtml(t.title)}">
           <div class="card-top"><span class="ticket-id">${escapeHtml(t.id.slice(0,8))}</span><span class="more drag-handle" data-drag-handle title="Drag to move task" aria-hidden="true">⠿</span></div><h3 class="card-title">${escapeHtml(t.title)}</h3><p class="card-description">${renderDescription(t.description)}</p>
           <div class="card-foot">${t.claimed_by?`<span class="assignee" title="Claimed by ${escapeHtml(t.claimed_by)}">${escapeHtml(t.claimed_by.slice(0,2).toUpperCase())}</span>`:`<span class="ticket-id">${status.id==="ready"?"Ready to pick up":""}</span>`}${t.claim_expires_at?`<span class="lease">Lease active</span>`:""}</div></article>`).join("");
-        return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${list.length}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Create a task" aria-label="Create task"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards||`<div class="empty">Drop a task here</div>`}</div></section>`;
+        const isDone = status.id === "done";
+        const empty = isDone ? (doneLoaded ? "No completed tasks yet." : "Completed tasks are hidden until you expand this column.") : "Drop a task here";
+        const count = isDone && !doneLoaded ? "" : list.length;
+        const more = isDone && (!doneLoaded || doneHasMore || doneLoading) ? `<button type="button" class="done-load-more" data-load-done${doneLoading ? " disabled" : ""}>${doneLoading ? "Loading…" : doneLoaded ? "Load 10 more" : "Show 10 recent completed tasks"}</button>` : "";
+        return `<section class="column" data-status="${status.id}" aria-label="${status.name}"><div class="column-head"><span class="dot"></span><span class="column-name">${status.name}</span><span class="count">${count}</span><span class="column-head-spacer"></span><button class="column-add" data-add="${status.id}" title="Create a task" aria-label="Create task"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div class="cards" data-drop="${status.id}">${cards||`<div class="empty">${empty}</div>`}${more}</div></section>`;
       }).join("");
       board.querySelectorAll("[data-add]").forEach(b=>b.addEventListener("click",openCreate));
+      board.querySelectorAll("[data-load-done]").forEach(button=>button.addEventListener("click",loadDonePage));
       board.querySelectorAll(".card").forEach(card=>{
         card.addEventListener("click",e=>{if(!card.classList.contains("dragging"))openEdit(card.dataset.id);});
         card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEdit(card.dataset.id);}});
@@ -784,7 +819,10 @@
       activeRead = null;
       syncControls();
       try {
-        await request(path, options);
+        const saved = await request(path, options);
+        if (saved?.id && tickets.some(ticket => ticket.id === saved.id)) {
+          tickets = tickets.map(ticket => ticket.id === saved.id ? saved : ticket);
+        }
       } finally {
         await refresh();
         saving = false;

@@ -78,6 +78,8 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
     }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.
+    } else if path.starts_with("/api/tickets/done/") && req.method() == Method::Get {
+        // The Done history is paged separately so it is not part of the initial board request.
     } else if path == "/api/tickets" && req.method() == Method::Post {
         // Create ticket.
     } else if path.starts_with("/api/tickets/") && req.method() == Method::Patch
@@ -237,11 +239,41 @@ impl DurableObject for Board {
             let tickets: Vec<Ticket> = self.transaction_sync(|board| {
                 board.expire_claims(now_ms())?;
                 board.sql.exec(
-                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 WHEN 'review' THEN 4 ELSE 5 END, position, id",
+                    "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets WHERE status!='done' ORDER BY CASE status WHEN 'todo' THEN 0 WHEN 'ready' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'blocked' THEN 3 ELSE 4 END, position, id",
                     None,
                 )?.to_array()
             })?;
             return no_store(Response::from_json(&tickets)?);
+        }
+        if let Some(cursor) = path.strip_prefix("/tickets/done/") {
+            if req.method() == Method::Get {
+                let cursor: Vec<&str> = cursor.split('/').collect();
+                let after = match cursor.as_slice() {
+                    ["first"] => None,
+                    [updated_at, id] => match updated_at.parse::<i64>() {
+                        Ok(updated_at) if !id.is_empty() => Some((updated_at, (*id).to_string())),
+                        _ => return api_error(400, "invalid_cursor", "Done page cursor is invalid."),
+                    },
+                    _ => return api_error(400, "invalid_cursor", "Done page cursor is invalid."),
+                };
+                let (mut tickets, has_more): (Vec<Ticket>, bool) = self.transaction_sync(move |board| {
+                    let mut tickets: Vec<Ticket> = if let Some((updated_at, id)) = after {
+                        board.sql.exec(
+                            "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets WHERE status='done' AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT 11",
+                            Some(vec![updated_at.into(), updated_at.into(), id.into()]),
+                        )?.to_array()?
+                    } else {
+                        board.sql.exec(
+                            "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets WHERE status='done' ORDER BY updated_at DESC, id DESC LIMIT 11",
+                            None,
+                        )?.to_array()?
+                    };
+                    let has_more = tickets.len() > 10;
+                    tickets.truncate(10);
+                    Ok((tickets, has_more))
+                })?;
+                return no_store(Response::from_json(&serde_json::json!({ "tickets": tickets, "has_more": has_more }))?);
+            }
         }
         if path == "/tickets" && req.method() == Method::Post {
             let input: CreateTicket = req.json().await?;
@@ -342,6 +374,10 @@ impl Board {
             self.sql.exec("CREATE INDEX tickets_by_status_order ON tickets(status, position, id)", None)?;
             self.sql.exec("CREATE INDEX tickets_by_claim_expiry ON tickets(claim_expires_at) WHERE claim_expires_at IS NOT NULL", None)?;
             self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (5, ?)", Some(vec![now_ms().into()]))?;
+        }
+        if version < 6 {
+            self.sql.exec("CREATE INDEX tickets_by_done_recent ON tickets(status, updated_at DESC, id DESC)", None)?;
+            self.sql.exec("INSERT INTO schema_migrations(version, applied_at) VALUES (6, ?)", Some(vec![now_ms().into()]))?;
         }
         Ok(())
     }
