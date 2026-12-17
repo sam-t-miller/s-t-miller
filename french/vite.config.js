@@ -17,11 +17,14 @@ export default defineConfig(({ mode }) => ({
               history: resolve(projectRoot, 'src/quiz/history.html'),
               timeline: resolve(projectRoot, 'src/quiz/timeline.html'),
               countries: resolve(projectRoot, 'src/quiz/countries.html'),
+              population: resolve(projectRoot, 'src/quiz/population.html'),
             },
           },
         },
       }
-    : { base: '/french/' }),
+    : mode === 'blogs'
+      ? { root: 'src/blogs', base: '/kanban/blogs/' }
+      : { base: '/french/' }),
   plugins: [svelte()],
   test: {
     include: ['src/**/*.test.ts'],

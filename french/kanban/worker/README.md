@@ -178,6 +178,16 @@ new lease on the same ticket. **Release to Ready** clears an active or paused
 claim and puts the ticket at the bottom of Ready. These controls require the
 configured administrator.
 
+### Owner board ticket reads
+
+`GET /kanban/api/tickets` returns the non-Done tickets for the initial board
+view. Done history is loaded only when requested, ten records at a time, through
+`GET /kanban/api/tickets/done/first` for the first page, then
+`GET /kanban/api/tickets/done/{updated_at}/{ticket_id}` for later pages. The response is
+`{"tickets":[...],"has_more":true|false}`. Pages are ordered by most recent
+`updated_at` first, with ticket ID as a stable tie-breaker. The board starts
+with the `first` cursor and advances from the last ticket returned.
+
 Save one line in a private file outside this repository, with
 `Authorization: Bearer <token>` using the owner-issued token. Set
 `KANBAN_AGENT_HEADER_FILE` to its path. Reuse the request key when retrying a

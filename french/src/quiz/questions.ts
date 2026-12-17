@@ -1,5 +1,6 @@
 import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
+import { presidentQuestions, presidents, type PresidentMode } from './history/president-questions';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
 import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
@@ -19,17 +20,24 @@ export interface TextClue {
 
 export interface TypedAnswer {
   readonly kind: 'typed';
+  readonly format?: 'president-name';
   readonly accepted: readonly [string, ...string[]];
 }
+
+export type NewZealandPlaceIcon = 'town' | 'mountain' | 'park' | 'lake';
 
 export interface Question {
   readonly id: string;
   readonly category: Category;
   readonly clues: readonly [TextClue, ...TextClue[]];
   readonly answer: TypedAnswer;
+  readonly presidentMode?: PresidentMode;
+  readonly reverseId?: string;
   readonly flagCode?: string;
   readonly mapCode?: string;
   readonly nzLocation?: [longitude: number, latitude: number];
+  readonly nzPlaceType?: string;
+  readonly nzPlaceIcon?: NewZealandPlaceIcon;
 }
 
 const worldCapitals: Category = {
@@ -119,48 +127,53 @@ const newZealand: Category = {
 };
 
 const nzPlaces = [
-  ['town or city', towns],
-  ['mountain pass', passes],
-  ['mountain', mountains],
-  ['mountain range', ranges],
-  ['national park', parks],
-  ['lake', lakes],
+  ['town or city', 'town', towns],
+  ['mountain pass', 'mountain', passes],
+  ['mountain', 'mountain', mountains],
+  ['mountain range', 'mountain', ranges],
+  ['national park', 'park', parks],
+  ['lake', 'lake', lakes],
 ] as const;
 
-export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind, places]) =>
+export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind, icon, places]) =>
   places.map(([name, longitude, latitude, ...aliases]): Question => ({
     id: `nz-${name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-')}`,
     category: newZealand,
     nzLocation: [longitude, latitude],
+    nzPlaceType: kind,
+    nzPlaceIcon: icon,
     clues: [{ id: 'nz-map', kind: 'text', text: `Which ${kind} is marked?` }],
     answer: { kind: 'typed', accepted: [name, ...aliases] },
   })),
 );
 
-export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand] as const;
+export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand, presidents] as const;
 export const quizGroups = [...new Map(quizCategories.map(category => [
   category.metacategory.id,
   category.metacategory,
 ])).values()];
 export const allQuizQuestions: readonly Question[] = [
-  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions,
+  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions, ...presidentQuestions,
 ];
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
+export type QuizOption = NewZealandDifficulty | PresidentMode;
+
 export function chooseQuizQuestions(
   count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
-  newZealandDifficulty: NewZealandDifficulty = 'all',
+  option: QuizOption = 'all',
 ): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  const eligible = categoryId === newZealand.id && newZealandDifficulty !== 'all'
-    ? pool.filter(question =>
-      newZealandPlaceDifficulty(question.answer.accepted[0]) === newZealandDifficulty,
-    )
-    : pool;
+  const eligible = pool.filter(question => {
+    if (option === 'all') return true;
+    if (categoryId === presidents.id) return question.presidentMode === option;
+    if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
+    return true;
+  });
   return sample(eligible, count, random, question => questionWeight(attempts, question.id));
 }

@@ -1,0 +1,176 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
+
+for (const width of [390, 1200]) {
+  test('read, filter and manage a private feed at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    let following = false;
+    let refreshes = 0;
+    const feed = { id: 'f', title: 'Letters from afar', updated: Date.now() };
+    const body = '<p>Somewhere over the Pacific.</p><script>alert(1)</script><img src="https://tracker.invalid/"><p>Another paragraph.</p>';
+    const articles = ['A postcard from the islands', 'The long way home'].map((title, i) => ({
+      id: String(i), title, feed: feed.id, published: Date.now() - i * 86400000,
+      preview: body, read: 0, paid: Number(i === 0), link: 'https://example.org/' + i,
+    }));
+    const external: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('tracker.invalid')) external.push(request.url());
+    });
+    await page.route('**/kanban/api/blogs**', async route => {
+      const req = route.request();
+      if (req.method() === 'GET') {
+        if (req.url().endsWith('/0')) return route.fulfill({ json: { body } });
+        return route.fulfill({ json: following ? { feeds: [feed], articles } : { feeds: [], articles: [] } });
+      }
+      const data = req.postDataJSON();
+      if (data.action === 'subscribe') {
+        if (data.url !== 'https://example.org/feed') {
+          return route.fulfill({ status: 422, json: { message: 'Check the feed URL.' } });
+        }
+        following = true;
+        return route.fulfill({ json: { id: feed.id } });
+      }
+      if (data.action === 'read') articles[Number(data.id)].read = Number(data.read);
+      if (data.action === 'remove') following = false;
+      if (data.action === 'refresh') refreshes++;
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto(url);
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await expect(button('Add your first feed')).toBeEnabled();
+    await page.screenshot({ path: 'visual-snapshots/blogs-empty-' + width + '.png' });
+    await button('Add your first feed').click();
+    const field = page.getByLabel('RSS or Atom feed URL');
+    await field.fill('https://example.org/');
+    await field.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText('Check the feed URL.');
+    await field.fill('https://example.org/feed');
+    await field.press('Enter');
+    await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
+    await button('Refresh feeds').click();
+    await expect.poll(() => refreshes).toBe(1);
+    await expect(button('Refresh feeds')).toBeEnabled();
+    await expect(page.locator('.entry')).toHaveCount(2);
+    await page.screenshot({ path: 'visual-snapshots/blogs-list-' + width + '.png' });
+    await expect(page.getByText('Paid', { exact: true })).toHaveCount(1);
+    await button('Hide paid').click();
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await expect(page.locator('.entry')).toContainText(articles[1].title);
+    await expect(page.locator('.count')).toHaveText(['1', '1']);
+    expect(articles[0].read).toBe(0);
+    await page.reload();
+    await expect(button('Hide paid')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await button('Unread').click();
+    await button('Mark as read · ' + articles[1].title).click();
+    await button('Show paid articles').click();
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await expect(page.locator('.entry')).toContainText(articles[0].title);
+    await button('Unread').click();
+    await button('Mark as unread · ' + articles[1].title).click();
+    await page.getByText(articles[0].title, { exact: true }).click();
+    await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(button('Mark as unread')).toBeEnabled();
+    await expect(page.locator('.story p')).toHaveText(['Somewhere over the Pacific.', 'Another paragraph.']);
+    await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute('href', articles[0].link);
+    expect(external).toEqual([]);
+    expect(articles[0].read).toBe(1);
+    await page.screenshot({ path: 'visual-snapshots/blogs-story-' + width + '.png' });
+    if (width === 390) await page.goBack();
+    else await button('Back').click();
+    await button('Mark as read · ' + articles[1].title).click();
+    await expect(button('Mark as unread · ' + articles[1].title)).toBeEnabled();
+    await page.reload();
+    await button('Unread').click();
+    await expect(page.getByText('You’re all caught up.')).toBeVisible();
+    await button('Unread').click();
+    await button('Mark as unread · ' + articles[1].title).click();
+    await expect(button('Mark as read · ' + articles[1].title)).toBeEnabled();
+    await page.getByRole('navigation').getByText(feed.title).click();
+    await button('Remove feed').click();
+    await button('Remove').click();
+    await expect(button('Add your first feed')).toBeEnabled();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+  });
+}
+
+for (const width of [320, 1200]) {
+  test('rich article content and opt-in players at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const feed = { id: 'travel', title: 'Travel notes', updated: Date.now() };
+    const body = `
+      <h2 style="position:fixed">On the water</h2>
+      <p>A <strong>quiet</strong> bay on the <a href="../map" onclick="alert(1)" ping="https://invalid.test/ping">coast</a>.</p>
+      <figure><img src="/photo.webp" width="480" height="480" alt="Travel journal" onload="alert(1)">
+      <figcaption>From the journal</figcaption></figure>
+      <ol start="3"><li>First stop</li><li>Second stop</li></ol>
+      <blockquote>A long way from home.</blockquote>
+      <table><tr><th>Port</th><th>Arrival</th><th>Departure</th><th>Destination</th></tr>
+      <tr><td>Wellington</td><td>10:00</td><td>11:00</td><td>Picton</td></tr></table>
+      <iframe src="https://www.youtube.com/embed/BG-Qv5yVgLs?enablejsapi=1" srcdoc="bad"></iframe>
+      <iframe src="//player.vimeo.com/video/123456?h=ab01"></iframe>
+      <iframe src="https://videopress.com/embed/4cLTLvfD?cover=1"></iframe>
+      <iframe src="https://open.spotify.com/embed/episode/abc123/video?si=1"></iframe>
+      <video autoplay src="https://cdn.example/movie.mp4"></video>
+      <script>alert(1)</script><style>body{display:none}</style><form><input></form>
+      <a href="javascript:alert(1)">Bad link</a><a href="data:text/html,invalid">Data</a>
+      <svg onload="alert(1)"></svg><img src="https://bad.example/read" width="1" height="1">
+      <img src="https://bad.example/invisible" style="width:1px;height:1px">
+      <img src="https://bad.example/pixel.gif"><img src="http://127.0.0.1/private">
+      <iframe src="https://www.youtube.com.evil.example/embed/BG-Qv5yVgLs"></iframe>
+      <iframe src="https://www.youtube.com/redirect?q=anything"></iframe>`;
+    const item = {
+      id: 'journal', title: 'Island crossings', feed: feed.id, published: Date.now(),
+      preview: body.slice(0, 600), read: 1, paid: 0, link: 'https://news.example/trips/one',
+    };
+    const requests: string[] = [];
+    await page.route('**/*', async route => {
+      const req = route.request();
+      const target = new URL(req.url());
+      if (target.pathname === '/kanban/api/blogs') return route.fulfill({ json: { feeds: [feed], articles: [item] } });
+      if (target.pathname === '/kanban/api/blogs/journal') return route.fulfill({ json: { body } });
+      if (target.origin === new URL(url).origin) return route.continue();
+      requests.push(req.url());
+      if (target.pathname === '/photo.webp') {
+        expect(req.headers().referer).toBeUndefined();
+        return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../home/home-art/french.webp', import.meta.url)) });
+      }
+      return route.fulfill({ contentType: 'text/html', body: 'Test player' });
+    });
+    await page.goto(url);
+    await expect(page.getByText(item.title)).toBeVisible();
+    expect(requests).toEqual([]);
+    await page.getByText(item.title).click();
+    const story = page.locator('.story');
+    await expect(story.getByRole('heading', { name: 'On the water' })).toBeVisible();
+    await expect(story.locator('strong')).toHaveText('quiet');
+    const link = story.getByRole('link');
+    await expect(link).toHaveAttribute('href', 'https://news.example/map');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(story.getByRole('img')).toHaveJSProperty('naturalWidth', 480);
+    await expect(story.locator('li')).toHaveCount(2);
+    await expect(story.locator('table th')).toHaveCount(4);
+    await expect(story.locator('video source')).toHaveAttribute('src', 'https://cdn.example/movie.mp4');
+    await expect(story.locator('script, style, [style], [ping], [onload], [onclick], form, svg, iframe, [autoplay]')).toHaveCount(0);
+    expect(requests).toEqual(['https://news.example/photo.webp']);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    await page.screenshot({ path: 'visual-snapshots/blogs-media-' + width + '.png', fullPage: true });
+    await expect(story.getByRole('button')).toHaveCount(4);
+    for (const [name, src] of [
+      ['YouTube', 'https://www.youtube-nocookie.com/embed/BG-Qv5yVgLs?autoplay=1'],
+      ['Vimeo', 'https://player.vimeo.com/video/123456?autoplay=1&dnt=1&h=ab01'],
+      ['VideoPress', 'https://videopress.com/embed/4cLTLvfD?autoPlay=1'],
+      ['Spotify', 'https://open.spotify.com/embed/episode/abc123/video'],
+    ]) {
+      await story.getByRole('button', { name: 'Load ' + name + ' player' }).click();
+      const frame = story.locator('iframe').last();
+      await expect(frame).toHaveAttribute('src', src);
+      await expect(frame).not.toHaveAttribute('srcdoc');
+      await expect.poll(() => requests.includes(src)).toBe(true);
+    }
+    expect(requests).toHaveLength(5);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+  });
+}

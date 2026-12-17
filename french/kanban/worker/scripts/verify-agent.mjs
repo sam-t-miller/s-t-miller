@@ -1,3 +1,4 @@
+import { publisher, reader, verifyBlogs } from './verify-blogs.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -44,6 +45,7 @@ function localRuntime(email) {
     resourcePersistencePath: storage,
     unsafeInspectDurableObjects: true,
     cf: false,
+    outboundService: publisher,
     telemetry: { enabled: false },
     bindings: { KANBAN_AGENT_ADMIN_EMAIL: adminEmail },
     ...(email ? { access: { aud: 'local-verification', identity: { email } } } : {}),
@@ -86,6 +88,7 @@ const hash = token => createHash('sha256').update(token).digest('hex');
 
 try {
   runtime = localRuntime(adminEmail);
+  await verifyBlogs(requireStatus, ownerWrite);
   const tickets = [];
   for (const title of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
     tickets.push(await requireStatus(201, boardPath, ownerWrite('POST', { title, description: 'Local test ticket' })));
@@ -255,11 +258,13 @@ try {
 
   await runtime.dispose();
   runtime = localRuntime('board-member@example.com');
+  await requireStatus(403, reader);
   assert.equal((await requireStatus(403, registryPath, { headers: { 'Cf-Access-Authenticated-User-Email': adminEmail } })).error, 'agent_admin_required');
   assert.equal((await requireStatus(403, registryPath, ownerWrite('POST', { agent_id: 'member', scopes }))).error, 'agent_admin_required');
   assert.equal((await ownerAction(gamma.id, 'resume', 403)).error, 'agent_admin_required');
   await runtime.dispose();
   runtime = localRuntime();
+  await requireStatus(403, reader);
   assert.deepEqual(titleOrder(await ready(agentB)), ['Epsilon']);
   assert.equal((await requireStatus(403, boardPath, { headers: authorization(agentB) })).error, 'sign_in_required');
   assert.equal((await requireStatus(403, boardPath + '/' + gamma.id + '/resume', {

@@ -19,6 +19,13 @@ Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
   spelling is the one shown after success. Case, extra whitespace and
   accents are ignored.
 
+## Adding quizzes to random rounds
+
+Include each new quiz in **Random all** and each relevant group’s **Random**
+round. For a custom question type, add its pool in `random-questions.ts` and
+render it in `RandomQuiz.svelte`. Test selection, scoring and navigation,
+including exclusion from unrelated groups.
+
 ## Practice history
 
 The quiz saves the last five outcomes for each question in this browser under
@@ -38,6 +45,24 @@ its last five attempts. Five consecutive correct answers retire the question.
 Rounds draw without replacement. Country finder weights each region by its
 highest-weight target before drawing individual countries. When no eligible
 questions remain, the player can choose another quiz.
+
+## Population game
+
+Choose **Geography → Population** to rank five countries from most to fewest
+people. Drag a block onto a rank or select a country and then a rank with
+a tap, Enter or Space. Once all five countries are in place, you can still
+swap blocks. Choose **Submit answer** to lock the order, reveal all five
+populations and score the round. Choose **Play again** for a new round.
+
+**Geography → Random** and **Random all** each include one population
+ranking in a standard ten-question round. All five ranks must be correct to
+earn the point. After submitting, review the ranks and choose **Next question**
+or **See your score**.
+
+The game bundles the 2024 [World Bank population totals](https://data.worldbank.org/indicator/SP.POP.TOTL)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The snapshot in
+`src/quiz/population/populations.ts` includes 195 quiz countries with a reported
+value. Each round is independent of typed quiz practice history.
 
 ## Country maps
 
@@ -77,7 +102,38 @@ These are extension points. The proof of concept has no relationship graph,
 session builder or server. If the catalog moves to JSON or an API, validate
 IDs, links, clue combinations and accepted answers when loading it.
 
-## History quiz
+## History quizzes
+
+### US presidents
+
+Choose **Presidents** under **History** and select a direction. Replay keeps
+the same direction. History and Random all can draw either direction, but
+exclude the reverse of a question already drawn in the round.
+
+- **Dates to president** shows the full dates in office. A surname works
+  when it identifies one person across the whole catalog. Use a full name
+  for shared surnames, including W or HW to distinguish the two Bushes.
+- **President to years** gives a name and three events from that presidency.
+  Enter both years, as in `1789-1797` or `1789 to 1797`. A single year also
+  works when the presidency began and ended that year. Use `2025-present`
+  for the current term.
+
+Each entry in `src/quiz/history/presidents.ts` covers one continuous period
+in office. Cleveland and Trump each have two entries with distinct clues.
+The next president’s start date closes the preceding entry. Progress uses
+the start date and direction, so adding a successor preserves earlier IDs.
+
+Dates follow the [National Archives list](https://www.archives.gov/research/census/presidents)
+with succession dated to the predecessor’s death where the oath came later,
+as in the Miller Center timelines for
+[Tyler](https://millercenter.org/president/john-tyler/key-events),
+[Fillmore](https://millercenter.org/president/millard-fillmore/key-events)
+and [Arthur](https://millercenter.org/president/chester-arthur/key-events).
+References for events include the [Miller Center presidential biographies](https://millercenter.org/president),
+[Harrison’s proclamation calling Congress into session](https://www.presidency.ucsb.edu/documents/proclamation-45-b-convening-extra-session-the-congress)
+and the [order on the Paris Agreement](https://www.whitehouse.gov/presidential-actions/2025/01/putting-america-first-in-international-environmental-agreements/).
+
+### Headlines
 
 Choose **Headlines** on the quiz page or open `/quiz/history.html`.
 Each round draws up to ten distinct years. For each question, the player sees
