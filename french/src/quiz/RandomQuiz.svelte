@@ -11,6 +11,7 @@
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
   import CountryMap from './maps/CountryMap.svelte';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
+  import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
 
@@ -274,7 +275,13 @@
           <img src={landscape} alt="" />
         {/if}
       </div>
-      <h1 id="prompt">{#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}</h1>
+      <h1 id="prompt">
+        {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
+          <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
+        {:else}
+          {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
+        {/if}
+      </h1>
       <form onsubmit={submitTypedAnswer}>
         <label for="answer">Your answer</label>
         <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
