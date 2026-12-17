@@ -43,8 +43,9 @@ questions remain, the player can choose another quiz.
 
 Choose **Geography → Population** to rank five countries from most to fewest
 people. Drag a block onto a rank or select a country and then a rank with
-a tap, Enter or Space. Each placement reveals the population. Moving a block
-onto an occupied rank swaps the two blocks. Solve all five to play again.
+a tap, Enter or Space. You can swap blocks while any rank is empty. Filling
+the final rank locks the order, reveals all five populations and scores the
+round. Choose **Play again** for five new countries.
 
 The game bundles the 2024 [World Bank population totals](https://data.worldbank.org/indicator/SP.POP.TOTL)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The snapshot in

@@ -4,12 +4,12 @@
   import '../quiz-button.css';
   import { countryNames } from '../country-regions';
   import { populations } from './populations';
-  import { createRound, placeCountry, type Country } from './round';
+  import { createRound, placeCountry, scoreRound, type Country } from './round';
 
   let round = $state.raw(createRound());
   const remaining = $derived(round.filter(country => country.rank === null));
-  const correct = $derived(round.filter(country => country.rank === country.correctRank).length);
-  const complete = $derived(correct === round.length);
+  const score = $derived(scoreRound(round));
+  const complete = $derived(score !== null);
   let selected = $state<string>();
   let message = $state('');
   let drag = $state<{ code: string; x: number; y: number; rank?: number }>();
@@ -23,8 +23,7 @@
   function place(code: string, rank: number) {
     round = placeCountry(round, code, rank);
     selected = undefined;
-    const country = round.find(country => country.code === code)!;
-    message = `${countryNames[code]}, ${populations[code].toLocaleString('en')}. Rank ${rank} is ${country.correctRank === rank ? 'correct' : 'incorrect'}.`;
+    message = `${countryNames[code]} placed at rank ${rank}.`;
   }
 
   async function activate(country: Country | undefined, rank: number | null, keyboard = false) {
@@ -40,7 +39,7 @@
   }
 
   function startDrag(event: PointerEvent, country?: Country) {
-    if (!event.isPrimary || event.button !== 0 || pointer) return;
+    if (complete || !event.isPrimary || event.button !== 0 || pointer) return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, code: country?.code };
   }
@@ -82,18 +81,17 @@
 <svelte:window onkeydown={event => { if (event.key === 'Escape') cancelDrag(); }} />
 
 {#snippet block(country: Country | undefined, rank: number | null)}
-  {@const placed = country && rank !== null}
-  {@const right = placed && country?.correctRank === rank}
+  {@const right = complete && country?.correctRank === rank}
   <button
     type="button"
     class="block"
     class:empty={!country}
     class:correct={right}
-    class:incorrect={placed && !right}
+    class:incorrect={complete && !right}
     class:target={drag && drag.rank === rank}
     class:held={drag && drag.code === country?.code}
     data-rank={rank}
-    aria-pressed={country ? selected === country.code : undefined}
+    aria-pressed={country && !complete ? selected === country.code : undefined}
     disabled={complete || (!country && !selected && !drag)}
     onclick={event => { if (event.detail === 0) activate(country, rank, true); }}
     onpointerdown={event => startDrag(event, country)}
@@ -113,10 +111,8 @@
     {#if country}
       <span class="flag" aria-hidden="true">{flag(country.code)}</span>
       <span class="name">{countryNames[country.code]}</span>
-      {#if country.revealed}
+      {#if complete}
         <span class="population">{populations[country.code].toLocaleString('en')}</span>
-      {/if}
-      {#if placed}
         <span class="mark" aria-hidden="true">{right ? '✓' : '×'}</span>
         <span class="sr-only">{right ? 'Correct' : 'Incorrect'}</span>
       {/if}
@@ -134,16 +130,16 @@
   <section>
     <div class="heading">
       <h1>Rank by population</h1>
-      <strong>{correct}/5 correct</strong>
+      <strong>{complete ? `${score}/5 correct` : `${round.length - remaining.length}/5 placed`}</strong>
     </div>
-    <p>Drag a country to a rank, or tap each in turn.</p>
+    <p>{complete ? 'Round complete. Here’s how you did.' : 'Drag or tap to rank. All five are scored together.'}</p>
     <div class="stack" role="group" aria-label="Population ranks">
       {#each [1, 2, 3, 4, 5] as rank}
         {@render block(round.find(country => country.rank === rank), rank)}
       {/each}
     </div>
     <div class="divider">
-      <h2>{remaining.length ? 'Countries' : complete ? 'All correct!' : 'Swap countries'}</h2>
+      <h2>{complete ? (score === round.length ? 'All correct!' : 'Results') : 'Countries'}</h2>
       <a href="https://data.worldbank.org/indicator/SP.POP.TOTL">World Bank · 2024</a>
     </div>
     <div class="stack" role="group" aria-label="Countries">
@@ -152,11 +148,9 @@
       {/each}
       {#if complete}
         <button type="button" class="quiz-button" onclick={() => { round = createRound(); message = 'New round'; }}>Play again</button>
-      {:else if !remaining.length}
-        <p>Move the red blocks until all five are green.</p>
       {/if}
     </div>
-    <span class="sr-only" role="status">{message} {correct} out of 5 correct.</span>
+    <span class="sr-only" role="status">{complete ? `Round complete. ${score} out of 5 correct.` : message}</span>
   </section>
   {#if drag}
     <span class="ghost" style:left={drag.x + 'px'} style:top={drag.y + 'px'} aria-hidden="true">
