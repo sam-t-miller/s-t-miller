@@ -18,8 +18,19 @@ feeds last refreshed at least 15 minutes ago. Refresh checks all feeds
 immediately. There is no scheduled polling while the reader is closed.
 Each feed keeps the newest 100 articles, up to 400,000 characters of feed
 content each. Read status follows the feed's GUID, Atom ID or article URL.
-Removing a feed also removes its articles and read status. The browser
-renders text only. Use **Open original** for full pages, media or links.
+Removing a feed also removes its articles and read status.
+
+Previews stay text-only. When opening a story, the reader builds new elements
+for supported formatting, links, images, tables and media. It ignores feed
+scripts, styles, event handlers and unsupported frames. Links open in a new
+tab. HTTPS images load lazily without a referrer. This skips common tracking
+pixels, but publishers can still observe requests for images.
+
+YouTube, Vimeo, VideoPress and Spotify episode embeds load only on request.
+The reader constructs sandboxed players from recognised IDs. Direct video
+files use browser playback controls. The importer also picks up an image or
+video from feed attachments when missing inline. **Open original** remains
+available for unsupported embeds, excerpts and publisher sign-in.
 
 **Hide paid** hides posts labelled **Paid** from the list and unread counts.
 The preference is saved per browser and never changes read status. The

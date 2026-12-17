@@ -31,7 +31,7 @@ export async function request<T>(data?: object, path = ''): Promise<T> {
 
 const blocks = 'p,div,li,h1,h2,h3,h4,h5,h6,blockquote,pre,tr,br,hr,section,article,figure';
 
-// Parse in an inert template. Only plain text ever reaches the live page.
+// Keep list previews text-only so scrolling never loads third-party media.
 export function feedText(html: string) {
   const template = document.createElement('template');
   template.innerHTML = html;

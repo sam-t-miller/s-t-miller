@@ -193,6 +193,46 @@ fn is_paid(node: Node<'_, '_>, link: &Url, body: &str) -> bool {
     .any(|notice| lower.contains(notice))
 }
 
+// RSS enclosures, Atom enclosure links and Media RSS may carry the only
+// copy of a post's photo or video. Prefer the publisher's inline placement.
+fn include_enclosures(node: Node<'_, '_>, base: &Url, body: &mut String) {
+    let markup = body.to_ascii_lowercase();
+    let mut image = markup.contains("<img");
+    let mut video = markup.contains("<video") || markup.contains("<iframe");
+    for child in node.children().filter(Node::is_element) {
+        let href = match child.tag_name().name() {
+            "link" if child.attribute("rel") == Some("enclosure") => child.attribute("href"),
+            "enclosure" => child.attribute("url"),
+            "content" if child.tag_name().namespace() == Some("http://search.yahoo.com/mrss/") => {
+                child.attribute("url")
+            }
+            _ => continue,
+        };
+        let Some(url) = href
+            .and_then(|href| base.join(href).ok())
+            .filter(|url| valid_url(url) && url.as_str().len() <= 4096)
+        else {
+            continue;
+        };
+        let kind = child
+            .attribute("medium")
+            .or_else(|| child.attribute("type"))
+            .unwrap_or_default();
+        let src = url.as_str().replace('&', "&amp;").replace('"', "&quot;");
+        match kind.split('/').next() {
+            Some("image") if !image => {
+                body.push_str(&format!(r#"<img src="{src}" alt="">"#));
+                image = true;
+            }
+            Some("video") if !video => {
+                body.push_str(&format!(r#"<video src="{src}"></video>"#));
+                video = true;
+            }
+            _ => (),
+        }
+    }
+}
+
 fn parse(xml: &str, base: &Url) -> Result<Feed, &'static str> {
     let document = Document::parse_with_options(
         xml,
@@ -238,9 +278,11 @@ fn parse(xml: &str, base: &Url) -> Result<Feed, &'static str> {
         let published = field(node, &["pubDate", "published", "date", "updated"])
             .map(|date| js_sys::Date::parse(date) as i64)
             .unwrap_or(0);
-        let body = article_body(node, xml);
+        let mut body = article_body(node, xml);
+        let paid = is_paid(node, &link, &body);
+        include_enclosures(node, base, &mut body);
         entries.push(Entry {
-            paid: is_paid(node, &link, &body),
+            paid,
             key,
             title: field(node, &["title"])
                 .unwrap_or("Untitled article")

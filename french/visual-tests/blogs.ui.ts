@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
@@ -72,7 +73,7 @@ for (const width of [390, 1200]) {
     await page.getByText(articles[0].title, { exact: true }).click();
     await expect(page.getByText('Paid', { exact: true })).toBeVisible();
     await expect(button('Mark as unread')).toBeEnabled();
-    await expect(page.locator('.story')).toHaveText('Somewhere over the Pacific. Another paragraph.');
+    await expect(page.locator('.story p')).toHaveText(['Somewhere over the Pacific.', 'Another paragraph.']);
     await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute('href', articles[0].link);
     expect(external).toEqual([]);
     expect(articles[0].read).toBe(1);
@@ -91,6 +92,85 @@ for (const width of [390, 1200]) {
     await button('Remove feed').click();
     await button('Remove').click();
     await expect(button('Add your first feed')).toBeEnabled();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+  });
+}
+
+for (const width of [320, 1200]) {
+  test('rich article content and opt-in players at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const feed = { id: 'travel', title: 'Travel notes', updated: Date.now() };
+    const body = `
+      <h2 style="position:fixed">On the water</h2>
+      <p>A <strong>quiet</strong> bay on the <a href="../map" onclick="alert(1)" ping="https://invalid.test/ping">coast</a>.</p>
+      <figure><img src="/photo.webp" width="480" height="480" alt="Travel journal" onload="alert(1)">
+      <figcaption>From the journal</figcaption></figure>
+      <ol start="3"><li>First stop</li><li>Second stop</li></ol>
+      <blockquote>A long way from home.</blockquote>
+      <table><tr><th>Port</th><th>Arrival</th><th>Departure</th><th>Destination</th></tr>
+      <tr><td>Wellington</td><td>10:00</td><td>11:00</td><td>Picton</td></tr></table>
+      <iframe src="https://www.youtube.com/embed/BG-Qv5yVgLs?enablejsapi=1" srcdoc="bad"></iframe>
+      <iframe src="//player.vimeo.com/video/123456?h=ab01"></iframe>
+      <iframe src="https://videopress.com/embed/4cLTLvfD?cover=1"></iframe>
+      <iframe src="https://open.spotify.com/embed/episode/abc123/video?si=1"></iframe>
+      <video autoplay src="https://cdn.example/movie.mp4"></video>
+      <script>alert(1)</script><style>body{display:none}</style><form><input></form>
+      <a href="javascript:alert(1)">Bad link</a><a href="data:text/html,invalid">Data</a>
+      <svg onload="alert(1)"></svg><img src="https://bad.example/read" width="1" height="1">
+      <img src="https://bad.example/invisible" style="width:1px;height:1px">
+      <img src="https://bad.example/pixel.gif"><img src="http://127.0.0.1/private">
+      <iframe src="https://www.youtube.com.evil.example/embed/BG-Qv5yVgLs"></iframe>
+      <iframe src="https://www.youtube.com/redirect?q=anything"></iframe>`;
+    const item = {
+      id: 'journal', title: 'Island crossings', feed: feed.id, published: Date.now(),
+      preview: body.slice(0, 600), read: 1, paid: 0, link: 'https://news.example/trips/one',
+    };
+    const requests: string[] = [];
+    await page.route('**/*', async route => {
+      const req = route.request();
+      const target = new URL(req.url());
+      if (target.pathname === '/kanban/api/blogs') return route.fulfill({ json: { feeds: [feed], articles: [item] } });
+      if (target.pathname === '/kanban/api/blogs/journal') return route.fulfill({ json: { body } });
+      if (target.origin === new URL(url).origin) return route.continue();
+      requests.push(req.url());
+      if (target.pathname === '/photo.webp') {
+        expect(req.headers().referer).toBeUndefined();
+        return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../home/home-art/french.webp', import.meta.url)) });
+      }
+      return route.fulfill({ contentType: 'text/html', body: 'Test player' });
+    });
+    await page.goto(url);
+    await expect(page.getByText(item.title)).toBeVisible();
+    expect(requests).toEqual([]);
+    await page.getByText(item.title).click();
+    const story = page.locator('.story');
+    await expect(story.getByRole('heading', { name: 'On the water' })).toBeVisible();
+    await expect(story.locator('strong')).toHaveText('quiet');
+    const link = story.getByRole('link');
+    await expect(link).toHaveAttribute('href', 'https://news.example/map');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(story.getByRole('img')).toHaveJSProperty('naturalWidth', 480);
+    await expect(story.locator('li')).toHaveCount(2);
+    await expect(story.locator('table th')).toHaveCount(4);
+    await expect(story.locator('video source')).toHaveAttribute('src', 'https://cdn.example/movie.mp4');
+    await expect(story.locator('script, style, [style], [ping], [onload], [onclick], form, svg, iframe, [autoplay]')).toHaveCount(0);
+    expect(requests).toEqual(['https://news.example/photo.webp']);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    await page.screenshot({ path: 'visual-snapshots/blogs-media-' + width + '.png', fullPage: true });
+    await expect(story.getByRole('button')).toHaveCount(4);
+    for (const [name, src] of [
+      ['YouTube', 'https://www.youtube-nocookie.com/embed/BG-Qv5yVgLs?autoplay=1'],
+      ['Vimeo', 'https://player.vimeo.com/video/123456?autoplay=1&dnt=1&h=ab01'],
+      ['VideoPress', 'https://videopress.com/embed/4cLTLvfD?autoPlay=1'],
+      ['Spotify', 'https://open.spotify.com/embed/episode/abc123/video'],
+    ]) {
+      await story.getByRole('button', { name: 'Load ' + name + ' player' }).click();
+      const frame = story.locator('iframe').last();
+      await expect(frame).toHaveAttribute('src', src);
+      await expect(frame).not.toHaveAttribute('srcdoc');
+      await expect.poll(() => requests.includes(src)).toBe(true);
+    }
+    expect(requests).toHaveLength(5);
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   });
 }

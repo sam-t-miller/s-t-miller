@@ -1,5 +1,6 @@
 <script lang="ts">
   import illustration from '../../home/home-art/blogs.svg';
+  import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
   import { dateLabel, feedText, message, request, type Article, type Library } from './reader';
 
@@ -143,7 +144,7 @@
     try {
       const { body } = await request<{ body: string }>(undefined, '/' + article.id);
       if (current?.id !== article.id) return;
-      story = feedText(body);
+      story = body;
       if (!article.read) await mark(article, true);
     } catch (cause) {
       if (current?.id === article.id) {
@@ -223,8 +224,13 @@
       <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
         Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
       </a>
-      <div class="story">{story ?? 'Loading article…'}</div>
-      {#if story === ''}<p>This feed only includes a link. Open the original to read it.</p>{/if}
+      {#if story === undefined}
+        <div class="story" role="status">Loading article…</div>
+      {:else}
+        {#key item.id}
+          <div class="story" use:renderStory={{ body: story, link: item.link }}></div>
+        {/key}
+      {/if}
       {#if story && story.length > 700}
         <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
           Continue on the original site {@render icon('M6 18 18 6M7 6h11v11', 16)}

@@ -16,10 +16,13 @@ export async function publisher(request) {
         <link>https://publisher.example/first</link><pubDate>Tue, 01 Dec 2026 08:00:00 GMT</pubDate>
         <description>Short</description><content:encoded>
           <![CDATA[<p>Full ]]><![CDATA[story</p>]]></content:encoded>
+        <enclosure type="image/jpeg" url="/cover.jpg?a=1&amp;b=2"/>
+        <enclosure type="image/jpeg" url="/duplicate.jpg"/>
         </item></channel></rss>`);
     case 'https://publisher.example/atom':
       return new Response(`<feed xmlns="http://www.w3.org/2005/Atom"><title>Notes</title>
         <entry><title>Second</title><link rel="self" href="/xml"/><link href="/second"/>
+        <link rel="enclosure" type="video/mp4" href="https://video.example/clip.mp4"/>
         <updated>2026-12-02T00:00:00Z</updated><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Newer</p></div></content></entry></feed>`);
     case 'https://stratechery.com/feed/':
       return new Response(`<rss><channel><title>Example</title>
@@ -63,10 +66,13 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   assert.deepEqual(articles.map(item => item.title), ['Second', 'First']);
   assert.equal(articles[0].link, 'https://publisher.example/second');
   assert.match(articles[0].preview, /<p>Newer<\/p>/);
+  assert.ok(articles[0].preview.includes('<video src="https://video.example/clip.mp4"></video>'));
   assert.equal(articles[1].published, Date.UTC(2026, 11, 1, 8));
   assert.equal(articles[1].read, 0);
   const article = articles[1].id;
-  assert.deepEqual(await requireStatus(200, reader + '/' + article), { body: '<p>Full story</p>' });
+  assert.deepEqual(await requireStatus(200, reader + '/' + article), {
+    body: '<p>Full story</p><img src="https://publisher.example/cover.jpg?a=1&amp;b=2" alt="">',
+  });
   await write({ action: 'read', id: article, read: true });
   await write({ action: 'refresh', id });
   offline = true;
