@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 const port = process.env.PLAYWRIGHT_PORT ?? '4173';
 const quizPort = process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174';
+const blogsPort = process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175';
 
 export default defineConfig({
   testDir: './visual-tests',
@@ -24,6 +25,10 @@ export default defineConfig({
   }, {
     command: `pnpm preview:quiz --host 127.0.0.1 --port ${quizPort}`,
     url: `http://127.0.0.1:${quizPort}/quiz/`,
+    reuseExistingServer: !process.env.CI,
+  }, {
+    command: `pnpm preview:blogs --host 127.0.0.1 --port ${blogsPort}`,
+    url: `http://127.0.0.1:${blogsPort}/kanban/blogs/`,
     reuseExistingServer: !process.env.CI,
   }],
 });

@@ -24,7 +24,7 @@ body {
 }
 
 .launcher {
-  width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
+  width: min(100% - clamp(2rem, 9vw, 6rem), 72rem);
   margin-inline: auto;
   padding-block: clamp(3.25rem, 10vw, 7rem) 3rem;
 }
@@ -89,6 +89,11 @@ h1::after {
   --sticker: #c5e0a9;
 }
 
+.tile--blogs {
+  --tile: #dcebf3;
+  --edge: #7896ae;
+}
+
 .tile__drawing {
   position: relative;
   display: grid;
@@ -139,7 +144,7 @@ h1::after {
 
 @media (min-width: 46rem) {
   .tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

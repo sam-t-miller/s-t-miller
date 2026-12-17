@@ -127,6 +127,10 @@ jobs:
         run: |
           mkdir -p _site/kanban
           cp kanban/board.html _site/kanban/index.html
+      - name: Stage the private reader under /kanban/blogs
+        run: |
+          mkdir -p _site/kanban/blogs
+          cp -R src/blogs/dist/. _site/kanban/blogs/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
