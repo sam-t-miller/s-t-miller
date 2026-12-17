@@ -6,6 +6,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use worker::*;
 
 mod agent;
+mod blogs;
 mod owner;
 
 const IN_PROGRESS_LIMIT: i64 = 5;
@@ -64,7 +65,8 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
             return api_error(403, "same_origin_required", "Use the board from this origin to make changes.");
         }
     }
-    if owner_route {
+    let blogs_route = blogs::is_route(&request_path);
+    if owner_route || blogs_route {
         let admin = if let Some(email) = preview_email {
             env.var("KANBAN_AGENT_ADMIN_EMAIL").is_ok_and(|admin| {
                 email.eq_ignore_ascii_case(admin.to_string().trim())
@@ -72,9 +74,15 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         } else {
             owner::is_admin(&env, &ctx).await?
         };
+        if !admin && blogs_route {
+            return api_error(403, "owner_required", "Only the owner can access this reader.");
+        }
         if !admin {
             return api_error(403, "agent_admin_required", "Only the configured Kanban administrator can manage agent tokens and claims.");
         }
+    }
+    if blogs_route {
+        return blogs::route(req, &env).await;
     }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.
@@ -225,8 +233,11 @@ impl DurableObject for Board {
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
-        self.migrate()?;
         let path = req.path();
+        if blogs::is_route(&path) {
+            return self.blogs_request(&mut req).await;
+        }
+        self.migrate()?;
         if let Some(path) = path.strip_prefix("/agent/") {
             return self.agent_request(&req, path);
         }

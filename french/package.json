@@ -10,7 +10,9 @@
   "scripts": {
     "dev": "vite",
     "dev:quiz": "vite --mode quiz",
-    "build": "vite build && vite build --mode quiz",
+    "build": "vite build && vite build --mode quiz && vite build --mode blogs",
+    "dev:blogs": "vite --mode blogs",
+    "preview:blogs": "vite preview --mode blogs",
     "preview:quiz": "vite preview --mode quiz",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",

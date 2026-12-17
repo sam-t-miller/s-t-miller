@@ -20,7 +20,9 @@ export default defineConfig(({ mode }) => ({
           },
         },
       }
-    : { base: '/french/' }),
+    : mode === 'blogs'
+      ? { root: 'src/blogs', base: '/kanban/blogs/' }
+      : { base: '/french/' }),
   plugins: [svelte()],
   test: {
     include: ['src/**/*.test.ts'],

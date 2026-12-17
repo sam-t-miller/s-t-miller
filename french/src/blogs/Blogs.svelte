@@ -1,0 +1,287 @@
+<script lang="ts">
+  import illustration from '../../home/home-art/blogs.svg';
+  import { onMount, tick } from 'svelte';
+  import { dateLabel, feedText, message, request, type Article, type Library } from './reader';
+
+  let library = $state<Library>({ feeds: [], articles: [] });
+  let loaded = $state(false);
+  let busy = $state(false);
+  let error = $state('');
+  let feedId = $state('');
+  let unreadOnly = $state(false);
+  let selected = $derived(library.feeds.find(feed => feed.id === feedId));
+  let articles = $derived(library.articles.filter(item =>
+    (!selected || item.feed === selected.id) && (!unreadOnly || !item.read)));
+  let sources = $derived(new Map(library.feeds.map(feed => [feed.id, feed.title])));
+  let counts = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const article of library.articles) {
+      if (article.read) continue;
+      for (const key of ['', article.feed]) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  });
+
+  let current = $state<Article>();
+  let story = $state<string>();
+  let pending = $state<string[]>([]);
+  let dialog: HTMLDialogElement;
+  let removing = $state(false);
+  let url = $state('');
+  let formError = $state('');
+  let scroll = 0;
+
+  function choose(id: string) {
+    feedId = id;
+    unreadOnly = false;
+    window.scrollTo(0, 0);
+  }
+
+  // Preserve read changes that finish while a library snapshot is in flight.
+  const saved = new Map<string, number>();
+  async function loadLibrary() {
+    saved.clear();
+    const snapshot = await request<Library>();
+    for (const item of snapshot.articles) item.read = saved.get(item.id) ?? item.read;
+    library = snapshot;
+    if (!selected) feedId = '';
+  }
+
+  async function sync(force = false) {
+    if (busy || pending.length) return;
+    busy = true;
+    error = '';
+    try {
+      await loadLibrary();
+      loaded = true;
+      const due = library.feeds.filter(feed => force || Date.now() - feed.updated > 15 * 60_000);
+      if (due.length) {
+        const failures: string[] = [];
+        async function refresh() {
+          while (due.length) {
+            const feed = due.shift()!;
+            try {
+              await request({ action: 'refresh', id: feed.id });
+            } catch {
+              failures.push(feed.title);
+            }
+          }
+        }
+        await Promise.all([refresh(), refresh(), refresh()]);
+        await loadLibrary();
+        if (failures.length) error = 'Couldn’t refresh ' + failures.join(', ') + '. Showing saved articles.';
+      }
+    } catch (cause) {
+      error = message(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function openForm(remove = false) {
+    removing = remove;
+    formError = url = '';
+    dialog.showModal();
+    tick().then(() => dialog.querySelector('input')?.focus());
+  }
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    formError = '';
+    try {
+      const result = await request<{ id?: string }>(removing
+        ? { action: 'remove', id: feedId }
+        : { action: 'subscribe', url: url.trim() });
+      dialog.close();
+      choose(result.id ?? '');
+      error = '';
+      try {
+        await loadLibrary();
+      } catch (cause) {
+        error = message(cause);
+      }
+    } catch (cause) {
+      formError = message(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function mark(article: Article, read: boolean) {
+    if (pending.includes(article.id)) return;
+    pending.push(article.id);
+    try {
+      await request({ action: 'read', id: article.id, read });
+      article.read = Number(read);
+      saved.set(article.id, article.read);
+      const row = library.articles.find(item => item.id === article.id);
+      if (row) row.read = article.read;
+    } catch (cause) {
+      error = 'Couldn’t save read status. ' + message(cause);
+    } finally {
+      pending = pending.filter(id => id !== article.id);
+    }
+  }
+
+  async function open(article: Article, push = true) {
+    if (push) history.pushState({ article: article.id }, '');
+    scroll = window.scrollY;
+    current = article;
+    story = undefined;
+    window.scrollTo(0, 0);
+    await tick();
+    document.querySelector<HTMLElement>('article h1')?.focus();
+    try {
+      const { body } = await request<{ body: string }>(undefined, '/' + article.id);
+      if (current?.id !== article.id) return;
+      story = feedText(body);
+      if (!article.read) await mark(article, true);
+    } catch (cause) {
+      if (current?.id === article.id) {
+        story = 'The saved text couldn’t be loaded. You can still open the original.';
+        error = message(cause);
+      }
+    }
+  }
+
+  async function navigate() {
+    const article = library.articles.find(item => item.id === history.state?.article);
+    if (article) return open(article, false);
+    current = undefined;
+    await tick();
+    window.scrollTo(0, scroll);
+  }
+
+  onMount(() => {
+    history.scrollRestoration = 'manual';
+    void sync().then(() => { if (history.state?.article && !current) void navigate(); });
+  });
+</script>
+
+{#snippet icon(path: string, size = 19)}
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d={path} />
+  </svg>
+{/snippet}
+
+<svelte:window onkeydown={event => { if (current && event.key === 'Escape') history.back(); }} onpopstate={navigate} />
+<svelte:document onvisibilitychange={() => {
+  if (!document.hidden && !current && !dialog.open) void sync();
+}} />
+
+<header>
+  <div class="bar">
+    <a class="brand" href="/kanban/blogs/">
+      <span class="logo">{@render icon('M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01', 26)}</span>
+      Blogs
+    </a>
+    {#if !current}
+      <button class="refresh" title="Refresh feeds" aria-label="Refresh feeds" disabled={busy || !!pending.length} onclick={() => sync(true)}>
+        {@render icon('M20 4v6h-6M4 20v-6h6M20 10a8 8 0 0 0-15-2M4 14a8 8 0 0 0 15 2')}
+      </button>
+      <button class="primary" disabled={!loaded || busy} onclick={() => openForm()}>
+        {@render icon('M12 5v14M5 12h14')} Add feed
+      </button>
+    {/if}
+  </div>
+</header>
+
+<main>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if current}
+    {@const item = current}
+    <article>
+      <div class="tools">
+        <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
+        <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
+          {item.read ? 'Mark as unread' : 'Mark as read'}
+        </button>
+      </div>
+      <p class="byline">{sources.get(item.feed)} <span>{dateLabel(item.published)}</span></p>
+      <h1 tabindex="-1">{item.title}</h1>
+      <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
+        Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
+      </a>
+      <div class="story">{story ?? 'Loading article…'}</div>
+      {#if story === ''}<p>This feed only includes a link. Open the original to read it.</p>{/if}
+      {#if story && story.length > 700}
+        <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
+          Continue on the original site {@render icon('M6 18 18 6M7 6h11v11', 16)}
+        </a>
+      {/if}
+    </article>
+  {:else if !loaded}
+    {#if busy}<p class="center" role="status">Loading feeds…</p>{/if}
+  {:else if !library.feeds.length}
+    <section class="empty">
+      <img src={illustration} alt="" width="220" height="185" />
+      <h1>Your reading list starts here</h1>
+      <p>Add an RSS or Atom feed to see the latest articles from your favourite writers.</p>
+      <button class="primary" disabled={busy} onclick={() => openForm()}>Add your first feed {@render icon('M4 12h16m-7-7 7 7-7 7')}</button>
+    </section>
+  {:else}
+    <div class="layout">
+      <nav aria-label="Feeds">
+        <h2>Feeds</h2>
+        {#each [{ id: '', title: 'All feeds' }, ...library.feeds] as feed (feed.id)}
+          <button aria-pressed={feedId === feed.id} onclick={() => choose(feed.id)}>
+            {#if !feed.id}
+              {@render icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', 17)}
+            {:else}
+              <span class="initial" aria-hidden="true">{feed.title.slice(0, 1)}</span>
+            {/if}
+            <span class="name">{feed.title}</span>
+            {#if counts.get(feed.id)}<span class="count">{counts.get(feed.id)}</span>{/if}
+          </button>
+        {/each}
+      </nav>
+      <section class="list">
+        <div class="tools">
+          <h1>{selected?.title ?? 'All articles'}</h1>
+          <button class="filter" aria-pressed={unreadOnly} onclick={() => unreadOnly = !unreadOnly}>
+            <span class="dot"></span> Unread
+          </button>
+        </div>
+        {#if busy}<p role="status">Refreshing feeds…</p>{/if}
+        {#each articles as item (item.id)}
+          {@const label = item.read ? 'Mark as unread' : 'Mark as read'}
+          <div class="row" class:read={!!item.read}>
+            <button class="entry" onclick={() => open(item)}>
+              <span class="byline">{sources.get(item.feed)} <span>{dateLabel(item.published)}</span></span>
+              <strong>{item.title}</strong>
+              <span class="preview">{feedText(item.preview)}</span>
+            </button>
+            <button class="mark" aria-label={label + ' · ' + item.title} title={label} disabled={pending.includes(item.id)}
+              onclick={() => mark(item, !item.read)}>
+              {#if item.read}{@render icon('M5 12l5 5L20 7', 16)}{:else}<span class="dot"></span>{/if}
+            </button>
+          </div>
+        {:else}
+          <p class="center">{unreadOnly ? 'You’re all caught up.' : 'No articles in this feed yet.'}</p>
+        {/each}
+        {#if selected}
+          <button class="remove" disabled={busy} onclick={() => openForm(true)}>Remove feed</button>
+        {/if}
+      </section>
+    </div>
+  {/if}
+</main>
+
+<dialog bind:this={dialog} aria-labelledby="form-title" oncancel={event => { if (busy) event.preventDefault(); }}>
+  <form onsubmit={submit}>
+    <h2 id="form-title">{removing ? 'Remove feed?' : 'Add a feed'}</h2>
+    {#if removing}
+      <p>Remove {selected?.title} and its saved articles from all your devices?</p>
+    {:else}
+      <label for="url">RSS or Atom feed URL</label>
+      <input id="url" type="url" required maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
+    {/if}
+    {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+    <div class="actions">
+      <button type="button" disabled={busy} onclick={() => dialog.close()}>Cancel</button>
+      <button class="primary" disabled={busy}>{busy ? 'Saving…' : removing ? 'Remove' : 'Add feed'}</button>
+    </div>
+  </form>
+</dialog>

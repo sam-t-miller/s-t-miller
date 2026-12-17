@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" fill="none" stroke="#293857" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+  <defs>
+    <filter id="pencil">
+      <feTurbulence type="fractalNoise" baseFrequency=".4" numOctaves="3" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="4" result="sketch"/>
+      <feComposite in="grain" in2="sketch" operator="in" result="texture"/>
+      <feBlend in="texture" in2="sketch" mode="multiply"/>
+    </filter>
+  </defs>
+  <g filter="url(#pencil)">
+    <g transform="rotate(-6 240 240)">
+      <path fill="#4669a0" stroke-width="8" d="M55 70Q30 66 32 94L28 382Q27 402 52 401Q185 395 235 424Q300 396 425 406Q450 407 448 387L453 100Q456 75 435 74Z"/>
+      <path fill="#efc584" d="M45 75L42 383Q178 378 238 407Q326 376 434 390L437 82Z"/>
+      <path fill="#fff2cf" d="M63 59Q156 42 241 92Q314 44 423 67L418 368Q310 354 237 397Q158 353 57 364Z"/>
+      <path d="M241 94L237 395" stroke="#c39063" stroke-width="7"/>
+      <path fill="#9bc0d9" d="M91 101Q158 93 209 120L207 218Q149 194 89 204Z"/>
+      <circle fill="#ffbf48" cx="129" cy="133" r="18" stroke-width="3"/>
+      <path fill="#98b779" stroke-width="3" d="M90 185L123 157L150 180L178 146L208 183L207 218Q149 194 89 204Z"/>
+      <path stroke-width="8" d="M90 244Q150 234 202 259M88 278Q142 269 201 291M88 311Q128 307 164 315M271 148Q310 130 388 132M270 185Q327 165 391 168M270 223Q330 201 383 207M270 259Q309 241 387 241M269 296Q316 278 351 280"/>
+      <path fill="#ef6340" d="M321 63L318 166L344 143L365 160L370 59Q346 57 321 63Z"/>
+      <path stroke="#ffb481" stroke-width="6" d="M332 78L330 133"/>
+    </g>
+    <path fill="#ffc864" d="M55 11Q59 41 78 44Q60 47 55 77Q50 48 29 45Q51 39 55 11ZM438 361Q441 391 462 395Q443 397 438 426Q433 400 414 396Q435 387 438 361ZM252 14Q255 34 269 36Q255 39 252 58Q248 39 235 36Q248 34 252 14Z"/>
+  </g>
+</svg>
