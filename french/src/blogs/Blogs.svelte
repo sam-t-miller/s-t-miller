@@ -1,5 +1,6 @@
 <script lang="ts">
   import illustration from '../../home/home-art/blogs.svg';
+  import HomeLink from '../shared/HomeLink.svelte';
   import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
   import { dateLabel, feedText, message, request, type Article, type Library } from './reader';
@@ -193,6 +194,7 @@
 
 <header>
   <div class="bar">
+    <HomeLink />
     <a class="brand" href="/kanban/blogs/">
       <span class="logo">{@render icon('M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01', 26)}</span>
       Blogs
