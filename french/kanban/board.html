@@ -733,11 +733,24 @@
       touchDragFrame = null;
       if (!touchDragPoint || !draggedCard) return;
       const rect = board.getBoundingClientRect();
-      const edge = 44;
-      const direction = touchDragPoint.x < rect.left + edge ? -1
-        : touchDragPoint.x > rect.right - edge ? 1 : 0;
-      if (!direction) return;
-      board.scrollLeft += direction * 7;
+      const horizontalEdge = 44;
+      const horizontalDirection = touchDragPoint.x < rect.left + horizontalEdge ? -1
+        : touchDragPoint.x > rect.right - horizontalEdge ? 1 : 0;
+      const previousScrollLeft = board.scrollLeft;
+      board.scrollLeft += horizontalDirection * 7;
+      const verticalEdge = Math.min(96, window.innerHeight * .18);
+      const distanceFromTop = touchDragPoint.y;
+      const distanceFromBottom = window.innerHeight - touchDragPoint.y;
+      const verticalDirection = distanceFromTop < verticalEdge ? -1
+        : distanceFromBottom < verticalEdge ? 1 : 0;
+      const distance = verticalDirection < 0 ? verticalEdge - distanceFromTop
+        : verticalDirection > 0 ? verticalEdge - distanceFromBottom : 0;
+      const scroller = document.scrollingElement;
+      const previousScrollTop = scroller.scrollTop;
+      if (verticalDirection) {
+        scroller.scrollTop += verticalDirection * Math.max(2, Math.ceil(18 * distance / verticalEdge));
+      }
+      const didScroll = board.scrollLeft !== previousScrollLeft || scroller.scrollTop !== previousScrollTop;
       const list = document.elementFromPoint(touchDragPoint.x, touchDragPoint.y)?.closest(".cards");
       if (list) {
         const cards = [...list.querySelectorAll(".card:not(.dragging)")];
@@ -749,7 +762,7 @@
         board.querySelectorAll(".drag-over").forEach(element => element.classList.remove("drag-over"));
         list.closest(".column").classList.add("drag-over");
       }
-      touchDragFrame = requestAnimationFrame(autoScrollTouchDrag);
+      if (didScroll) touchDragFrame = requestAnimationFrame(autoScrollTouchDrag);
     }
 
     async function finishDroppedCard(list) {
