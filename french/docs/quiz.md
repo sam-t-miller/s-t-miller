@@ -39,6 +39,18 @@ Rounds draw without replacement. Country finder weights each region by its
 highest-weight target before drawing individual countries. When no eligible
 questions remain, the player can choose another quiz.
 
+## Population game
+
+Choose **Geography → Population** to rank five countries from most to fewest
+people. Drag a block onto a rank or select a country and then a rank with
+a tap, Enter or Space. Each placement reveals the population. Moving a block
+onto an occupied rank swaps the two blocks. Solve all five to play again.
+
+The game bundles the 2024 [World Bank population totals](https://data.worldbank.org/indicator/SP.POP.TOTL)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The snapshot in
+`src/quiz/population/populations.ts` includes 195 quiz countries with a reported
+value. Each round is independent of typed quiz practice history.
+
 ## Country maps
 
 **Guess the country** uses the same country catalog as World flags. Each
