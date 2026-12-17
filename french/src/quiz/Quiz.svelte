@@ -10,6 +10,7 @@
   import CountryMap from './maps/CountryMap.svelte';
   import { newZealandDifficulties, type NewZealandDifficulty } from './new-zealand/difficulty';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
+  import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import nzPatch from './patches/new-zealand.svg';
   import landscape from './landscape.svg';
   import randomPatch from './patches/random.svg';
@@ -263,9 +264,13 @@
       <div class="question-copy">
         <p class="progress">Question {current + 1} of {questions.length}</p>
         <h1 id="prompt">
-          {#each question.clues as clue (clue.id)}
-            <span>{clue.text}</span>
-          {/each}
+          {#if question.nzPlaceType && question.nzPlaceIcon}
+            <PlaceTypePrompt type={question.nzPlaceType} icon={question.nzPlaceIcon} />
+          {:else}
+            {#each question.clues as clue (clue.id)}
+              <span>{clue.text}</span>
+            {/each}
+          {/if}
         </h1>
       </div>
       <form onsubmit={submit}>

@@ -22,6 +22,8 @@ export interface TypedAnswer {
   readonly accepted: readonly [string, ...string[]];
 }
 
+export type NewZealandPlaceIcon = 'town' | 'mountain' | 'park' | 'lake';
+
 export interface Question {
   readonly id: string;
   readonly category: Category;
@@ -30,6 +32,8 @@ export interface Question {
   readonly flagCode?: string;
   readonly mapCode?: string;
   readonly nzLocation?: [longitude: number, latitude: number];
+  readonly nzPlaceType?: string;
+  readonly nzPlaceIcon?: NewZealandPlaceIcon;
 }
 
 const worldCapitals: Category = {
@@ -119,19 +123,21 @@ const newZealand: Category = {
 };
 
 const nzPlaces = [
-  ['town or city', towns],
-  ['mountain pass', passes],
-  ['mountain', mountains],
-  ['mountain range', ranges],
-  ['national park', parks],
-  ['lake', lakes],
+  ['town or city', 'town', towns],
+  ['mountain pass', 'mountain', passes],
+  ['mountain', 'mountain', mountains],
+  ['mountain range', 'mountain', ranges],
+  ['national park', 'park', parks],
+  ['lake', 'lake', lakes],
 ] as const;
 
-export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind, places]) =>
+export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind, icon, places]) =>
   places.map(([name, longitude, latitude, ...aliases]): Question => ({
     id: `nz-${name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-')}`,
     category: newZealand,
     nzLocation: [longitude, latitude],
+    nzPlaceType: kind,
+    nzPlaceIcon: icon,
     clues: [{ id: 'nz-map', kind: 'text', text: `Which ${kind} is marked?` }],
     answer: { kind: 'typed', accepted: [name, ...aliases] },
   })),
