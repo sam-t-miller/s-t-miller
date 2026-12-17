@@ -63,7 +63,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   const grid = page.locator('.quiz-tiles').first();
   const countryFinder = page.getByRole('link', { name: 'Country finder' });
   const headlines = page.getByRole('link', { name: 'Headlines' });
-  await expect(grid.locator(':scope > li')).toHaveCount(6);
+  await expect(grid.locator(':scope > li')).toHaveCount(7);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();

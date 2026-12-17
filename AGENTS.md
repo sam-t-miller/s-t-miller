@@ -7,3 +7,7 @@ Follow the [Kanban plan](french/kanban/plan.md) and [API contract](french/kanban
 - When you need guidance, move the ticket to Blocked and ask a focused question. After the user replies, ask them to use **Resume agent** on that ticket if they have not already done so. Confirm that renewal succeeds on the same ticket before continuing.
 - Reference the ticket ID in the pull request. Move the ticket to Review when the PR is ready and share the link with the user. The user merges the PR and moves the ticket to Done after accepting the work.
 - Use the owner-issued scoped token only on the canonical HTTPS agent API. Keep it in a private authorization header file outside this repository. Never print or commit the token and never include the header file contents in a command, URL, or log.
+
+# Quiz integration
+
+Include every new quiz in **Random all** and in **Random** for each group it belongs to, including quizzes with their own page or custom controls. Test that it appears in the right groups, stays out of unrelated groups, and works through scoring and navigation in a mixed round.

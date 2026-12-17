@@ -13,6 +13,7 @@
   import CountryMap from './maps/CountryMap.svelte';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
+  import PopulationGame from './population/PopulationGame.svelte';
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
 
@@ -65,12 +66,12 @@
     found = [];
     miss = null;
     await tick();
-    if (question.kind !== 'country-finder') input?.focus();
+    input?.focus();
   }
 
   function submitTypedAnswer(event: SubmitEvent) {
     event.preventDefault();
-    if (question.kind === 'country-finder') return;
+    if (question.kind !== 'typed' && question.kind !== 'history') return;
     if (result) {
       void advance();
       return;
@@ -154,6 +155,17 @@
   <meta name="theme-color" content="#f6f5ef" />
 </svelte:head>
 
+{#if !finished && question.kind === 'population'}
+  <PopulationGame randomQuiz={{
+    countries: question.countries,
+    number: current + 1,
+    total: questions.length,
+    onNext(correct) {
+      if (correct) score++;
+      void advance();
+    },
+  }} />
+{:else}
 <main class="random-round">
   <header>
     <a class="back" href="/quiz/">← Quizzes</a>
@@ -262,7 +274,7 @@
         <button class="quiz-button quiz-submit" type="submit">{result ? current === questions.length - 1 ? 'See your score' : 'Next question' : 'Check answer'}</button>
       </form>
     </section>
-  {:else}
+  {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
       <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
       {#if question.question.presidentMode}
@@ -300,6 +312,7 @@
     </section>
   {/if}
 </main>
+{/if}
 
 <style>
   :global(body) { margin: 0; min-height: 100vh; color: #173c33; background: #f6f5ef; font-family: system-ui, sans-serif; }

@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => ({
               index: resolve(projectRoot, 'src/quiz/index.html'),
               history: resolve(projectRoot, 'src/quiz/history.html'),
               countries: resolve(projectRoot, 'src/quiz/countries.html'),
+              population: resolve(projectRoot, 'src/quiz/population.html'),
             },
           },
         },

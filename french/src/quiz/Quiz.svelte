@@ -16,6 +16,7 @@
   import randomPatch from './patches/random.svg';
   import flagsPatch from './patches/flags.svg';
   import countriesPatch from './patches/countries.svg';
+  import populationPatch from './patches/population.svg';
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
@@ -229,6 +230,12 @@
                   <a class="quiz-tile tile-country-finder" href="/quiz/countries.html">
                     <span class="tile-art"><img src={countriesPatch} alt="" /></span>
                     <span class="tile-label">Country finder</span>
+                  </a>
+                </li>
+                <li>
+                  <a class="quiz-tile tile-population" href="/quiz/population.html">
+                    <span class="tile-art"><img src={populationPatch} alt="" /></span>
+                    <span class="tile-label">Population</span>
                   </a>
                 </li>
               {:else if group.id === 'history'}
@@ -449,6 +456,7 @@
   .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
   .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
   .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
+  .tile-population { --tile-bg: #fae9c9; --tile-edge: #bb945a; }
   .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
   .tile-art {
     position: relative;
