@@ -21,7 +21,6 @@ export function scoreRound(round: Country[]): number | null {
 }
 
 export function placeCountry(round: Country[], code: string, rank: number): Country[] {
-  if (scoreRound(round) !== null) return round;
   const source = round.find(country => country.code === code);
   if (!source || !Number.isInteger(rank) || rank < 1 || rank > round.length) return round;
 

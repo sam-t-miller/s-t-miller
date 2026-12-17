@@ -4,11 +4,13 @@ import { populations } from '../src/quiz/population/populations';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
-test('swap before the fifth placement, then reveal and lock all five ranks', async ({ page }) => {
+test('rearrange a full board and reveal the final order only on submission', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('./');
   await page.getByRole('link', { name: 'Population', exact: true }).click();
   const tray = page.getByRole('group', { name: 'Countries' });
+  const submit = page.getByRole('button', { name: 'Submit answer' });
+  await expect(submit).toBeDisabled();
   const rank = (n: number) => page.locator(`[data-rank="${n}"]`);
   await expect(tray.getByRole('button')).toHaveCount(5);
   await expect(page.locator('.population')).toHaveCount(0);
@@ -34,15 +36,28 @@ test('swap before the fifth placement, then reveal and lock all five ranks', asy
   await expect(page.getByRole('status')).not.toContainText('correct');
   await expect(page.getByRole('button', { name: 'Play again' })).toHaveCount(0);
 
+  await expect(submit).toBeDisabled();
   await card(4).dragTo(rank(5));
+  await expect(submit).toBeEnabled();
+  await expect(page.locator('[data-rank]:enabled')).toHaveCount(5);
+  await rank(1).dragTo(rank(2));
+  await expect(rank(1)).toContainText(countries[0].name);
+  await rank(4).press('Enter');
+  await rank(5).press('Space');
+  await expect(rank(4)).toContainText(countries[4].name);
+  await expect(page.locator('.population, .mark, .correct, .incorrect')).toHaveCount(0);
+  await expect(page.getByRole('status')).not.toContainText('correct');
+
+  await submit.click();
   await expect(page.getByRole('status')).toContainText('3 out of 5 correct');
   await expect(page.locator('[data-rank]:disabled')).toHaveCount(5);
-  for (const [index, country] of [1, 0, 2, 3, 4].entries()) {
+  for (const [index, country] of [0, 1, 2, 4, 3].entries()) {
     const slot = rank(index + 1);
     await expect(slot).toHaveClass(index === country ? /\bcorrect\b/ : /incorrect/);
     await expect(slot.locator('.population')).toHaveText(countries[country].population.toLocaleString('en'));
   }
   await page.getByRole('button', { name: 'Play again' }).click();
+  await expect(submit).toBeDisabled();
   await expect(tray.getByRole('button')).toHaveCount(5);
   await expect(page.locator('.population')).toHaveCount(0);
 });
@@ -75,6 +90,14 @@ test.describe('phone controls', () => {
       await cards.first().tap();
       await slots.nth(i).tap();
     }
+    const submit = page.getByRole('button', { name: 'Submit answer' });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    const first = await slots.first().locator('.name').innerText();
+    await slots.first().tap();
+    await slots.last().tap();
+    await expect(slots.last().locator('.name')).toHaveText(first);
+    await expect(page.locator('.population, .mark')).toHaveCount(0);
+    await submit.tap();
     await expect(page.locator('.population')).toHaveCount(5);
     await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
   });

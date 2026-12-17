@@ -39,12 +39,15 @@ test.each([
   { ranks: [1, 2, 3, 4, 5], score: 5 },
   { ranks: [2, 1, 3, 4, 5], score: 3 },
   { ranks: [2, 3, 4, 5, 1], score: 0 },
-])('only the final placement scores and locks a $score-point round', ({ ranks, score }) => {
+])('a full ranking scores $score points and can still be rearranged', ({ ranks, score }) => {
   let round = createRound();
   for (const country of round) {
     expect(scoreRound(round)).toBeNull();
     round = placeCountry(round, country.code, ranks[country.correctRank - 1]);
   }
   expect(scoreRound(round)).toBe(score);
-  expect(placeCountry(round, round[0].code, round[1].rank!)).toBe(round);
+  const [first, second] = round;
+  const swapped = placeCountry(round, first.code, second.rank!);
+  expect(swapped[0].rank).toBe(second.rank);
+  expect(swapped[1].rank).toBe(first.rank);
 });

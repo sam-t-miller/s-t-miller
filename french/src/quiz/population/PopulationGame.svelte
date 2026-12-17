@@ -8,7 +8,7 @@
 
   let round = $state.raw(createRound());
   const remaining = $derived(round.filter(country => country.rank === null));
-  const score = $derived(scoreRound(round));
+  let score = $state<number | null>(null);
   const complete = $derived(score !== null);
   let selected = $state<string>();
   let message = $state('');
@@ -21,9 +21,21 @@
   }
 
   function place(code: string, rank: number) {
+    if (complete) return;
     round = placeCountry(round, code, rank);
     selected = undefined;
     message = `${countryNames[code]} placed at rank ${rank}.`;
+  }
+
+  function submit() {
+    cancelDrag();
+    score = scoreRound(round);
+  }
+
+  function playAgain() {
+    round = createRound();
+    score = null;
+    message = 'New round';
   }
 
   async function activate(country: Country | undefined, rank: number | null, keyboard = false) {
@@ -132,22 +144,38 @@
       <h1>Rank by population</h1>
       <strong>{complete ? `${score}/5 correct` : `${round.length - remaining.length}/5 placed`}</strong>
     </div>
-    <p>{complete ? 'Round complete. Here’s how you did.' : 'Drag or tap to rank. All five are scored together.'}</p>
+    <p>
+      {#if complete}
+        Round complete. Here’s how you did.
+      {:else if remaining.length}
+        Drag or tap to rank, most people first.
+      {:else}
+        Swap countries or submit your answer.
+      {/if}
+    </p>
     <div class="stack" role="group" aria-label="Population ranks">
       {#each [1, 2, 3, 4, 5] as rank}
         {@render block(round.find(country => country.rank === rank), rank)}
       {/each}
     </div>
     <div class="divider">
-      <h2>{complete ? (score === round.length ? 'All correct!' : 'Results') : 'Countries'}</h2>
+      <h2>{complete ? 'Results' : remaining.length ? 'Countries' : 'Your ranking'}</h2>
       <a href="https://data.worldbank.org/indicator/SP.POP.TOTL">World Bank · 2024</a>
     </div>
-    <div class="stack" role="group" aria-label="Countries">
-      {#each remaining as country (country.code)}
-        {@render block(country, null)}
-      {/each}
+    <div class="stack">
+      {#if remaining.length}
+        <div class="stack" role="group" aria-label="Countries">
+          {#each remaining as country (country.code)}
+            {@render block(country, null)}
+          {/each}
+        </div>
+      {/if}
       {#if complete}
-        <button type="button" class="quiz-button" onclick={() => { round = createRound(); message = 'New round'; }}>Play again</button>
+        <button type="button" class="quiz-button" onclick={playAgain}>Play again</button>
+      {:else}
+        <button type="button" class="quiz-button quiz-submit" disabled={remaining.length > 0} onclick={submit}>
+          Submit answer
+        </button>
       {/if}
     </div>
     <span class="sr-only" role="status">{complete ? `Round complete. ${score} out of 5 correct.` : message}</span>
@@ -197,7 +225,7 @@
     display: flex;
     align-items: center;
     gap: clamp(.35rem, 2vw, .8rem);
-    min-height: clamp(2.75rem, 9dvh - 1.5rem, 4rem);
+    min-height: clamp(2.75rem, 9dvh - 1.8rem, 4rem);
     padding: .25rem clamp(.45rem, 2.6vw, 1rem);
     border: 1px solid #cbab74;
     border-radius: .8rem;
@@ -266,9 +294,10 @@
     .stack { gap: .3rem; }
     .divider { margin: .65rem 0 .4rem; }
     p { margin: .25rem 0 .6rem; }
-    .block { min-height: clamp(2.15rem, 9dvh - 1rem, 2.9rem); }
+    .block { min-height: clamp(2rem, 9dvh - 1.2rem, 2.9rem); }
   }
   @media (max-height: 39rem) {
+    .quiz-button.quiz-submit { min-height: 2.2rem; padding-block: .4rem; font-size: .9rem; }
     .block { padding-block: .1rem; font-size: .8125rem; }
     .rank { width: 1.5rem; height: 1.5rem; }
   }
