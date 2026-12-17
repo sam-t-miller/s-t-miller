@@ -140,6 +140,11 @@ Each round draws up to ten distinct years. For each question, the player sees
 three randomly chosen headlines about events in one year. An exact guess
 earns a point. Submitting a blank answer reveals the year without awarding a point.
 
+Choose **Timeline** or open `/quiz/timeline.html` to put five events from
+different years in chronological order. Drag or tap events into the timeline,
+earliest first, then reveal the years to see how many landed in the right
+position. Events can also be selected and placed with a keyboard.
+
 The headlines in `src/quiz/history/headlines.ts` are original summaries.
 Use the year of the specific event named, distinguishing, for example, a
 film's premiere from its Oscar win. Keep five to ten distinct clues for

@@ -245,6 +245,12 @@
                     <span class="tile-label">Headlines</span>
                   </a>
                 </li>
+                <li>
+                  <a class="quiz-tile tile-history-timeline" href="/quiz/timeline.html">
+                    <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
+                    <span class="tile-label">Timeline</span>
+                  </a>
+                </li>
               {/if}
             </ul>
           </section>
@@ -458,6 +464,7 @@
   .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
   .tile-population { --tile-bg: #fae9c9; --tile-edge: #bb945a; }
   .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
+  .tile-history-timeline { --tile-bg: #e4e9d8; --tile-edge: #829071; }
   .tile-art {
     position: relative;
     display: grid;
