@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { finderId, regions } from '../src/quiz/country-regions';
+import { progressKey } from '../src/quiz/progress';
+import { allQuizQuestions } from '../src/quiz/questions';
 import { countryCodes } from '../src/quiz/flags';
 import { populations } from '../src/quiz/population/populations';
 
@@ -102,3 +105,56 @@ test.describe('phone controls', () => {
     await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
   });
 });
+
+for (const mode of ['Random all', 'Geography']) {
+  test(`${mode} scores a submitted ranking once and continues the quiz`, async ({ page }) => {
+    await page.addInitScript(() => { Math.random = () => 0; });
+    await page.route('https://flagcdn.com/**', route => route.abort());
+    await page.goto('./');
+    if (mode === 'Geography') {
+      // Leave only Population eligible to exercise the last-question and replay paths.
+      const ids = [
+        ...allQuizQuestions.map(question => question.id),
+        ...regions.flatMap(region => region.codes.map(finderId)),
+      ];
+      await page.evaluate(({ ids, key }) => {
+        localStorage.setItem(key, JSON.stringify(Object.fromEntries(ids.map(id => [id, Array(5).fill(true)]))));
+      }, { ids, key: progressKey });
+      await page.getByRole('region', { name: 'Geography' }).getByRole('button', { name: 'Random' }).click();
+    } else {
+      await page.getByRole('button', { name: 'Random all' }).click();
+    }
+
+    const count = mode === 'Geography' ? 1 : 10;
+    let rankings = 0;
+    for (let n = 1; n <= count; n++) {
+      await expect(page.getByText(`Question ${n} of ${count}`, { exact: true })).toBeVisible();
+      if (await page.getByRole('heading', { name: 'Rank by population' }).isVisible()) {
+        rankings++;
+        const cards = page.getByRole('group', { name: 'Countries' });
+        const names = (await cards.locator('.name').allTextContents())
+          .sort((a, b) => populations[countryCodes[b]] - populations[countryCodes[a]]);
+        if (mode === 'Geography') names.reverse();
+        for (const [index, name] of names.entries()) {
+          await cards.getByRole('button', { name, exact: true }).click();
+          await page.locator(`[data-rank="${index + 1}"]`).click();
+        }
+        await expect(page.locator('.population, .mark')).toHaveCount(0);
+        await page.getByRole('button', { name: 'Submit answer' }).click();
+        await expect(page.locator('[data-rank]:disabled')).toHaveCount(5);
+        await expect(page.locator('.correct')).toHaveCount(mode === 'Geography' ? 1 : 5);
+      } else if (await page.getByRole('textbox').isVisible()) {
+        await page.getByRole('textbox').press('Enter');
+      } else {
+        await page.getByRole('button', { name: 'Ocean, an incorrect answer' }).press('Enter');
+      }
+      await page.getByRole('button', { name: n === count ? 'See your score' : 'Next question' }).click();
+    }
+    expect(rankings).toBe(1);
+    const score = mode === 'Geography' ? 0 : 1;
+    await expect(page.getByRole('heading', { name: `Your score: ${score} out of ${count}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(page.getByText(`Question 1 of ${count}`, { exact: true })).toBeVisible();
+    await expect(page.locator('.population, .mark')).toHaveCount(0);
+  });
+}

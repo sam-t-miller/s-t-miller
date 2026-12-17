@@ -1,12 +1,20 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import '../quiz-button.css';
   import { countryNames } from '../country-regions';
   import { populations } from './populations';
   import { createRound, placeCountry, scoreRound, type Country } from './round';
 
-  let round = $state.raw(createRound());
+  interface RandomQuiz {
+    countries: Country[];
+    number: number;
+    total: number;
+    onNext: (correct: boolean) => void;
+  }
+
+  let { randomQuiz }: { randomQuiz?: RandomQuiz } = $props();
+  let round = $state.raw(untrack(() => randomQuiz?.countries ?? createRound()));
   const remaining = $derived(round.filter(country => country.rank === null));
   let score = $state<number | null>(null);
   const complete = $derived(score !== null);
@@ -32,7 +40,11 @@
     score = scoreRound(round);
   }
 
-  function playAgain() {
+  function continueQuiz() {
+    if (randomQuiz) {
+      randomQuiz.onNext(score === round.length);
+      return;
+    }
     round = createRound();
     score = null;
     message = 'New round';
@@ -137,6 +149,9 @@
 <main>
   <header>
     <a href="/quiz/">← Quizzes</a>
+    {#if randomQuiz}
+      <span class="counter">Question {randomQuiz.number} of {randomQuiz.total}</span>
+    {/if}
     <HomeLink />
   </header>
   <section>
@@ -171,7 +186,9 @@
         </div>
       {/if}
       {#if complete}
-        <button type="button" class="quiz-button" onclick={playAgain}>Play again</button>
+        <button type="button" class="quiz-button" onclick={continueQuiz}>
+          {randomQuiz ? (randomQuiz.number === randomQuiz.total ? 'See your score' : 'Next question') : 'Play again'}
+        </button>
       {:else}
         <button type="button" class="quiz-button quiz-submit" disabled={remaining.length > 0} onclick={submit}>
           Submit answer
@@ -206,6 +223,7 @@
     gap: .5rem;
   }
   header { margin: 0 .25rem 1dvh; }
+  .counter { font-size: .85rem; font-weight: 600; color: #536c60; }
   header a { font-weight: 600; text-decoration: none; }
   a { color: inherit; }
   section {

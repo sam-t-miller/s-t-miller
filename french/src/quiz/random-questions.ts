@@ -1,6 +1,7 @@
 import { chooseHistoryQuestions, historyId } from './history/questions';
 import { createCountryQuiz, finderId, type Region } from './country-regions';
 import { questionWeight, type Attempts } from './progress';
+import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
 import { allQuizQuestions, quizCategories, type Question } from './questions';
 
@@ -9,6 +10,7 @@ type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
 export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
   | { readonly kind: 'country-finder'; readonly region: Region; readonly targets: string[] }
+  | { readonly kind: 'population'; readonly countries: Country[] }
   | { readonly kind: 'history'; readonly year: number; readonly clues: HistoryQuestion['clues'] };
 
 interface QuestionPool {
@@ -32,6 +34,7 @@ export function chooseRandomQuizQuestions(
     .filter(pool => pool.questions.length > 0);
 
   if (!groupId || groupId === 'geography') {
+    pools.push({ questions: [{ kind: 'population', countries: createPopulationRound(random) }] });
     pools.push({
       questions: createCountryQuiz(random, attempts).map(({ region, targets }) => ({
         kind: 'country-finder' as const, region, targets,
@@ -65,9 +68,13 @@ export function chooseRandomQuizQuestions(
 }
 
 function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: Attempts): RandomQuizQuestion {
-  return sample(pool.questions, 1, random, question => {
+  const [chosen] = sample(pool.questions, 1, random, question => {
+    if (question.kind === 'population') return 1;
     if (question.kind === 'typed') return questionWeight(attempts, question.question.id);
     if (question.kind === 'history') return questionWeight(attempts, historyId(question.year));
     return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
-  })[0];
+  });
+  // Each draw samples one item. Remove it before the next draw from this pool.
+  pool.questions.splice(pool.questions.indexOf(chosen), 1);
+  return chosen;
 }

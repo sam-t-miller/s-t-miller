@@ -19,6 +19,13 @@ Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
   spelling is the one shown after success. Case, extra whitespace and
   accents are ignored.
 
+## Adding quizzes to random rounds
+
+Include each new quiz in **Random all** and each relevant group’s **Random**
+round. For a custom question type, add its pool in `random-questions.ts` and
+render it in `RandomQuiz.svelte`. Test selection, scoring and navigation,
+including exclusion from unrelated groups.
+
 ## Practice history
 
 The quiz saves the last five outcomes for each question in this browser under
@@ -46,6 +53,11 @@ people. Drag a block onto a rank or select a country and then a rank with
 a tap, Enter or Space. Once all five countries are in place, you can still
 swap blocks. Choose **Submit answer** to lock the order, reveal all five
 populations and score the round. Choose **Play again** for a new round.
+
+**Geography → Random** and **Random all** each include one population
+ranking in a standard ten-question round. All five ranks must be correct to
+earn the point. After submitting, review the ranks and choose **Next question**
+or **See your score**.
 
 The game bundles the 2024 [World Bank population totals](https://data.worldbank.org/indicator/SP.POP.TOTL)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The snapshot in
