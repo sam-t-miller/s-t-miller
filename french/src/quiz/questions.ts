@@ -1,5 +1,6 @@
 import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
+import { presidentQuestions, presidents, type PresidentMode } from './history/president-questions';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
 import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
@@ -19,6 +20,7 @@ export interface TextClue {
 
 export interface TypedAnswer {
   readonly kind: 'typed';
+  readonly format?: 'president-name';
   readonly accepted: readonly [string, ...string[]];
 }
 
@@ -29,6 +31,8 @@ export interface Question {
   readonly category: Category;
   readonly clues: readonly [TextClue, ...TextClue[]];
   readonly answer: TypedAnswer;
+  readonly presidentMode?: PresidentMode;
+  readonly reverseId?: string;
   readonly flagCode?: string;
   readonly mapCode?: string;
   readonly nzLocation?: [longitude: number, latitude: number];
@@ -143,30 +147,33 @@ export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind,
   })),
 );
 
-export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand] as const;
+export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand, presidents] as const;
 export const quizGroups = [...new Map(quizCategories.map(category => [
   category.metacategory.id,
   category.metacategory,
 ])).values()];
 export const allQuizQuestions: readonly Question[] = [
-  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions,
+  ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions, ...presidentQuestions,
 ];
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
+export type QuizOption = NewZealandDifficulty | PresidentMode;
+
 export function chooseQuizQuestions(
   count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
-  newZealandDifficulty: NewZealandDifficulty = 'all',
+  option: QuizOption = 'all',
 ): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  const eligible = categoryId === newZealand.id && newZealandDifficulty !== 'all'
-    ? pool.filter(question =>
-      newZealandPlaceDifficulty(question.answer.accepted[0]) === newZealandDifficulty,
-    )
-    : pool;
+  const eligible = pool.filter(question => {
+    if (option === 'all') return true;
+    if (categoryId === presidents.id) return question.presidentMode === option;
+    if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
+    return true;
+  });
   return sample(eligible, count, random, question => questionWeight(attempts, question.id));
 }

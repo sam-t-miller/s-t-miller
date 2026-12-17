@@ -6,6 +6,7 @@
   import { gradeTypedAnswer } from './grade';
   import { countryNames, finderId } from './country-regions';
   import { createQuizProgress } from './progress-storage';
+  import PresidentPrompt from './history/PresidentPrompt.svelte';
   import { historyId } from './history/questions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
@@ -276,27 +277,31 @@
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
       <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
-      <div class="visual-clue">
-        {#if question.question.nzLocation}
-          <NewZealandMap location={question.question.nzLocation} />
-        {:else if question.question.mapCode}
-          <CountryMap code={question.question.mapCode} />
-        {:else if question.question.flagCode}
-          <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
-        {:else}
-          <img src={landscape} alt="" />
-        {/if}
-      </div>
-      <h1 id="prompt">
-        {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
-          <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
-        {:else}
-          {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
-        {/if}
-      </h1>
+      {#if question.question.presidentMode}
+        <PresidentPrompt question={question.question} />
+      {:else}
+        <div class="visual-clue">
+          {#if question.question.nzLocation}
+            <NewZealandMap location={question.question.nzLocation} />
+          {:else if question.question.mapCode}
+            <CountryMap code={question.question.mapCode} />
+          {:else if question.question.flagCode}
+            <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
+          {:else}
+            <img src={landscape} alt="" />
+          {/if}
+        </div>
+        <h1 id="prompt">
+          {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
+            <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
+          {:else}
+            {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
+          {/if}
+        </h1>
+      {/if}
       <form onsubmit={submitTypedAnswer}>
         <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+        <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder={question.question.presidentMode === 'years' ? 'YYYY–YYYY' : 'Type your answer'} />
         <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}Correct! The answer is {answerText()}.
           {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.

@@ -60,6 +60,7 @@ export function chooseRandomQuizQuestions(
 
   while (selected.length < targetCount) {
     const available = eligiblePools.filter(pool => pool.questions.length > 0);
+    if (!available.length) break;
     const pool = sample(available, 1, random)[0];
     selected.push(takeRandomQuestion(pool, random, attempts));
   }
@@ -68,13 +69,16 @@ export function chooseRandomQuizQuestions(
 }
 
 function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: Attempts): RandomQuizQuestion {
-  const [chosen] = sample(pool.questions, 1, random, question => {
+  const selected = sample(pool.questions, 1, random, question => {
     if (question.kind === 'population') return 1;
     if (question.kind === 'typed') return questionWeight(attempts, question.question.id);
     if (question.kind === 'history') return questionWeight(attempts, historyId(question.year));
     return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
-  });
-  // Each draw samples one item. Remove it before the next draw from this pool.
-  pool.questions.splice(pool.questions.indexOf(chosen), 1);
-  return chosen;
+  })[0];
+  // Don't give away the reverse question later in the same round.
+  const reverseId = selected.kind === 'typed' ? selected.question.reverseId : undefined;
+  pool.questions = pool.questions.filter(item =>
+    item !== selected && !(item.kind === 'typed' && item.question.id === reverseId),
+  );
+  return selected;
 }

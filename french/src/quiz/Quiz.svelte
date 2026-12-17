@@ -5,10 +5,10 @@
   import { logger } from '../shared/logger';
   import { createQuizProgress } from './progress-storage';
   import { gradeTypedAnswer } from './grade';
-  import { chooseQuizQuestions, quizCategories, quizGroups, type Question } from './questions';
+  import { chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
-  import { newZealandDifficulties, type NewZealandDifficulty } from './new-zealand/difficulty';
+  import { newZealandDifficulties } from './new-zealand/difficulty';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import nzPatch from './patches/new-zealand.svg';
@@ -19,6 +19,8 @@
   import populationPatch from './patches/population.svg';
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
+  import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import presidentsPatch from './patches/presidents.svg';
   import newspaperPatch from './patches/newspaper.svg';
 
   const categoryArt: Record<string, string> = {
@@ -26,19 +28,21 @@
     'world-countries': mapPatch,
     'world-capitals': capitalsPatch,
     'new-zealand': nzPatch,
+    presidents: presidentsPatch,
   };
   const categoryLabels: Record<string, string> = {
     'world-flags': 'Flags',
     'world-countries': 'Find countries',
     'world-capitals': 'Capitals',
     'new-zealand': 'New Zealand',
+    presidents: 'Presidents',
   };
 
   const progress = createQuizProgress();
   let selectedQuiz = 'random';
-  let choosingNewZealandDifficulty = $state(false);
-  let difficultyHeading = $state<HTMLHeadingElement>();
-  let selectedNewZealandDifficulty = $state<NewZealandDifficulty>('all');
+  let setup = $state<'new-zealand' | 'presidents'>();
+  let setupHeading = $state<HTMLHeadingElement>();
+  let selectedOption = $state<QuizOption>('all');
   let randomGroupId = $state<string | undefined>();
   let randomSession = $state(false);
   let questions = $state<Question[]>([]);
@@ -76,20 +80,20 @@
   });
 
   async function chooseQuiz(categoryId: string) {
-    if (categoryId === 'new-zealand') {
-      choosingNewZealandDifficulty = true;
+    if (categoryId === 'new-zealand' || categoryId === 'presidents') {
+      setup = categoryId;
       await tick();
-      difficultyHeading?.focus();
+      setupHeading?.focus();
       return;
     }
     startQuiz(categoryId);
   }
 
-  function startQuiz(categoryId = 'random', difficulty: NewZealandDifficulty = 'all') {
+  function startQuiz(categoryId = 'random', option: QuizOption = 'all') {
     selectedQuiz = categoryId;
-    selectedNewZealandDifficulty = difficulty;
-    choosingNewZealandDifficulty = false;
-    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), difficulty);
+    selectedOption = option;
+    setup = undefined;
+    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), option);
     current = 0;
     score = 0;
     finished = questions.length === 0;
@@ -135,7 +139,7 @@
   }
 
   function restart() {
-    startQuiz(selectedQuiz, selectedNewZealandDifficulty);
+    startQuiz(selectedQuiz, selectedOption);
   }
 </script>
 
@@ -143,13 +147,13 @@
   <RandomQuiz groupId={randomGroupId} />
 {:else}
 <main
-  class:quiz-home={!started && !choosingNewZealandDifficulty}
+  class:quiz-home={!started && !setup}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
 >
   <header>
-    <a class="quiz-breadcrumb" href="/quiz/" aria-label="Geography quiz home">
+    <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <circle cx="12" cy="12" r="10" />
         <ellipse cx="12" cy="12" rx="4.5" ry="10" />
@@ -160,16 +164,18 @@
           {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
           {#if question.category.id === 'new-zealand'}
             <span class="breadcrumb-divider" aria-hidden="true">/</span>
-            <span class="difficulty-label">{selectedNewZealandDifficulty}</span>
+            <span class="difficulty-label">{selectedOption}</span>
           {/if}
-        {:else if choosingNewZealandDifficulty}
+        {:else if setup === 'presidents'}
+          History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
+        {:else if setup === 'new-zealand'}
           Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
         {:else}
           Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
         {/if}
       </span>
     </a>
-    {#if !started && !choosingNewZealandDifficulty}
+    {#if !started && !setup}
       <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
         <span aria-hidden="true">✳</span> Random all
       </button>
@@ -177,10 +183,18 @@
     <HomeLink />
   </header>
 
-  <article>
-    {#if choosingNewZealandDifficulty}
+  <article class:presidents={playing && question?.presidentMode}>
+    {#if setup === 'presidents'}
+      <section class="setup" aria-labelledby="mode-heading">
+        <h1 id="mode-heading" bind:this={setupHeading} tabindex="-1">US presidents</h1>
+        <div class="difficulty-options modes">
+          <button class="difficulty-button" type="button" onclick={() => startQuiz('presidents', 'name')}>Dates to president</button>
+          <button class="difficulty-button" type="button" onclick={() => startQuiz('presidents', 'years')}>President to years</button>
+        </div>
+      </section>
+    {:else if setup === 'new-zealand'}
       <section class="setup" aria-labelledby="difficulty-heading">
-        <h1 id="difficulty-heading" bind:this={difficultyHeading} tabindex="-1">Choose a difficulty</h1>
+        <h1 id="difficulty-heading" bind:this={setupHeading} tabindex="-1">Choose a difficulty</h1>
         <div class="difficulty-options">
           {#each newZealandDifficulties as { id, label } (id)}
             <button class="difficulty-button" type="button" onclick={() => startQuiz('new-zealand', id)}>
@@ -211,38 +225,30 @@
                   </button>
                 </li>
               {/each}
-              <li>
-                <a class="quiz-tile tile-country-finder" href="/quiz/countries.html">
-                  <span class="tile-art"><img src={countriesPatch} alt="" /></span>
-                  <span class="tile-label">Country finder</span>
-                </a>
-              </li>
-              <li>
-                <a class="quiz-tile tile-population" href="/quiz/population.html">
-                  <span class="tile-art"><img src={populationPatch} alt="" /></span>
-                  <span class="tile-label">Population</span>
-                </a>
-              </li>
+              {#if group.id === 'geography'}
+                <li>
+                  <a class="quiz-tile tile-country-finder" href="/quiz/countries.html">
+                    <span class="tile-art"><img src={countriesPatch} alt="" /></span>
+                    <span class="tile-label">Country finder</span>
+                  </a>
+                </li>
+                <li>
+                  <a class="quiz-tile tile-population" href="/quiz/population.html">
+                    <span class="tile-art"><img src={populationPatch} alt="" /></span>
+                    <span class="tile-label">Population</span>
+                  </a>
+                </li>
+              {:else if group.id === 'history'}
+                <li>
+                  <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
+                    <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
+                    <span class="tile-label">Headlines</span>
+                  </a>
+                </li>
+              {/if}
             </ul>
           </section>
         {/each}
-        <section class="category-group" aria-labelledby="group-history">
-          <div class="category-heading"><h2 id="group-history">History</h2></div>
-          <ul class="quiz-tiles">
-            <li>
-              <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz('history')}>
-                <span class="tile-art"><img src={randomPatch} alt="" /></span>
-                <span class="tile-label">Random</span>
-              </button>
-            </li>
-            <li>
-              <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
-                <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
-                <span class="tile-label">Headlines</span>
-              </a>
-            </li>
-          </ul>
-        </section>
       </section>
     {:else if !questions.length}
       <section class="results">
@@ -257,29 +263,38 @@
         <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
-      <div class="visual-clue">
-        {#if question.nzLocation}
-          <NewZealandMap location={question.nzLocation} />
-        {:else if question.mapCode}
-          <CountryMap code={question.mapCode} />
-        {:else if question.flagCode}
-          <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
-        {:else}
-          <img src={landscape} alt="" />
-        {/if}
-      </div>
-      <div class="question-copy">
-        <p class="progress">Question {current + 1} of {questions.length}</p>
-        <h1 id="prompt">
-          {#if question.nzPlaceType && question.nzPlaceIcon}
-            <PlaceTypePrompt type={question.nzPlaceType} icon={question.nzPlaceIcon} />
+      {#if question.presidentMode}
+        {#key question.id}
+          <div class="question-copy">
+            <p class="progress">Question {current + 1} of {questions.length}</p>
+            <PresidentPrompt {question} />
+          </div>
+        {/key}
+      {:else}
+        <div class="visual-clue">
+          {#if question.nzLocation}
+            <NewZealandMap location={question.nzLocation} />
+          {:else if question.mapCode}
+            <CountryMap code={question.mapCode} />
+          {:else if question.flagCode}
+            <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
           {:else}
-            {#each question.clues as clue (clue.id)}
-              <span>{clue.text}</span>
-            {/each}
+            <img src={landscape} alt="" />
           {/if}
-        </h1>
-      </div>
+        </div>
+        <div class="question-copy">
+          <p class="progress">Question {current + 1} of {questions.length}</p>
+          <h1 id="prompt">
+            {#if question.nzPlaceType && question.nzPlaceIcon}
+              <PlaceTypePrompt type={question.nzPlaceType} icon={question.nzPlaceIcon} />
+            {:else}
+              {#each question.clues as clue (clue.id)}
+                <span>{clue.text}</span>
+              {/each}
+            {/if}
+          </h1>
+        </div>
+      {/if}
       <form onsubmit={submit}>
         <label for="answer">Your answer</label>
         <input
@@ -292,7 +307,7 @@
           aria-invalid={result === 'incorrect'}
           autocomplete="off"
           spellcheck="false"
-          placeholder="Type your answer"
+          placeholder={question.presidentMode === 'years' ? 'YYYY–YYYY' : question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
         />
         <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}
@@ -380,6 +395,7 @@
   @media (min-width: 28rem) {
     .difficulty-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
+  .difficulty-options.modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
   .difficulty-options .difficulty-button {
     justify-content: center;
     padding-inline: .35rem;
@@ -439,6 +455,7 @@
   .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
   .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
   .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
+  .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
   .tile-population { --tile-bg: #fae9c9; --tile-edge: #bb945a; }
   .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
   .tile-art {
@@ -548,6 +565,8 @@
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
+    .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+    .presidents .question-copy { overflow-y: auto; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
     .visual-clue .flag { object-fit: contain; padding: 1rem; }

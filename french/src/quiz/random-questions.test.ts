@@ -11,8 +11,17 @@ test.each([undefined, 'geography'])('one population ranking joins the %s random 
   expect(questions.some(question => question.kind === 'history')).toBe(!group);
 });
 
-test('History Random stays history-only and never draws the same year twice', () => {
+test('History Random mixes Presidents and Headlines without repeating years', () => {
   const questions = chooseRandomQuizQuestions(10, 'history', () => 0);
-  const years = questions.filter(question => question.kind === 'history').map(question => question.year);
-  expect(new Set(years).size).toBe(10);
+  const years = questions.flatMap(question => question.kind === 'history' ? [question.year] : []);
+  const presidents = questions.filter(question => question.kind === 'typed' && question.question.category.id === 'presidents');
+  expect(years.length).toBeGreaterThan(0);
+  expect(new Set(years).size).toBe(years.length);
+  expect(presidents.length + years.length).toBe(10);
+  expect(presidents.length).toBeGreaterThan(0);
+});
+
+test.each([[undefined, true], ['geography', false]] as const)('Presidents eligibility in %s random', (group, included) => {
+  const questions = chooseRandomQuizQuestions(10, group, () => 0);
+  expect(questions.some(question => question.kind === 'typed' && question.question.category.id === 'presidents')).toBe(included);
 });

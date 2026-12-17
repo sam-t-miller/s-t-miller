@@ -102,7 +102,38 @@ These are extension points. The proof of concept has no relationship graph,
 session builder or server. If the catalog moves to JSON or an API, validate
 IDs, links, clue combinations and accepted answers when loading it.
 
-## History quiz
+## History quizzes
+
+### US presidents
+
+Choose **Presidents** under **History** and select a direction. Replay keeps
+the same direction. History and Random all can draw either direction, but
+exclude the reverse of a question already drawn in the round.
+
+- **Dates to president** shows the full dates in office. A surname works
+  when it identifies one person across the whole catalog. Use a full name
+  for shared surnames, including W or HW to distinguish the two Bushes.
+- **President to years** gives a name and three events from that presidency.
+  Enter both years, as in `1789-1797` or `1789 to 1797`. A single year also
+  works when the presidency began and ended that year. Use `2025-present`
+  for the current term.
+
+Each entry in `src/quiz/history/presidents.ts` covers one continuous period
+in office. Cleveland and Trump each have two entries with distinct clues.
+The next president’s start date closes the preceding entry. Progress uses
+the start date and direction, so adding a successor preserves earlier IDs.
+
+Dates follow the [National Archives list](https://www.archives.gov/research/census/presidents)
+with succession dated to the predecessor’s death where the oath came later,
+as in the Miller Center timelines for
+[Tyler](https://millercenter.org/president/john-tyler/key-events),
+[Fillmore](https://millercenter.org/president/millard-fillmore/key-events)
+and [Arthur](https://millercenter.org/president/chester-arthur/key-events).
+References for events include the [Miller Center presidential biographies](https://millercenter.org/president),
+[Harrison’s proclamation calling Congress into session](https://www.presidency.ucsb.edu/documents/proclamation-45-b-convening-extra-session-the-congress)
+and the [order on the Paris Agreement](https://www.whitehouse.gov/presidential-actions/2025/01/putting-america-first-in-international-environmental-agreements/).
+
+### Headlines
 
 Choose **Headlines** on the quiz page or open `/quiz/history.html`.
 Each round draws up to ten distinct years. For each question, the player sees
