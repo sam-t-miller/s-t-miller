@@ -10,44 +10,86 @@
   let dragging = $state(false);
   const mapTransform = $derived(`translate(${panX} ${panY}) translate(${point.frame[0] + point.frame[2] / 2} ${point.frame[1] + point.frame[3] / 2}) scale(${zoom}) translate(${-point.frame[0] - point.frame[2] / 2} ${-point.frame[1] - point.frame[3] / 2})`);
   let svg: SVGSVGElement;
+  const activePointers = new Map<number, DOMPoint>();
   let previousPointer: DOMPoint | undefined;
+  let pinchDistance: number | undefined;
+  let pinchZoom = 1;
 
   $effect(() => {
     locationKey;
     zoom = 1;
     panX = 0;
     panY = 0;
+    dragging = false;
+    activePointers.clear();
+    previousPointer = undefined;
+    pinchDistance = undefined;
+    pinchZoom = 1;
   });
 
   function changeZoom(amount: number) {
     zoom = Math.min(4, Math.max(1, zoom + amount));
   }
 
+  function pointerPosition(event: PointerEvent) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return undefined;
+    const position = svg.createSVGPoint();
+    position.x = event.clientX;
+    position.y = event.clientY;
+    return position.matrixTransform(matrix.inverse());
+  }
+
+  function distance(first: DOMPoint, second: DOMPoint) {
+    return Math.hypot(second.x - first.x, second.y - first.y);
+  }
+
   function pointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
-    dragging = true;
-    previousPointer = svg.createSVGPoint();
-    previousPointer.x = event.clientX;
-    previousPointer.y = event.clientY;
-    previousPointer = previousPointer.matrixTransform(svg.getScreenCTM()!.inverse());
+    const position = pointerPosition(event);
+    if (!position) return;
+    activePointers.set(event.pointerId, position);
     svg.setPointerCapture(event.pointerId);
+    if (activePointers.size === 1) {
+      dragging = true;
+      previousPointer = position;
+    } else if (activePointers.size === 2) {
+      dragging = false;
+      previousPointer = undefined;
+      const [first, second] = activePointers.values();
+      pinchDistance = distance(first, second);
+      pinchZoom = zoom;
+    }
   }
 
   function pointerMove(event: PointerEvent) {
-    if (!dragging || !previousPointer) return;
-    const nextPointer = svg.createSVGPoint();
-    nextPointer.x = event.clientX;
-    nextPointer.y = event.clientY;
-    const current = nextPointer.matrixTransform(svg.getScreenCTM()!.inverse());
-    panX += current.x - previousPointer.x;
-    panY += current.y - previousPointer.y;
-    previousPointer = current;
+    if (!activePointers.has(event.pointerId)) return;
+    const current = pointerPosition(event);
+    if (!current) return;
+    activePointers.set(event.pointerId, current);
+
+    if (activePointers.size >= 2 && pinchDistance) {
+      const [first, second] = activePointers.values();
+      zoom = Math.min(4, Math.max(1, pinchZoom * distance(first, second) / pinchDistance));
+    } else if (dragging && previousPointer) {
+      panX += current.x - previousPointer.x;
+      panY += current.y - previousPointer.y;
+      previousPointer = current;
+    }
   }
 
   function pointerUp(event: PointerEvent) {
-    dragging = false;
-    previousPointer = undefined;
+    activePointers.delete(event.pointerId);
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+    if (activePointers.size === 1) {
+      dragging = true;
+      previousPointer = activePointers.values().next().value;
+      pinchDistance = undefined;
+    } else {
+      dragging = false;
+      previousPointer = undefined;
+      pinchDistance = undefined;
+    }
   }
 </script>
 
