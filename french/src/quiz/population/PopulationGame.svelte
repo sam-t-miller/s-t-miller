@@ -13,9 +13,7 @@
   let selected = $state<string>();
   let message = $state('');
   let drag = $state<{ code: string; x: number; y: number; rank?: number }>();
-  let pointer: { id: number; x: number; y: number; code: string } | undefined;
-  // Pointer capture can deliver a click to the source after a drag.
-  let suppressClick = false;
+  let pointer: { id: number; x: number; y: number; code?: string } | undefined;
 
   function flag(code: string) {
     // Regional indicator letters start at U+1F1E6 for A.
@@ -29,13 +27,12 @@
     message = `${countryNames[code]}, ${populations[code].toLocaleString('en')}. Rank ${rank} is ${country.correctRank === rank ? 'correct' : 'incorrect'}.`;
   }
 
-  async function activate(event: MouseEvent, country: Country | undefined, rank: number | null) {
-    if (suppressClick && event.detail) return;
+  async function activate(country: Country | undefined, rank: number | null, keyboard = false) {
     if (country && selected === country.code) selected = undefined;
     else if (selected && rank !== null) place(selected, rank);
     else if (country) {
       selected = country.code;
-      if (event.detail === 0 && rank === null) {
+      if (keyboard && rank === null) {
         await tick();
         document.querySelector<HTMLButtonElement>('[data-rank].empty')?.focus();
       }
@@ -44,10 +41,8 @@
 
   function startDrag(event: PointerEvent, country?: Country) {
     if (!event.isPrimary || event.button !== 0 || pointer) return;
-    suppressClick = false;
-    if (!country) return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, code: country.code };
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, code: country?.code };
   }
 
   function targetRank(x: number, y: number) {
@@ -56,10 +51,9 @@
   }
 
   function moveDrag(event: PointerEvent) {
-    if (pointer?.id !== event.pointerId) return;
+    if (pointer?.id !== event.pointerId || !pointer.code) return;
     const { clientX: x, clientY: y } = event;
     if (!drag && Math.hypot(x - pointer.x, y - pointer.y) < 6) return;
-    suppressClick = true;
     selected = undefined;
     drag = { code: pointer.code, x, y, rank: targetRank(x, y) };
   }
@@ -70,11 +64,15 @@
     selected = undefined;
   }
 
-  function drop(event: PointerEvent) {
+  function drop(event: PointerEvent, country: Country | undefined, rank: number | null) {
     if (pointer?.id !== event.pointerId) return;
     if (drag) {
-      const rank = targetRank(event.clientX, event.clientY);
-      if (rank) place(drag.code, rank);
+      const target = targetRank(event.clientX, event.clientY);
+      if (target) place(drag.code, target);
+    } else {
+      // A browser can suppress the synthetic click following a touch drag.
+      // Handle taps directly and reserve click for keyboard/assistive input.
+      activate(country, rank);
     }
     pointer = undefined;
     drag = undefined;
@@ -97,10 +95,10 @@
     data-rank={rank}
     aria-pressed={country ? selected === country.code : undefined}
     disabled={complete || (!country && !selected && !drag)}
-    onclick={event => activate(event, country, rank)}
+    onclick={event => { if (event.detail === 0) activate(country, rank, true); }}
     onpointerdown={event => startDrag(event, country)}
     onpointermove={moveDrag}
-    onpointerup={drop}
+    onpointerup={event => drop(event, country, rank)}
     onpointercancel={cancelDrag}
   >
     {#if rank !== null}

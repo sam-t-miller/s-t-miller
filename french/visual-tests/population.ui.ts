@@ -57,6 +57,7 @@ test.describe('phone controls', () => {
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(slots.first().locator('.population')).toBeVisible();
     await cards.first().tap();
+    await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
     await slots.last().tap();
     await expect(slots.last().locator('.population')).toBeVisible();
     await expect(cards).toHaveCount(3);
