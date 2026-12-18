@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { gradeQuestion, gradeTypedAnswer } from '../grade';
 import { chooseQuizQuestions } from '../questions';
 import { chooseRandomQuizQuestions } from '../random-questions';
-import { presidentialTermCount, presidentQuestions } from './president-questions';
+import { presidentialTerms, presidentQuestions } from './president-questions';
 
 const names = presidentQuestions.filter(q => q.presidentMode === 'name');
 const years = presidentQuestions.filter(q => q.presidentMode === 'years');
@@ -57,8 +57,18 @@ describe('US presidents', () => {
       expect(last).toBeGreaterThanOrEqual(first);
       nextTerm = last + 1;
     }
-    expect(nextTerm).toBe(presidentialTermCount);
-    expect(presidentialTermCount).toBe(69);
+    expect(nextTerm).toBe(presidentialTerms.length);
+    expect(presidentialTerms).toHaveLength(69);
+  });
+
+  it('labels consecutive, partial, and current terms in chronological order', () => {
+    expect(presidentialTerms.slice(0, 3).map(term => term.label)).toEqual(['1789–1793', '1793–1797', '1797–1801']);
+    expect(presidentialTerms.slice(13, 15).map(term => term.label)).toEqual(['Mar–Apr 1841', '1841–1845']);
+    expect(presidentialTerms.slice(42, 46).map(term => term.label)).toEqual(['1933–1937', '1937–1941', '1941–1945', 'Jan–Apr 1945']);
+    expect(presidentialTerms.at(-1)?.label).toBe('2025–present');
+    for (const [index, term] of presidentialTerms.slice(0, -1).entries()) {
+      expect(term.endYear).toBe(presidentialTerms[index + 1].startYear);
+    }
   });
 
   it.each([

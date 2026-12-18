@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { presidentialTermCount, type PresidentialTermRange } from './president-questions';
+  import { tick } from 'svelte';
+  import { presidentialTerms, type PresidentialTermRange } from './president-questions';
 
   let {
     selection = $bindable(),
@@ -9,132 +10,194 @@
     revealedRange?: PresidentialTermRange;
   } = $props();
 
-  const terms = Array.from({ length: presidentialTermCount }, (_, index) => index);
-  const id = $props.id();
+  const boundaries = [1789, 1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000];
+  const periods = boundaries.map((start, index) => {
+    const nextStart = boundaries[index + 1];
+    const end = nextStart ? nextStart - 1 : undefined;
+    const terms = presidentialTerms.filter(term =>
+      term.startYear <= (end ?? Infinity) && (term.endYear ?? Infinity) >= start,
+    );
+    return { start, end, terms };
+  });
+
+  function periodLabel({ start, end }: (typeof periods)[number]) {
+    return `${start}–${end ?? 'present'}`;
+  }
+
+  const headingId = $props.id();
+  let period = $state<(typeof periods)[number]>();
   let firstPick = $state<number>();
-  let focusedTerm = $state(0);
-  let grid: HTMLDivElement;
+  let heading = $state<HTMLHeadingElement>();
+  const first = $derived(selection?.[0] ?? firstPick);
+  const last = $derived(selection?.[1]);
+  const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
+
+  async function changePeriod(next?: (typeof periods)[number]) {
+    period = next;
+    await tick();
+    heading?.focus();
+  }
 
   function pick(term: number) {
-    if (firstPick === undefined || selection) {
+    if (first === undefined || selection) {
       firstPick = term;
       selection = undefined;
       return;
     }
-    selection = [Math.min(firstPick, term), Math.max(firstPick, term)];
+    selection = [Math.min(first, term), Math.max(first, term)];
   }
 
-  function navigate(event: KeyboardEvent, term: number) {
-    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    const destinations: Record<string, number> = {
-      ArrowLeft: term - 1, ArrowRight: term + 1,
-      ArrowUp: term - columns, ArrowDown: term + columns,
-      Home: 0, End: terms.length - 1,
-    };
-    const destination = destinations[event.key];
-    if (typeof destination !== 'number') return;
-    event.preventDefault();
-    const target = Math.max(0, Math.min(terms.length - 1, destination));
-    grid.querySelectorAll('button')[target]?.focus();
+  function clear() {
+    firstPick = undefined;
+    selection = undefined;
+    heading?.focus();
   }
 </script>
 
-<div class="picker">
-  <p id={id} class="instructions">Pick the first and last blocks. For one term, pick the same block twice.</p>
-  <div class="timeline-direction">Earliest to latest, row by row</div>
-  <div class="terms" bind:this={grid} role="group" aria-label="Presidential terms" aria-describedby={id}>
-    {#each terms as term (term)}
-      {@const [first, last] = selection ?? [firstPick, undefined]}
-      {@const selected = first !== undefined && term >= first && term <= (last ?? first)}
-      {@const correct = revealedRange && term >= revealedRange[0] && term <= revealedRange[1]}
-      <button
-        type="button"
-        class:selected
-        class:correct
-        class:revealed={revealedRange}
-        disabled={Boolean(revealedRange)}
-        tabindex={focusedTerm === term ? 0 : -1}
-        aria-label="Term {term + 1}{correct ? ', part of the correct answer' : ''}"
-        aria-pressed={selected}
-        onfocus={() => focusedTerm = term}
-        onclick={() => pick(term)}
-        onkeydown={event => navigate(event, term)}
-      >
-        <span aria-hidden="true">{term === first && term === last ? '1–2' : term === first ? '1' : term === last ? '2' : ''}</span>
-      </button>
-    {/each}
-  </div>
-  <p class="selection-status" aria-live="polite">
-    {#if revealedRange}
-      <span class="answer-key" aria-hidden="true"></span> Correct terms
+<section class="picker" aria-labelledby={headingId}>
+  {#if correctTerms}
+    <h2 id={headingId}>Correct terms</h2>
+    <ul class="term-grid correct" aria-label="Correct terms">
+      {#each correctTerms as term (term.index)}
+        <li>{term.label}</li>
+      {/each}
+    </ul>
+  {:else if period}
+    <header>
+      <h2 id={headingId} bind:this={heading} tabindex="-1">{periodLabel(period)}</h2>
+      <button class="text-button" type="button" onclick={() => changePeriod()}>← All periods</button>
+    </header>
+    <p class="instructions" aria-live="polite">
       {#if selection}
-        <span class="guess-key" aria-hidden="true"></span> Your selection
+        Range selected. Pick another block to start a new range.
+      {:else if first !== undefined}
+        Pick the last term. For one term, pick the same block again.
+      {:else}
+        Pick the first term, then the last.
       {/if}
-    {:else if selection}
-      {selection[1] - selection[0] + 1} {selection[0] === selection[1] ? 'term' : 'terms'} selected. Pick a block to start over.
-    {:else if firstPick !== undefined}
-      First block picked. Pick the last block.
-    {/if}
-  </p>
-</div>
+    </p>
+    <div class="term-grid" role="group" aria-label="Presidential terms">
+      {#each period.terms as term (term.index)}
+        {@const selected = first !== undefined && term.index >= first && term.index <= (last ?? first)}
+        <button
+          type="button"
+          class:selected
+          aria-pressed={selected}
+          onclick={() => pick(term.index)}
+        >
+          {term.label}
+        </button>
+      {/each}
+    </div>
+  {:else}
+    <h2 id={headingId} bind:this={heading} tabindex="-1">Choose a period</h2>
+    <div class="period-grid" role="group" aria-label="Periods">
+      {#each periods as item (item.start)}
+        <button type="button" onclick={() => changePeriod(item)}>
+          {periodLabel(item)} <span aria-hidden="true">›</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  {#if first !== undefined}
+    <div class="pins">
+      <div class="pin-dates" aria-live="polite">
+        <span><small>{revealedRange ? 'Your first term' : 'First term'}</small>{presidentialTerms[first].label}</span>
+        {#if last !== undefined}
+          <span><small>{revealedRange ? 'Your last term' : 'Last term'}</small>{presidentialTerms[last].label}</span>
+        {/if}
+      </div>
+      {#if !revealedRange}
+        <button class="text-button" type="button" onclick={clear}>Clear</button>
+      {/if}
+    </div>
+  {/if}
+</section>
 
 <style>
-  .picker { margin-top: .75rem; }
-  .timeline-direction {
+  .picker {
+    margin-top: .8rem;
+    padding: .8rem;
+    border: 1px solid #c6d1cd;
+    border-top: 3px solid #335c70;
+    border-radius: .65rem;
+    background: #f5f5ed;
+    color: #183b4b;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+  h2 { margin: 0 0 .55rem; font: 600 1.22rem/1.15 Georgia, serif; }
+  header h2 { margin: 0; font-variant-numeric: lining-nums tabular-nums; }
+  h2:focus { outline: none; }
+  .instructions { margin: .4rem 0 .6rem; color: #3d575d; font-size: .82rem; line-height: 1.35; }
+  .period-grid, .term-grid { display: grid; gap: .35rem; }
+  .period-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.4rem), 1fr)); }
+  .term-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); }
+  .period-grid button, .term-grid button, .correct li {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: .4rem .48rem;
+    border: 1px solid #8da3ad;
+    border-radius: .35rem;
+    background: #fefdf8;
+    color: inherit;
+    font: 600 .86rem/1.2 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  button { cursor: pointer; }
+  .period-grid button {
     display: flex;
     align-items: center;
-    gap: .5rem;
-    margin-bottom: .4rem;
-    color: #4b625b;
-    font-size: .78rem;
-    font-weight: 650;
+    justify-content: space-between;
+    gap: .2rem;
+    border-color: #acbec5;
+    background: #e7eff1;
+    font: 600 .95rem/1.2 Georgia, serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    text-align: left;
   }
-  .timeline-direction::after {
-    content: '';
-    flex: 1;
-    border-top: 1px solid #a6b8b0;
+  .period-grid button span { font-size: 1.2rem; line-height: .8; }
+  .period-grid button:hover { background: #d5e4e9; border-color: #335c70; }
+  .term-grid button:hover { background: #e7eef0; border-color: #335c70; }
+  .term-grid button {
+    border-left: 3px solid #8da3ad;
+    text-align: left;
   }
-  .terms {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(1.75rem, 1fr));
-    gap: .25rem;
+  .term-grid button.selected, .term-grid button.selected:hover {
+    border-color: #335c70;
+    background: #dceaf0;
+    box-shadow: inset 0 0 0 1px #335c70;
   }
-  button {
+  ul.correct { margin: 0; padding: 0; list-style: none; }
+  .correct li {
     display: grid;
     place-items: center;
-    min-width: 0;
-    min-height: 1.75rem;
-    padding: 0;
-    border: 1px solid #a6b8b0;
-    border-radius: .3rem;
-    background: #e9efeb;
-    color: #173c33;
-    font: 750 .7rem/1 system-ui, sans-serif;
-    cursor: pointer;
-    touch-action: manipulation;
+    border-color: #286352;
+    background: #e2efe7;
+    color: #174e3e;
   }
-  button:enabled:hover { border-color: #316f60; background: #dbe9e1; }
-  button.selected, button.selected:hover { border-color: #316f60; background: #b6d9cb; }
-  button:focus-visible { z-index: 1; outline: 2px solid #173c33; outline-offset: 1px; }
-  button.revealed { opacity: 1; cursor: default; }
-  button.revealed.selected { border: 2px dashed #385971; background: #fffefa; }
-  button.revealed.correct, .answer-key { background: #1e6050; color: white; }
-  button.revealed.correct.selected { border-color: white; }
-  .instructions, .selection-status {
-    margin: 0 0 .4rem;
-    color: #354f46;
-    font-size: .82rem;
-    line-height: 1.35;
+  .pins {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .45rem;
+    margin-top: .65rem;
+    padding-top: .52rem;
+    border-top: 1px solid #c6d1cd;
   }
-  .selection-status { margin: .55rem 0 0; }
-  .selection-status:empty { margin: 0; }
-  .answer-key, .guess-key {
-    display: inline-block;
-    width: .75rem;
-    height: .75rem;
-    box-sizing: border-box;
-    border-radius: .15rem;
-    vertical-align: -.06rem;
+  .pin-dates { display: flex; flex-wrap: wrap; gap: .35rem .9rem; }
+  .pin-dates span { padding-left: .4rem; border-left: 2px solid #a04b32; font-size: .85rem; font-weight: 650; }
+  .pin-dates small { display: block; font-size: .7rem; font-weight: 600; }
+  .text-button {
+    min-height: 2rem;
+    padding: .25rem .35rem;
+    border: 0;
+    background: transparent;
+    color: #244f62;
+    font: 650 .8rem system-ui, sans-serif;
+    white-space: nowrap;
   }
-  .guess-key { margin-left: .6rem; border: 2px dashed #385971; }
+  .text-button:hover { text-decoration: underline; }
+  button:focus-visible { outline: 2px solid #173c33; outline-offset: 1px; }
 </style>

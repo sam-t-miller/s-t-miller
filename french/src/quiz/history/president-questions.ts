@@ -10,7 +10,17 @@ export const presidents: Category = {
 export type PresidentMode = 'name' | 'years';
 export type PresidentialTermRange = readonly [first: number, last: number];
 
-export const presidentialTermCount = presidencies.reduce((total, presidency) => total + (presidency.termsServed ?? 1), 0);
+const termStarts = presidencies.flatMap(({ start, laterTermStarts = [] }) => [start, ...laterTermStarts]);
+export const presidentialTerms = termStarts.map((start, index) => {
+  const end = termStarts[index + 1];
+  const startYear = Number(start.slice(-4));
+  const endYear = end ? Number(end.slice(-4)) : undefined;
+  // Use months when a year alone would hide a partial term's span.
+  const label = end && endYear === startYear
+    ? `${start.split(' ')[1]}–${end.split(' ')[1]} ${startYear}`
+    : `${startYear}–${endYear ?? 'present'}`;
+  return { index, startYear, endYear, label };
+});
 
 function surname(name: string) {
   return name.endsWith('Van Buren') ? 'Van Buren' : name.split(' ').at(-1)!;
@@ -28,13 +38,14 @@ function nameAnswers({ name, aliases = [] }: Presidency): [string, ...string[]] 
 
 let nextTerm = 0;
 export const presidentQuestions = presidencies.flatMap((presidency, index): Question[] => {
-  const { name, start, tenure, events, termsServed = 1 } = presidency;
+  const { name, start, tenure, events, laterTermStarts = [] } = presidency;
   const end = presidencies[index + 1]?.start ?? 'present';
   const firstYear = start.slice(-4);
   const lastYear = end === 'present' ? end : end.slice(-4);
   const years = firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`;
-  const termRange: PresidentialTermRange = [nextTerm, nextTerm + termsServed - 1];
-  nextTerm += termsServed;
+  const lastTerm = nextTerm + laterTermStarts.length;
+  const termRange: PresidentialTermRange = [nextTerm, lastTerm];
+  nextTerm = lastTerm + 1;
   const id = `president-${start.replaceAll(' ', '-').toLowerCase()}`;
   return [
     {

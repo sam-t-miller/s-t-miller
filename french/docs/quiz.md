@@ -114,15 +114,15 @@ exclude the reverse of a question already drawn in the round.
   when it identifies one person across the whole catalog. Use a full name
   for shared surnames, including W or HW to distinguish the two Bushes.
 - **President to years** gives a name and three events from that presidency.
-  Pick the first and last blocks on the unlabeled timeline. Pick the same
-  block twice for one term. Consecutive and partial terms each get a block.
-  Checking the answer reveals the correct blocks and years.
+  Choose a period, then pick the first and last dated term blocks. Switch
+  periods if the terms span two periods, or pick the same block twice for
+  one term. Checking the answer shows the correct terms and years.
 
 Each entry in `src/quiz/history/presidents.ts` covers one continuous period
 in office. Cleveland and Trump each have two entries with distinct clues.
 The next president’s start date closes the preceding entry. Progress uses
 the start date and direction, so adding a successor preserves earlier IDs.
-The term counts follow the [Senate's inaugural history](https://www.inaugural.senate.gov/past-inaugural-ceremonies/).
+The boundaries between consecutive terms follow the [Senate's inaugural history](https://www.inaugural.senate.gov/past-inaugural-ceremonies/).
 
 Dates follow the [National Archives list](https://www.archives.gov/research/census/presidents)
 with succession dated to the predecessor’s death where the oath came later,
