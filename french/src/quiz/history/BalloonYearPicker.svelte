@@ -4,7 +4,7 @@
   const min = historyYears[0];
   const max = historyYears[historyYears.length - 1];
   const span = max - min;
-  const markings = [max, 1975, 1925, 1875, 1825, min].filter(year => year >= min && year <= max);
+  const markings = Array.from({ length: 5 }, (_, tick) => Math.round(max - tick * span / 4));
   const decades = new Map<number, number[]>();
   for (const year of historyYears) {
     const decade = Math.floor(year / 10) * 10;
@@ -152,7 +152,7 @@
   .toolbar button { min-width: 2.75rem; font: bold 1.25rem system-ui, sans-serif; }
   .toolbar button:disabled { opacity: .45; cursor: default; }
   .toolbar button:active:not(:disabled) { background: #e6d4aa; }
-  .toolbar select { min-width: 0; max-width: 50%; margin-left: auto; font: 650 .75rem system-ui, sans-serif; }
+  .toolbar select { min-width: 0; max-width: 50%; margin-left: auto; font: 650 1rem system-ui, sans-serif; }
   .sky {
     position: relative;
     height: clamp(8.75rem, 23dvh, 11rem);
@@ -234,5 +234,6 @@
   .basket { position: absolute; inset: 86% 28% 0; background: #a07649; border: 1px solid #593e32; border-radius: 2px 2px 4px 3px; }
   p { margin: .25rem .35rem; font: .73rem/1.2 system-ui, sans-serif; }
   :focus-visible { outline: 2px solid #9d412e; outline-offset: -2px; }
+  @media (max-height: 620px) { .sky { height: 7.75rem; } }
   @media (prefers-reduced-motion: reduce) { .altitude { transition: none; } }
 </style>

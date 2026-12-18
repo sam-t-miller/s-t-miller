@@ -273,12 +273,14 @@
   strong { background: #ffe2a7; padding: 0 .2em; }
   p:not(:empty), h2 { margin-bottom: 1.1rem; }
   h2 { font-size: 1.7rem; }
-  @media (max-height: 700px), (max-width: 380px) {
+  @media (max-height: 760px), (max-width: 380px) {
     main { padding-top: .2rem; }
     nav { margin-bottom: .25rem; }
-    .masthead { margin: .55rem 0; }
-    .headline { padding-block: .55em; }
-    .answer { margin-top: .85rem; }
+    .masthead { margin: .5rem 0; }
+    .masthead img { width: 3rem; }
+    h1 { font-size: clamp(1.42rem, 6.4vw, 1.8rem); }
+    .headline { padding-block: .5em; }
+    .answer { margin-top: .65rem; }
     form { gap: .6rem; }
   }
   @media (max-width: 40rem), (pointer: coarse) {
