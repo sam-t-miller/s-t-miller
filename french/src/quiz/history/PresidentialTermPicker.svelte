@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { presidentialTerms, type PresidentialTermRange } from './president-questions';
-  import whiteHouseInk from './white-house-ink.png';
 
   let { selection = $bindable(), revealedRange }: {
     selection: PresidentialTermRange | undefined;
@@ -26,6 +25,20 @@
   const step = $derived(first === undefined ? 23 : 30);
   const activeIndex = $derived(Math.round(position));
   const activeTerm = $derived(presidentialTerms[activeIndex]);
+  const scene = $derived(activeTerm.startYear < 1840 ? 'sail'
+    : activeTerm.startYear < 1880 ? 'rail'
+    : activeTerm.startYear < 1920 ? 'telegraph'
+    : activeTerm.startYear < 1945 ? 'radio'
+    : activeTerm.startYear < 1960 ? 'globe'
+    : activeTerm.startYear < 1975 ? 'rocket'
+    : activeTerm.startYear < 2000 ? 'satellite' : 'network');
+  const sceneLabel = $derived(scene === 'sail' ? 'Age of sail'
+    : scene === 'rail' ? 'Railroad expansion'
+    : scene === 'telegraph' ? 'Telegraph era'
+    : scene === 'radio' ? 'Radio age'
+    : scene === 'globe' ? 'Postwar world'
+    : scene === 'rocket' ? 'Space age'
+    : scene === 'satellite' ? 'Satellite age' : 'Connected world');
   const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
   const era = $derived(eras.findLast(item => item.index <= activeIndex)?.index ?? 0);
 
@@ -62,7 +75,7 @@
   function release(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
     const cancelled = event.type !== 'pointerup';
-    const momentum = event.timeStamp - gesture.time < 90 ? Math.max(-7, Math.min(7, gesture.speed * 120)) : 0;
+    const momentum = event.timeStamp - gesture.time < 90 ? Math.max(-8, Math.min(8, gesture.speed * 150)) : 0;
     const distance = cancelled ? 0 : gesture.moved ? momentum : gesture.angle / step;
     gesture = undefined;
     dragging = false;
@@ -160,7 +173,37 @@
       <div class="rim" aria-hidden="true">
         <div class="seal">
           <span>★　★　★</span>
-          <img src={whiteHouseInk} alt="" draggable="false" />
+          <svg class="scene" viewBox="0 0 120 82" role="img" aria-label={sceneLabel}>
+            <path d="M10 70H110M22 72Q60 66 98 72" />
+            {#if scene === 'sail'}
+              <path d="M31 57H91L82 66H42ZM59 16V56M59 20L34 50H58ZM64 26L86 49H64ZM63 30L76 46H63Z" />
+              <path d="M25 73q7-5 14 0t14 0 14 0 14 0 14 0" />
+            {:else if scene === 'rail'}
+              <path d="M22 54H87L98 64H16ZM33 54V35H72L85 54M39 35V25H63L72 35M46 25V16H59V25M27 64L20 72M87 64L94 72M12 74L106 68M19 77L101 71M47 41H57M63 41H72" />
+            {:else if scene === 'telegraph'}
+              <path d="M59 15V69M31 69H87M43 33H75M37 45H81M47 20L59 14 71 20M33 30L41 26M85 30L77 26M31 53L22 57M87 53L96 57" />
+              <circle cx="59" cy="15" r="3" />
+            {:else if scene === 'radio'}
+              <path d="M26 35L91 20M32 33V65H91V31ZM41 42H68V60H41ZM76 42A4 4 0 1 0 76 42.1M87 41V59M38 29V23M48 26V21M59 24V18" />
+              <path d="M45 47L51 44 57 47 63 44" />
+            {:else if scene === 'globe'}
+              <circle cx="60" cy="42" r="27" />
+              <path d="M34 42H86M60 15Q39 42 60 69M60 15Q81 42 60 69M42 26Q60 33 78 26M42 58Q60 51 78 58M60 69V77M47 78H73M24 71H96" />
+            {:else if scene === 'rocket'}
+              <path d="M59 14Q83 31 69 58L60 67 50 58Q36 32 59 14ZM49 44L35 49 42 63 53 56M70 44L84 49 77 63 66 56M55 68L53 77 60 72 67 77 65 68" />
+              <circle cx="60" cy="38" r="5" />
+              <path d="M30 70L34 65M90 70L86 65M22 38H29M91 38H98" />
+            {:else if scene === 'satellite'}
+              <path d="M54 37L67 50M60 31L73 44M50 40L41 49 50 58 59 49ZM64 52L73 43 82 52 73 61ZM60 44L70 34M49 35Q60 21 75 23M42 29Q59 12 80 16" />
+              <circle cx="61" cy="45" r="5" />
+            {:else}
+              <circle cx="60" cy="43" r="8" />
+              <circle cx="31" cy="25" r="5" /><circle cx="89" cy="25" r="5" />
+              <circle cx="30" cy="63" r="5" /><circle cx="90" cy="63" r="5" />
+              <path d="M36 28L54 39M84 28L66 39M36 60L54 47M84 60L66 47M60 15V32M60 54V73M22 43H51M69 43H98" />
+            {/if}
+          </svg>
+          <small class="scene-caption">{sceneLabel} · {activeTerm.startYear}</small>
         </div>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
@@ -263,15 +306,16 @@
     display: grid;
     align-content: start;
     justify-items: center;
-    gap: .12rem;
-    padding-top: .2rem;
+    gap: .02rem;
+    padding-top: .18rem;
     border: 3px double #95603a;
     border-radius: 50% 48% 51% 49%;
     background: #f2dbab;
     color: var(--red);
     font-size: .65rem;
   }
-  .seal img { width: 70%; transform: rotate(-4deg); }
+  .scene { width: 73%; height: 47%; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; rotate: -2deg; }
+  .scene-caption { font: bold clamp(.36rem, 1.6vw, .49rem)/1 Georgia, serif; text-align: center; text-transform: uppercase; letter-spacing: .035em; }
   .pointer {
     position: absolute;
     top: 0;

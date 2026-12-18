@@ -138,9 +138,13 @@ test('History random narrows the last-term choices and can change the first pick
   const rim = (await firstWheel.boundingBox())!;
   await page.mouse.move(rim.x + rim.width / 2, rim.y + 10);
   await page.mouse.down();
-  await page.mouse.move(rim.x + rim.width / 5, rim.y + 38, { steps: 10 });
+  await page.mouse.move(rim.x + rim.width / 5, rim.y + 38, { steps: 5 });
+  const beforeRelease = Number(await firstWheel.getAttribute('aria-valuenow'));
   await page.mouse.up();
+  const afterRelease = Number(await firstWheel.getAttribute('aria-valuenow'));
+  expect(afterRelease).toBeGreaterThan(beforeRelease);
   await expect(firstWheel).not.toHaveAttribute('aria-valuetext', '1789–1793');
+  await expect(firstWheel.locator('.scene')).toHaveAttribute('aria-label', /Age of sail|Railroad expansion/);
 
   await page.getByRole('combobox', { name: 'Jump to era' }).selectOption({ label: '1789–1824' });
   await firstWheel.press('Home');
