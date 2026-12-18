@@ -9,7 +9,7 @@
   } = $props();
 
   const headingId = $props.id();
-  const hintId = headingId + "-hint";
+  const hintId = headingId + '-hint';
   const finalIndex = presidentialTerms.length - 1;
   const eras = [1789, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000].map(year => ({
     year,
@@ -23,7 +23,7 @@
 
   const min = $derived(first ?? 0);
   const max = $derived(first === undefined ? finalIndex : Math.min(first + 5, finalIndex));
-  const step = $derived(first === undefined ? 19 : 28);
+  const step = $derived(first === undefined ? 23 : 30);
   const activeIndex = $derived(Math.round(position));
   const activeTerm = $derived(presidentialTerms[activeIndex]);
   const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
@@ -213,7 +213,7 @@
     -webkit-tap-highlight-color: transparent;
     cursor: pointer;
   }
-  select { min-height: 2.25rem; max-width: 58%; }
+  select { min-height: 2.25rem; max-width: 58%; font-size: 1rem; }
   .arrow { min-width: 2.75rem; min-height: 2.75rem; border-color: transparent; background: transparent; font-size: 1.18rem; }
   .toolbar button { min-height: 2.25rem; }
   button:disabled { opacity: .45; cursor: default; }
