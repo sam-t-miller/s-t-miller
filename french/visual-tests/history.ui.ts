@@ -110,8 +110,13 @@ test('the balloon flies with a touch drag and supports one-year adjustment', asy
   const touch = await context.newCDPSession(page);
   const x = Math.round(rect.x + rect.width * .61);
   const y = Math.round(rect.y + rect.height / 2);
+  const canopy = balloon.locator('.balloon');
+  const { x: startX } = (await canopy.boundingBox())!;
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 25 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 45, y }] });
+  await expect.poll(async () => (await canopy.boundingBox())!.x).toBeGreaterThan(startX + 30);
+  await expect(balloon).toHaveAttribute('aria-valuenow', String(initialHistoryYear));
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 45, y: y - 25 }] });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const flownYear = Number(await balloon.getAttribute('aria-valuenow'));
   expect(flownYear).toBeGreaterThan(initialHistoryYear);

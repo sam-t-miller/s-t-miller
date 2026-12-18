@@ -19,7 +19,11 @@
     surface?: HTMLDivElement;
   } = $props();
   let dragging = $state(false);
-  let drag: { id: number; y: number; x: number; year: number; moved: boolean; height: number } | undefined;
+  let horizontalPosition = $state(.61);
+  let drag: {
+    id: number; y: number; x: number; year: number; moved: boolean;
+    height: number; width: number; balloonX: number; fine: boolean;
+  } | undefined;
 
   function move(value: number) {
     year = Math.min(max, Math.max(min, Math.round(value)));
@@ -29,7 +33,10 @@
     if (!event.isPrimary || event.button !== 0) return;
     const rect = surface!.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
-    drag = { id: event.pointerId, x, y: event.clientY, year, moved: false, height: rect.height };
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY, year, moved: false,
+      height: rect.height, width: rect.width, balloonX: horizontalPosition, fine: x > .76,
+    };
     surface!.setPointerCapture(event.pointerId);
     if (x < .36) {
       const height = (event.clientY - rect.top) / rect.height;
@@ -41,9 +48,17 @@
   function fly(event: PointerEvent) {
     if (drag?.id !== event.pointerId) return;
     const delta = drag.y - event.clientY;
-    if (!drag.moved && Math.abs(delta) < 3) return;
+    const sideways = event.clientX - drag.x;
+    if (!drag.moved && Math.hypot(sideways, delta) < 3) return;
     drag.moved = dragging = true;
-    const speed = drag.x > .76 ? 24 : span / .68;
+    const nextX = drag.balloonX + sideways / drag.width;
+    const edge = 24 / drag.width;
+    horizontalPosition = Math.max(edge, Math.min(1 - edge, nextX));
+    if (horizontalPosition !== nextX) {
+      drag.x = event.clientX;
+      drag.balloonX = horizontalPosition;
+    }
+    const speed = drag.fine ? 24 : span / .68;
     const target = drag.year + delta / drag.height * speed;
     move(target);
     if (target < min || target > max) {
@@ -100,6 +115,7 @@
     aria-valuemin={min}
     aria-valuemax={max}
     aria-valuenow={year}
+    style:--balloon-x={`${horizontalPosition * 100}%`}
     style:--altitude={`${12 + 68 * (max - year) / span}%`}
     onpointerdown={grab}
     onpointermove={fly}
@@ -116,6 +132,8 @@
       {/each}
     </div>
     <div class="altitude" aria-hidden="true">
+      <div class="guide"></div>
+      <div class="ruler-dot"></div>
       <div class="balloon">
         <div class="canopy"></div>
         <div class="rigging"></div>
@@ -154,6 +172,7 @@
   .toolbar button:active:not(:disabled) { background: #e6d4aa; }
   .toolbar select { min-width: 0; max-width: 50%; margin-left: auto; font: 650 1rem system-ui, sans-serif; }
   .sky {
+    --ruler-x: clamp(3.1rem, 23%, 4.4rem);
     position: relative;
     height: clamp(8.75rem, 23dvh, 11rem);
     overflow: hidden;
@@ -186,7 +205,7 @@
   }
   .ruler {
     position: absolute;
-    left: clamp(3.1rem, 23%, 4.4rem);
+    left: var(--ruler-x);
     top: 12%;
     height: 68%;
     border-left: 1px solid #42645b;
@@ -202,16 +221,20 @@
   .altitude {
     position: absolute;
     top: var(--altitude);
-    left: clamp(3.1rem, 23%, 4.4rem);
-    right: 39%;
+    inset-inline: 0;
     height: 0;
-    border-top: 1px dashed #88392e;
+    pointer-events: none;
     transition: top 160ms cubic-bezier(.2,.7,.2,1);
   }
-  .altitude::before {
-    content: '';
+  .guide {
     position: absolute;
-    left: -3px;
+    left: min(var(--ruler-x), var(--balloon-x));
+    right: calc(100% - max(var(--ruler-x), var(--balloon-x)));
+    border-top: 1px dashed #88392e;
+  }
+  .ruler-dot {
+    position: absolute;
+    left: calc(var(--ruler-x) - 3px);
     top: -4px;
     width: 7px;
     height: 7px;
@@ -219,7 +242,7 @@
     border-radius: 48% 52% 43% 49%;
   }
   .dragging .altitude { transition: none; }
-  .balloon { position: absolute; right: 0; top: 0; translate: 50% -45%; width: 2.4rem; height: 3.4rem; }
+  .balloon { position: absolute; left: var(--balloon-x); top: 0; translate: -50% -45%; width: 2.4rem; height: 3.4rem; }
   .canopy {
     position: absolute;
     inset: 0 0 25%;
