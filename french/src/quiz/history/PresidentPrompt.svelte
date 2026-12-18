@@ -5,7 +5,7 @@
   let { question }: { question: Question } = $props();
 </script>
 
-<div id="prompt">
+<div id="prompt" tabindex="-1">
   {#if question.presidentMode === 'name'}
     <img src={whiteHouse} alt="" />
     <h1>Who was the US president?</h1>
@@ -18,8 +18,6 @@
         <li>{clue.text}</li>
       {/each}
     </ul>
-    <p>Which years was this president in office?
-      {#if question.answer.accepted[0].endsWith('present')}Use “present” as the end year.{/if}</p>
   {/if}
 </div>
 

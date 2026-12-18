@@ -3,10 +3,12 @@
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
-  import { gradeTypedAnswer } from './grade';
+  import { gradeQuestion, gradeTypedAnswer } from './grade';
   import { countryNames, finderId } from './country-regions';
   import { createQuizProgress } from './progress-storage';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
+  import type { PresidentialTermRange } from './history/president-questions';
   import { historyId } from './history/questions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
@@ -36,6 +38,7 @@
   let score = $state(0);
   let finished = $state(initialQuestions.length === 0);
   let response = $state('');
+  let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let attempted = false;
   let input = $state<HTMLInputElement>();
@@ -48,6 +51,7 @@
     score = 0;
     finished = questions.length === 0;
     response = '';
+    termSelection = undefined;
     result = undefined;
     attempted = false;
     found = [];
@@ -61,12 +65,15 @@
     }
     current++;
     response = '';
+    termSelection = undefined;
     result = undefined;
     attempted = false;
     found = [];
     miss = null;
     await tick();
-    input?.focus();
+    const next = questions[current];
+    if (next.kind === 'typed' && next.question.termRange) document.getElementById('prompt')?.focus();
+    else input?.focus();
   }
 
   function submitTypedAnswer(event: SubmitEvent) {
@@ -76,7 +83,7 @@
       void advance();
       return;
     }
-    if (!response.trim()) {
+    if (!termSelection && !response.trim()) {
       result = 'revealed';
       if (!attempted) {
         attempted = true;
@@ -85,10 +92,9 @@
       return;
     }
 
-    const answer = question.kind === 'history'
-      ? { kind: 'typed' as const, accepted: [String(question.year)] as const }
-      : question.question.answer;
-    const correct = gradeTypedAnswer(answer, response);
+    const correct = question.kind === 'history'
+      ? gradeTypedAnswer({ kind: 'typed', accepted: [String(question.year)] }, response)
+      : gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
     if (correct) score++;
     if (!attempted) {
@@ -300,14 +306,26 @@
         </h1>
       {/if}
       <form onsubmit={submitTypedAnswer}>
-        <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder={question.question.presidentMode === 'years' ? 'YYYY–YYYY' : 'Type your answer'} />
+        {#if question.question.termRange}
+          {#key question.question.id}
+            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} />
+          {/key}
+        {:else}
+          <label for="answer">Your answer</label>
+          <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+        {/if}
         <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}Correct! The answer is {answerText()}.
           {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
           {:else if result === 'revealed'}The answer is {answerText()}.{/if}
         </p>
-        <button class="quiz-button quiz-submit" type="submit">{result ? current === questions.length - 1 ? 'See your score' : 'Next question' : 'Check answer'}</button>
+        <button class="quiz-button quiz-submit" type="submit">
+          {#if result}
+            {current === questions.length - 1 ? 'See your score' : 'Next question'}
+          {:else}
+            {question.question.termRange && !termSelection ? 'Reveal answer' : 'Check answer'}
+          {/if}
+        </button>
       </form>
     </section>
   {/if}

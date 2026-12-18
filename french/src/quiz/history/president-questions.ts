@@ -8,6 +8,9 @@ export const presidents: Category = {
 };
 
 export type PresidentMode = 'name' | 'years';
+export type PresidentialTermRange = readonly [first: number, last: number];
+
+export const presidentialTermCount = presidencies.reduce((total, presidency) => total + (presidency.termsServed ?? 1), 0);
 
 function surname(name: string) {
   return name.endsWith('Van Buren') ? 'Van Buren' : name.split(' ').at(-1)!;
@@ -23,18 +26,15 @@ function nameAnswers({ name, aliases = [] }: Presidency): [string, ...string[]] 
   return answers;
 }
 
-function yearAnswers(start: string, end: string): [string, ...string[]] {
-  const from = start.slice(-4);
-  const to = end === 'present' ? end : end.slice(-4);
-  const range = `${from}–${to}`;
-  if (from === to) return [from, range, `${from} to ${to}`];
-  if (to === 'present') return [range, `${from} to present`, `${from}–now`, `${from} to now`];
-  return [range, `${from} to ${to}`];
-}
-
+let nextTerm = 0;
 export const presidentQuestions = presidencies.flatMap((presidency, index): Question[] => {
-  const { name, start, tenure, events } = presidency;
+  const { name, start, tenure, events, termsServed = 1 } = presidency;
   const end = presidencies[index + 1]?.start ?? 'present';
+  const firstYear = start.slice(-4);
+  const lastYear = end === 'present' ? end : end.slice(-4);
+  const years = firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`;
+  const termRange: PresidentialTermRange = [nextTerm, nextTerm + termsServed - 1];
+  nextTerm += termsServed;
   const id = `president-${start.replaceAll(' ', '-').toLowerCase()}`;
   return [
     {
@@ -48,7 +48,8 @@ export const presidentQuestions = presidencies.flatMap((presidency, index): Ques
         { kind: 'text', id: 'name', text: tenure ? `${name} · ${tenure}` : name },
         ...events.map((text, i) => ({ kind: 'text' as const, id: `event-${i}`, text })),
       ],
-      answer: { kind: 'typed', accepted: yearAnswers(start, end) },
+      termRange,
+      answer: { kind: 'typed', accepted: [years] },
     },
   ];
 });

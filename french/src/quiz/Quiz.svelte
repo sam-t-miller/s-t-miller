@@ -4,7 +4,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { createQuizProgress } from './progress-storage';
-  import { gradeTypedAnswer } from './grade';
+  import { gradeQuestion } from './grade';
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
@@ -20,6 +20,8 @@
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
+  import type { PresidentialTermRange } from './history/president-questions';
   import presidentsPatch from './patches/presidents.svg';
   import newspaperPatch from './patches/newspaper.svg';
 
@@ -53,6 +55,7 @@
   let attempted = false;
   let input = $state<HTMLInputElement>();
   let response = $state('');
+  let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let started = $state(false);
   const playing = $derived(started && !finished);
@@ -100,6 +103,7 @@
     attempted = false;
     result = undefined;
     response = '';
+    termSelection = undefined;
     started = true;
   }
 
@@ -108,7 +112,7 @@
     randomSession = true;
   }
 
-  function submit(event: SubmitEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (result) {
       if (current === questions.length - 1) {
@@ -118,12 +122,16 @@
         attempted = false;
         result = undefined;
         response = '';
-        input?.focus({ preventScroll: true });
+        termSelection = undefined;
+        await tick();
+        if (question.termRange) document.getElementById('prompt')?.focus({ preventScroll: true });
+        else input?.focus({ preventScroll: true });
       }
       return;
     }
 
-    const correct = gradeTypedAnswer(question.answer, response);
+    const guess = question.termRange ? termSelection : response.trim() || undefined;
+    const correct = guess !== undefined && gradeQuestion(question, guess);
     // Editing after the answer is shown is practice, not another attempt.
     if (!attempted) {
       attempted = true;
@@ -131,7 +139,7 @@
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
-    result = !response.trim() ? 'revealed' : correct ? 'correct' : 'incorrect';
+    result = guess === undefined ? 'revealed' : correct ? 'correct' : 'incorrect';
     if (result === 'incorrect') {
       input?.focus({ preventScroll: true });
       input?.select();
@@ -274,6 +282,9 @@
           <div class="question-copy">
             <p class="progress">Question {current + 1} of {questions.length}</p>
             <PresidentPrompt {question} />
+            {#if question.termRange}
+              <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} />
+            {/if}
           </div>
         {/key}
       {:else}
@@ -301,20 +312,22 @@
           </h1>
         </div>
       {/if}
-      <form onsubmit={submit}>
-        <label for="answer">Your answer</label>
-        <input
-          id="answer"
-          bind:this={input}
-          bind:value={response}
-          oninput={() => result = undefined}
-          readonly={result === 'correct'}
-          aria-describedby="prompt feedback"
-          aria-invalid={result === 'incorrect'}
-          autocomplete="off"
-          spellcheck="false"
-          placeholder={question.presidentMode === 'years' ? 'YYYY–YYYY' : question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
-        />
+      <form onsubmit={submit} class:term-form={question.termRange}>
+        {#if !question.termRange}
+          <label for="answer">Your answer</label>
+          <input
+            id="answer"
+            bind:this={input}
+            bind:value={response}
+            oninput={() => result = undefined}
+            readonly={result === 'correct'}
+            aria-describedby="prompt feedback"
+            aria-invalid={result === 'incorrect'}
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
+          />
+        {/if}
         <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}
             Correct! The answer is {question.answer.accepted[0]}.
@@ -328,7 +341,7 @@
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
-            <span>Check answer</span>
+            <span>{question.termRange && !termSelection ? 'Reveal answer' : 'Check answer'}</span>
             <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
               <path d="M3 12h17m-7-7 7 7-7 7" />
             </svg>
@@ -573,7 +586,7 @@
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-    .presidents .question-copy { overflow-y: auto; }
+    .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
     .visual-clue .flag { object-fit: contain; padding: 1rem; }
@@ -596,7 +609,8 @@
         column-gap: .65rem;
         padding: .75rem;
       }
-      form label, .quiz-submit span {
+      form.term-form { display: block; }
+      form label, form:not(.term-form) .quiz-submit span {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -607,6 +621,7 @@
       button.quiz-submit { grid-area: 1 / 2; margin: 0; padding-inline: .75rem; font-size: .875rem; }
       #feedback { grid-column: 1 / -1; font-size: .85rem; }
       #feedback:not(:empty) { margin-top: .5rem; }
+      .term-form #feedback:not(:empty) { margin: 0 0 .5rem; }
     }
     @container (height < 22rem) {
       .playing header { display: none; }

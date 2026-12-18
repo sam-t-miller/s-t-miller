@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { gradeTypedAnswer } from '../grade';
+import { gradeQuestion, gradeTypedAnswer } from '../grade';
 import { chooseQuizQuestions } from '../questions';
 import { chooseRandomQuizQuestions } from '../random-questions';
-import { presidentQuestions } from './president-questions';
+import { presidentialTermCount, presidentQuestions } from './president-questions';
 
 const names = presidentQuestions.filter(q => q.presidentMode === 'name');
 const years = presidentQuestions.filter(q => q.presidentMode === 'years');
@@ -21,7 +21,6 @@ describe('US presidents', () => {
       expect(events.length).toBeLessThanOrEqual(5);
       expect(new Set(events.map(event => event.text)).size).toBe(events.length);
       expect(events.every(event => !/\d{4}/.test(event.text))).toBe(true);
-      expect(gradeTypedAnswer(question.answer, question.answer.accepted[0])).toBe(true);
     }
   });
 
@@ -50,17 +49,34 @@ describe('US presidents', () => {
     },
   );
 
-  it('grades exact years, including short, nonconsecutive and open presidencies', () => {
-    const matches = (guess: string) => years.filter(q => gradeTypedAnswer(q.answer, guess)).map(q => q.clues[0].text);
-    expect(matches('1841-1841')).toEqual(['William Henry Harrison']);
-    expect(matches('1881')).toEqual(['James A. Garfield']);
-    expect(matches('1885 – 1889')).toEqual(['Grover Cleveland · First presidency']);
-    expect(matches('1893 to 1897')).toEqual(['Grover Cleveland · Second presidency']);
-    expect(matches('2017—2021')).toEqual(['Donald Trump · First presidency']);
-    expect(matches('2025-present')).toEqual(['Donald Trump · Second presidency']);
-    for (const bad of ['1797-1789', '1789-1796', '1885-1897', '2025-2029', '1789']) {
-      expect(matches(bad)).toEqual([]);
+  it('covers the timeline continuously without overlapping terms', () => {
+    let nextTerm = 0;
+    for (const question of years) {
+      const [first, last] = question.termRange!;
+      expect(first).toBe(nextTerm);
+      expect(last).toBeGreaterThanOrEqual(first);
+      nextTerm = last + 1;
     }
+    expect(nextTerm).toBe(presidentialTermCount);
+    expect(presidentialTermCount).toBe(69);
+  });
+
+  it.each([
+    ['George Washington', [0, 1], '1789–1797'],
+    ['William Henry Harrison', [13, 13], '1841'],
+    ['Abraham Lincoln', [20, 21], '1861–1865'],
+    ['Grover Cleveland · First presidency', [28, 28], '1885–1889'],
+    ['Grover Cleveland · Second presidency', [30, 30], '1893–1897'],
+    ['Franklin D. Roosevelt', [42, 45], '1933–1945'],
+    ['Richard Nixon', [53, 54], '1969–1974'],
+    ['Donald Trump · First presidency', [66, 66], '2017–2021'],
+    ['Donald Trump · Second presidency', [68, 68], '2025–present'],
+  ] as const)('grades the term selection for %s', (name, range, dates) => {
+    const question = years.find(q => q.clues[0].text === name)!;
+    expect(gradeQuestion(question, range)).toBe(true);
+    expect(gradeQuestion(question, [range[0], range[1] + 1])).toBe(false);
+    expect(gradeQuestion(question, dates)).toBe(false);
+    expect(question.answer.accepted[0]).toBe(dates);
   });
 
   it('does not give away a later question by asking its reverse in the same round', () => {

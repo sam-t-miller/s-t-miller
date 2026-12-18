@@ -4,13 +4,14 @@ export interface Presidency {
   name: string;
   start: string;
   events: string[];
+  termsServed?: number; // Includes partial terms from succession, death, or resignation.
   aliases?: string[];
   tenure?: 'First presidency' | 'Second presidency';
 }
 
 export const presidencies: Presidency[] = [
   {
-    name: 'George Washington', start: '30 Apr 1789',
+    name: 'George Washington', start: '30 Apr 1789', termsServed: 2,
     events: [
       'Signed the charter for the first Bank of the United States.',
       'Declared neutrality in the war between France and Britain.',
@@ -26,7 +27,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Thomas Jefferson', start: '4 Mar 1801',
+    name: 'Thomas Jefferson', start: '4 Mar 1801', termsServed: 2,
     events: [
       'Bought the Louisiana Territory from France.',
       'Commissioned the Lewis and Clark expedition.',
@@ -34,7 +35,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'James Madison', start: '4 Mar 1809',
+    name: 'James Madison', start: '4 Mar 1809', termsServed: 2,
     events: [
       'Asked Congress to declare war on Britain.',
       'Ratified the Treaty of Ghent.',
@@ -42,7 +43,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'James Monroe', start: '4 Mar 1817',
+    name: 'James Monroe', start: '4 Mar 1817', termsServed: 2,
     events: [
       'Signed the Missouri Compromise.',
       'Acquired Florida from Spain under the Adams–Onís Treaty.',
@@ -58,7 +59,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Andrew Jackson', start: '4 Mar 1829',
+    name: 'Andrew Jackson', start: '4 Mar 1829', termsServed: 2,
     events: [
       'Signed the Indian Removal Act.',
       'Vetoed a new charter for the Second Bank of the United States.',
@@ -130,7 +131,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Abraham Lincoln', start: '4 Mar 1861',
+    name: 'Abraham Lincoln', start: '4 Mar 1861', termsServed: 2,
     events: [
       'Led the Union during the Civil War.',
       'Issued the Emancipation Proclamation.',
@@ -146,7 +147,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Ulysses S. Grant', start: '4 Mar 1869',
+    name: 'Ulysses S. Grant', start: '4 Mar 1869', termsServed: 2,
     events: [
       'Used federal power to prosecute the Ku Klux Klan.',
       'Signed the law establishing the Department of Justice.',
@@ -202,7 +203,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'William McKinley', start: '4 Mar 1897',
+    name: 'William McKinley', start: '4 Mar 1897', termsServed: 2,
     events: [
       'Led the country through the Spanish–American War.',
       'Signed the resolution annexing Hawaii.',
@@ -210,7 +211,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Theodore Roosevelt', start: '14 Sep 1901', aliases: ['Teddy Roosevelt'],
+    name: 'Theodore Roosevelt', start: '14 Sep 1901', termsServed: 2, aliases: ['Teddy Roosevelt'],
     events: [
       'Intervened to settle a major coal strike.',
       'Secured the right to build the Panama Canal.',
@@ -226,7 +227,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Woodrow Wilson', start: '4 Mar 1913',
+    name: 'Woodrow Wilson', start: '4 Mar 1913', termsServed: 2,
     events: [
       'Signed the Federal Reserve Act.',
       'Asked Congress to enter the First World War.',
@@ -242,7 +243,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Calvin Coolidge', start: '2 Aug 1923',
+    name: 'Calvin Coolidge', start: '2 Aug 1923', termsServed: 2,
     events: [
       'Signed the Indian Citizenship Act.',
       'Cut federal income tax rates.',
@@ -258,7 +259,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Franklin D. Roosevelt', start: '4 Mar 1933', aliases: ['Franklin Delano Roosevelt', 'FDR'],
+    name: 'Franklin D. Roosevelt', start: '4 Mar 1933', termsServed: 4, aliases: ['Franklin Delano Roosevelt', 'FDR'],
     events: [
       'Launched the New Deal.',
       'Signed the Social Security Act.',
@@ -266,7 +267,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Harry S. Truman', start: '12 Apr 1945',
+    name: 'Harry S. Truman', start: '12 Apr 1945', termsServed: 2,
     events: [
       'Authorised the use of atomic bombs against Japan.',
       'Signed the Marshall Plan to aid European recovery.',
@@ -274,7 +275,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Dwight D. Eisenhower', start: '20 Jan 1953', aliases: ['Dwight David Eisenhower'],
+    name: 'Dwight D. Eisenhower', start: '20 Jan 1953', termsServed: 2, aliases: ['Dwight David Eisenhower'],
     events: [
       'Signed legislation funding the interstate highway system.',
       'Sent troops to enforce school integration in Little Rock.',
@@ -290,7 +291,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Lyndon B. Johnson', start: '22 Nov 1963', aliases: ['Lyndon Baines Johnson', 'LBJ'],
+    name: 'Lyndon B. Johnson', start: '22 Nov 1963', termsServed: 2, aliases: ['Lyndon Baines Johnson', 'LBJ'],
     events: [
       'Signed the Civil Rights Act banning segregation in public accommodations.',
       'Launched Medicare and Medicaid.',
@@ -298,7 +299,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Richard Nixon', start: '20 Jan 1969', aliases: ['Richard M Nixon', 'Richard Milhous Nixon'],
+    name: 'Richard Nixon', start: '20 Jan 1969', termsServed: 2, aliases: ['Richard M Nixon', 'Richard Milhous Nixon'],
     events: [
       'Created the Environmental Protection Agency.',
       'Visited China to reopen diplomatic ties.',
@@ -322,7 +323,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Ronald Reagan', start: '20 Jan 1981', aliases: ['Ronald Wilson Reagan'],
+    name: 'Ronald Reagan', start: '20 Jan 1981', termsServed: 2, aliases: ['Ronald Wilson Reagan'],
     events: [
       'Signed major income tax cuts.',
       'Announced the Strategic Defense Initiative.',
@@ -339,7 +340,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Bill Clinton', start: '20 Jan 1993', aliases: ['William Clinton', 'William Jefferson Clinton'],
+    name: 'Bill Clinton', start: '20 Jan 1993', termsServed: 2, aliases: ['William Clinton', 'William Jefferson Clinton'],
     events: [
       'Signed the law implementing the North American Free Trade Agreement.',
       'Overhauled federal welfare benefits.',
@@ -347,7 +348,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'George W. Bush', start: '20 Jan 2001', aliases: ['George Walker Bush', 'W Bush', 'W'],
+    name: 'George W. Bush', start: '20 Jan 2001', termsServed: 2, aliases: ['George Walker Bush', 'W Bush', 'W'],
     events: [
       'Launched the war in Afghanistan after the September 11 attacks.',
       'Signed the No Child Left Behind Act.',
@@ -355,7 +356,7 @@ export const presidencies: Presidency[] = [
     ],
   },
   {
-    name: 'Barack Obama', start: '20 Jan 2009', aliases: ['Barack Hussein Obama'],
+    name: 'Barack Obama', start: '20 Jan 2009', termsServed: 2, aliases: ['Barack Hussein Obama'],
     events: [
       'Signed the Affordable Care Act.',
       'Authorised the raid that killed Osama bin Laden.',
