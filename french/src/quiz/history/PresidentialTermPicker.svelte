@@ -3,96 +3,182 @@
   import { presidentialTerms, type PresidentialTermRange } from './president-questions';
   import whiteHouseInk from './white-house-ink.png';
 
-  let {
-    selection = $bindable(),
-    revealedRange,
-  }: {
+  let { selection = $bindable(), revealedRange }: {
     selection: PresidentialTermRange | undefined;
     revealedRange?: PresidentialTermRange;
   } = $props();
 
-  const termsPerPage = 6;
-  const lastPage = Math.ceil(presidentialTerms.length / termsPerPage) - 1;
   const headingId = $props.id();
-  let page = $state(0);
+  const hintId = headingId + "-hint";
+  const finalIndex = presidentialTerms.length - 1;
+  const eras = [1789, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000].map(year => ({
+    year,
+    index: presidentialTerms.findIndex(term => term.startYear >= year),
+  }));
   let first = $state<number>();
-  let heading = $state<HTMLHeadingElement>();
-  const pageStart = $derived(page * termsPerPage);
-  const pageEnd = $derived(Math.min(pageStart + termsPerPage, presidentialTerms.length));
-  const years = $derived(`${presidentialTerms[pageStart].startYear}–${presidentialTerms[pageEnd - 1].endYear ?? 'present'}`);
-  const choices = $derived(first === undefined
-    ? presidentialTerms.slice(pageStart, pageEnd)
-    : presidentialTerms.slice(first, first + termsPerPage),
-  );
-  const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
+  let position = $state(0);
+  let dial = $state<HTMLDivElement>();
+  let dragging = $state(false);
+  let gesture: { id: number; angle: number; start: number; moved: boolean; time: number; speed: number } | undefined;
 
-  async function pick(term: number) {
-    if (first !== undefined) {
-      selection = [first, term];
-      return;
-    }
-    first = term;
+  const min = $derived(first ?? 0);
+  const max = $derived(first === undefined ? finalIndex : Math.min(first + 5, finalIndex));
+  const step = $derived(first === undefined ? 19 : 28);
+  const activeIndex = $derived(Math.round(position));
+  const activeTerm = $derived(presidentialTerms[activeIndex]);
+  const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
+  const era = $derived(eras.findLast(item => item.index <= activeIndex)?.index ?? 0);
+
+  function seek(index: number) {
+    const next = Math.max(min, Math.min(max, index));
+    if (Math.round(next) !== activeIndex) selection = undefined;
+    position = next;
+  }
+
+  function angleAt(event: PointerEvent) {
+    const rect = dial!.getBoundingClientRect();
+    return Math.atan2(event.clientX - rect.left - rect.width / 2, rect.bottom - event.clientY) * 180 / Math.PI;
+  }
+
+  function grab(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    const angle = angleAt(event);
+    gesture = { id: event.pointerId, angle, start: angle, moved: false, time: event.timeStamp, speed: 0 };
+    dial?.setPointerCapture(event.pointerId);
+  }
+
+  function spin(event: PointerEvent) {
+    if (gesture?.id !== event.pointerId) return;
+    const angle = angleAt(event);
+    if (!gesture.moved && Math.abs(angle - gesture.start) < 2.5) return;
+    const delta = (angle - gesture.angle) / step;
+    gesture.speed = gesture.speed * .45 - delta / Math.max(8, event.timeStamp - gesture.time) * .55;
+    gesture.time = event.timeStamp;
+    gesture.angle = angle;
+    gesture.moved = dragging = true;
+    seek(position - delta);
+  }
+
+  function release(event: PointerEvent) {
+    if (gesture?.id !== event.pointerId) return;
+    const cancelled = event.type !== 'pointerup';
+    const momentum = event.timeStamp - gesture.time < 90 ? Math.max(-7, Math.min(7, gesture.speed * 120)) : 0;
+    const distance = cancelled ? 0 : gesture.moved ? momentum : gesture.angle / step;
+    gesture = undefined;
+    dragging = false;
+    seek(Math.round(position + distance));
+  }
+
+  function onKey(event: KeyboardEvent) {
+    const keys: Record<string, number> = {
+      ArrowLeft: activeIndex - 1, ArrowDown: activeIndex - 1,
+      ArrowRight: activeIndex + 1, ArrowUp: activeIndex + 1,
+      PageUp: activeIndex + 6, PageDown: activeIndex - 6,
+      Home: min, End: max,
+    };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    seek(keys[event.key]);
+  }
+
+  async function lockFirst() {
+    first = activeIndex;
+    position = Math.min(first + 1, finalIndex);
     await tick();
-    heading?.focus();
+    dial?.focus({ preventScroll: true });
+  }
+
+  function stopAtFirst() {
+    if (first === undefined) return;
+    seek(first);
+    selection = [first, first];
   }
 
   async function changeFirst() {
+    if (first === undefined) return;
+    position = first;
     first = undefined;
     selection = undefined;
     await tick();
-    heading?.focus();
+    dial?.focus({ preventScroll: true });
   }
 </script>
 
 <section class="ballot" aria-labelledby={headingId}>
-  <header>
-    <h2 id={headingId} bind:this={heading} tabindex="-1">
-      {correctTerms ? 'Correct terms' : first === undefined ? 'First term' : 'Last term'}
-    </h2>
-    <img class="ink" src={whiteHouseInk} alt="" width="76" height="38" />
-  </header>
-
   {#if correctTerms}
-    <ul class="tickets correct" aria-label="Correct terms">
+    <h2 id={headingId}>Correct terms</h2>
+    <ul class="correct" aria-label="Correct terms">
       {#each correctTerms as term (term.index)}
         <li>{term.label}</li>
       {/each}
     </ul>
     {#if selection && (selection[0] !== revealedRange?.[0] || selection[1] !== revealedRange?.[1])}
-      <p class="choice-summary">Your picks: {presidentialTerms[selection[0]].label}
+      <p class="summary">Your picks: {presidentialTerms[selection[0]].label}
         {#if selection[0] !== selection[1]} and {presidentialTerms[selection[1]].label}{/if}
       </p>
     {/if}
   {:else}
-    {#if first === undefined}
-      <div class="browse">
-        <button class="page-button" type="button" aria-label="Earlier years" disabled={page === 0} onclick={() => page--}>←</button>
-        <div class="year-window">
-          <span>{years}</span>
-          <input type="range" min="0" max={lastPage} step="1" bind:value={page} aria-label="Browse years" aria-valuetext={years} />
+    <div class="toolbar">
+      <h2 id={headingId}>{first === undefined ? 'First term' : 'Last term'}</h2>
+      {#if first === undefined}
+        <select aria-label="Jump to era" value={era} onchange={event => seek(Number(event.currentTarget.value))}>
+          {#each eras as item, index (item.year)}
+            <option value={item.index}>{item.year}–{eras[index + 1] ? eras[index + 1].year - 1 : 'present'}</option>
+          {/each}
+        </select>
+      {:else}
+        <button class="secondary" type="button" onclick={changeFirst}>Change first</button>
+      {/if}
+    </div>
+    <div class="readout">
+      <button type="button" class="arrow" aria-label="Earlier term" disabled={activeIndex === min} onclick={() => seek(activeIndex - 1)}>←</button>
+      <div>
+        <strong>{activeTerm.label}</strong>
+        <small id={hintId}>{first === undefined ? 'Drag the rim to spin' : `First: ${presidentialTerms[first].label}`}</small>
+      </div>
+      <button type="button" class="arrow" aria-label="Later term" disabled={activeIndex === max} onclick={() => seek(activeIndex + 1)}>→</button>
+    </div>
+    <div
+      class="dial"
+      class:dragging
+      bind:this={dial}
+      role="slider"
+      tabindex="0"
+      aria-labelledby={headingId}
+      aria-describedby={hintId}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={activeIndex}
+      aria-valuetext={activeTerm.label}
+      onkeydown={onKey}
+      onpointerdown={grab}
+      onpointermove={spin}
+      onpointerup={release}
+      onpointercancel={release}
+      onlostpointercapture={release}
+    >
+      <div class="rim" aria-hidden="true">
+        <div class="seal">
+          <span>★　★　★</span>
+          <img src={whiteHouseInk} alt="" draggable="false" />
         </div>
-        <button class="page-button" type="button" aria-label="Later years" disabled={page === lastPage} onclick={() => page++}>→</button>
+        {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
+          <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
+            <span>{term.startYear}</span>
+          </div>
+        {/each}
       </div>
-    {:else}
-      <div class="first-choice">
-        <p><span aria-hidden="true">★</span> First term <strong>{presidentialTerms[first].label}</strong></p>
-        <button class="change-button" type="button" onclick={changeFirst}>Change</button>
-      </div>
-    {/if}
-    <div class="tickets" role="group" aria-label={first === undefined ? 'First term options' : 'Last term options'}>
-      {#each choices as term (term.index)}
-        {@const selected = selection?.[1] === term.index}
-        {@const sameTerm = first === term.index}
-        <button
-          type="button"
-          class:selected
-          aria-pressed={selected}
-          onclick={() => pick(term.index)}
-        >
-          <span>{term.label}</span>
-          {#if sameTerm}<small>Same term</small>{/if}
-        </button>
-      {/each}
+      <span class="pointer" aria-hidden="true"></span>
+    </div>
+    <div class="actions">
+      {#if first === undefined}
+        <button class="primary" type="button" onclick={lockFirst}>Use first term</button>
+      {:else}
+        <button class="secondary" type="button" aria-pressed={selection?.[1] === first} onclick={stopAtFirst}>Stop at one</button>
+        {#if max > min}
+          <button class="primary" type="button" disabled={activeIndex === first} aria-pressed={selection?.[1] === activeIndex && activeIndex !== first} onclick={() => { if (first !== undefined) selection = [first, activeIndex]; }}>Use last term</button>
+        {/if}
+      {/if}
     </div>
   {/if}
 </section>
@@ -100,149 +186,104 @@
 <style>
   .ballot {
     --ink: #202e48;
-    --paper: #fff9e9;
-    --line: #95816e;
-    --stamp: #933e33;
-    padding: .6rem .65rem .7rem;
-    border: 1.5px solid var(--ink);
-    border-radius: 7px 2px 8px 3px / 3px 8px 3px 7px;
-    background: radial-gradient(ellipse at top left, #fffcf4 23%, #f7ebd2);
-    box-shadow: 2px 3px 0 #202e4828;
+    --paper: #fff7e4;
+    --red: #8f312a;
+    padding: .35rem .6rem .45rem;
+    border: 1px solid var(--ink);
+    border-radius: 7px 3px 8px 4px / 3px 8px 4px 7px;
+    background: repeating-linear-gradient(113deg, #7c563305 0 1px, transparent 1px 5px), #faf0d9;
+    box-shadow: 2px 2px 0 #202e4829;
     color: var(--ink);
   }
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 2rem;
-    gap: .35rem;
-    padding-bottom: .28rem;
-    border-bottom: 3px double var(--stamp);
-  }
-  h2 { margin: 0; font: 600 clamp(1.15rem, 5vw, 1.5rem)/1.05 Georgia, serif; }
-  h2:focus { outline: none; }
-  .ink {
-    display: block;
-    width: clamp(3.6rem, 17vw, 4.75rem);
-    height: auto;
-    flex: none;
-    rotate: -5deg;
-  }
-  .browse, .first-choice {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: .45rem;
-    margin: .35rem 0 .45rem;
-  }
-  .year-window {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    justify-items: center;
+  .toolbar, .readout, .actions { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+  .toolbar { border-bottom: 3px double #9c633b; }
+  h2 { margin: 0; font: bold 1.05rem Georgia, serif; }
+  .readout { text-align: center; }
+  strong { display: block; font: bold clamp(1.1rem, 4.8vw, 1.55rem)/1.12 Georgia, serif; }
+  small { display: block; margin-top: .1rem; font: .72rem/1.2 system-ui, sans-serif; }
+  button, select {
+    min-height: 2.5rem;
+    padding: .2rem .55rem;
+    border: 1px solid #92775a;
+    border-radius: 5px 8px 5px 7px / 7px 4px 7px 5px;
     color: var(--ink);
-    font: 700 .85rem/1 Georgia, serif;
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-  input[type='range'] {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    height: 1.4rem;
-    margin: 0;
-    appearance: none;
-    background: transparent;
-    cursor: ew-resize;
-  }
-  input::-webkit-slider-runnable-track {
-    height: .32rem;
-    border-radius: 45% 42% 47% 36% / 55% 46% 49% 51%;
-    background: var(--ink);
-  }
-  input::-moz-range-track {
-    height: .32rem;
-    border-radius: 45% 42% 47% 36% / 55% 46% 49% 51%;
-    background: var(--ink);
-  }
-  input::-webkit-slider-thumb {
-    appearance: none;
-    width: 1.05rem;
-    height: 1.05rem;
-    margin-top: -.365rem;
-    border: 1px solid var(--stamp);
-    border-radius: 45% 52% 44% 48%;
-    background: var(--stamp);
-    box-shadow: inset 0 0 0 2px #fff3d7;
-  }
-  input::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 1.05rem;
-    height: 1.05rem;
-    border: 1px solid var(--stamp);
-    border-radius: 45% 52% 44% 48%;
-    background: var(--stamp);
-    box-shadow: inset 0 0 0 2px #fff3d7;
-  }
-  .page-button, .change-button {
-    display: grid;
-    place-items: center;
-    min-width: 2.25rem;
-    min-height: 2.25rem;
-    padding: .15rem .4rem;
-    border: 1px solid var(--line);
-    border-radius: 45% 52% 40% 50% / 53% 43% 48% 42%;
     background: var(--paper);
-    color: var(--ink);
-    font: 600 1.05rem/1 Georgia, serif;
+    font: 700 .8rem system-ui, sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     cursor: pointer;
   }
-  .page-button:disabled { opacity: .46; cursor: default; }
-  .change-button { font: 700 .75rem system-ui, sans-serif; }
-  .first-choice p, .choice-summary { margin: 0; font: 500 .83rem/1.3 system-ui, sans-serif; }
-  .first-choice p span { color: var(--stamp); }
-  .choice-summary { margin-top: .55rem; }
-  .tickets {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .35rem .45rem;
+  select { min-height: 2.25rem; max-width: 58%; }
+  .arrow { min-width: 2.75rem; min-height: 2.75rem; border-color: transparent; background: transparent; font-size: 1.18rem; }
+  .toolbar button { min-height: 2.25rem; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  .primary { background: var(--red); color: var(--paper); border-color: #6c2923; }
+  [aria-pressed="true"] { outline: 2px solid #afa36c; outline-offset: -4px; }
+  .actions { justify-content: center; border-top: 1px solid #9c633b80; padding-top: .3rem; }
+  .dial {
+    position: relative;
+    width: min(100%, clamp(10.5rem, 42dvh, 18rem));
+    aspect-ratio: 2;
+    margin-inline: auto;
+    overflow: hidden;
+    touch-action: pinch-zoom;
+    user-select: none;
+    cursor: grab;
   }
-  .tickets button, .correct li {
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    min-width: 0;
-    min-height: 2.75rem;
-    box-sizing: border-box;
-    padding: .16rem .21rem;
-    border: 1px solid var(--line);
-    border-radius: 4px 9px 3px 7px / 7px 4px 8px 3px;
-    background: var(--paper);
-    box-shadow: 1px 2px 0 #7d624b40;
-    color: var(--ink);
-    font: 700 clamp(.86rem, 4vw, 1.07rem)/1.05 Georgia, serif;
-    font-variant-numeric: lining-nums tabular-nums;
+  .dial.dragging { cursor: grabbing; }
+  .rim {
+    position: absolute;
+    inset: 0 0 auto;
+    aspect-ratio: 1;
+    border: 3px double #dabb7e;
+    border-radius: 49.7% 50.2% 49.9% 50.1% / 50.4% 49.8% 50.1% 49.7%;
+    background: repeating-linear-gradient(116deg, transparent 0 3px, #fff1be12 3px 4px), #23334e;
+    box-shadow: inset 0 0 0 3px #17253c;
+    overflow: hidden;
+  }
+  .mark {
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--angle));
+    transition: transform 180ms cubic-bezier(.2,.7,.2,1);
     text-align: center;
-    cursor: pointer;
+    color: #fff0cf;
+    font: bold clamp(.78rem, 3.7vw, 1.05rem)/1 'Bradley Hand', 'Comic Sans MS', Georgia, serif;
   }
-  .tickets button:nth-child(even) { border-radius: 8px 3px 9px 4px / 4px 7px 3px 8px; }
-  .tickets button:hover, .page-button:enabled:hover, .change-button:hover { background: #f6e5ba; }
-  .tickets button.selected, .tickets button.selected:hover {
-    border-color: var(--stamp);
-    outline: 1px solid var(--stamp);
-    outline-offset: -3px;
-    background: #f3ddd0;
-    color: #6d2a20;
+  .dragging .mark { transition: none; }
+  .off-rim { visibility: hidden; }
+  .mark span { display: inline-block; padding-top: 1rem; transform: rotate(-3deg); }
+  .mark::before { content: ''; position: absolute; left: 50%; top: 4px; height: 8px; border-left: 1px solid #e2c785; transform: rotate(5deg); }
+  .current { color: #ffce93; }
+  .current::before { border-width: 3px; }
+  .seal {
+    position: absolute;
+    inset: 25%;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: .12rem;
+    padding-top: .2rem;
+    border: 3px double #95603a;
+    border-radius: 50% 48% 51% 49%;
+    background: #f2dbab;
+    color: var(--red);
+    font-size: .65rem;
   }
-  .tickets small {
-    margin-top: .17rem;
-    color: #6d2a20;
-    font: 650 .63rem/1 system-ui, sans-serif;
+  .seal img { width: 70%; transform: rotate(-4deg); }
+  .pointer {
+    position: absolute;
+    top: 0;
+    left: calc(50% - 6px);
+    width: 12px;
+    height: 14px;
+    background: #d86f51;
+    clip-path: polygon(0 0, 100% 0, 48% 100%);
   }
-  ul.correct { margin: .55rem 0 0; padding: 0; list-style: none; }
-  .correct li { border-color: #35634f; background: #e8f0e3; color: #244d3c; cursor: default; }
-  button:focus-visible, input:focus-visible { outline: 2px solid #234f70; outline-offset: 2px; }
-  .tickets button.selected:focus-visible { box-shadow: 0 0 0 2px #234f70; }
-  @media (min-width: 32rem) {
-    .tickets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  }
+  .correct { display: flex; flex-wrap: wrap; gap: .3rem; margin: .4rem 0 0; padding: 0; list-style: none; }
+  .correct li { padding: .3rem .45rem; border: 1px solid #35634f; border-radius: 5px 7px 5px 4px; background: #e8f0e3; color: #244d3c; font-weight: 700; }
+  .summary { margin: .4rem 0 0; font-size: .83rem; }
+  :focus-visible { outline: 2px solid #305788; outline-offset: -2px; }
+  @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
 </style>

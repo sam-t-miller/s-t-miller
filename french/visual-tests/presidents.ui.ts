@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { progressKey } from '../src/quiz/progress';
-import { presidentQuestions } from '../src/quiz/history/president-questions';
+import { presidentQuestions, presidentialTerms } from '../src/quiz/history/president-questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -37,50 +37,46 @@ for (const width of [320, 1280]) {
     await expect(clueSheet).toBeHidden();
 
     const answers = [
-      [0, '1789–1793', '1793–1797'],
-      [0, '1793–1797', '1793–1797'],
-      [0, '1801–1805', '1805–1809'],
-      [0, '1809–1813', '1813–1817'],
-      [1, '1817–1821', '1821–1825'],
-      [1, '1825–1829', '1825–1829'],
-      [1, '1829–1833', '1833–1837'],
-      [2, '1837–1841', '1837–1841'],
-      [2, 'Mar–Apr 1841', 'Mar–Apr 1841'],
-      [2, '1841–1845', '1841–1845'],
+      ['1789–1793', '1793–1797'],
+      ['1793–1797', '1793–1797'],
+      ['1801–1805', '1805–1809'],
+      ['1809–1813', '1813–1817'],
+      ['1817–1821', '1821–1825'],
+      ['1825–1829', '1825–1829'],
+      ['1829–1833', '1833–1837'],
+      ['1837–1841', '1837–1841'],
+      ['Mar–Apr 1841', 'Mar–Apr 1841'],
+      ['1841–1845', '1841–1845'],
     ] as const;
-    const browse = page.getByRole('slider', { name: 'Browse years' });
-    const firstOptions = page.getByRole('group', { name: 'First term options' });
-    const lastOptions = page.getByRole('group', { name: 'Last term options' });
+    const firstWheel = page.getByRole('slider', { name: 'First term' });
+    const lastWheel = page.getByRole('slider', { name: 'Last term' });
     const check = page.getByRole('button', { name: 'Check answer' });
     const reveal = page.getByRole('button', { name: 'Reveal answer' });
     await expect(input).toHaveCount(0);
-    for (const [index, [window, first, last]] of answers.entries()) {
+    for (const [index, [first, last]] of answers.entries()) {
       await expect(page.getByText(`Question ${index + 1} of 10`)).toBeVisible();
-      await expect(browse).toHaveValue('0');
-      await expect(lastOptions).toHaveCount(0);
+      await expect(firstWheel).toHaveAttribute('aria-valuetext', '1789–1793');
+      await expect(lastWheel).toHaveCount(0);
       await expect(reveal).toBeVisible();
       if (index === 2) {
         await reveal.click();
         await expect(feedback).toContainText('The answer is 1801–1809.');
         await expect(page.getByRole('list', { name: 'Correct terms' })).toContainText('1805–1809');
       } else {
-        for (let pageIndex = 0; pageIndex < window; pageIndex++) await browse.press('ArrowRight');
-        const firstTerm = firstOptions.getByRole('button', { name: first, exact: true });
-        await expect(firstOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
-        if (index === 0) {
-          await firstTerm.press('Space');
-          await expect(page.getByRole('heading', { name: 'Last term', exact: true })).toBeFocused();
-        } else {
-          await firstTerm.click();
-        }
-        await expect(lastOptions.getByRole('button')).toHaveCount(6);
-        await expect(lastOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
-        await expect(browse).toHaveCount(0);
-        const lastTerm = lastOptions.getByRole('button').filter({ hasText: last });
-        await expect(lastTerm).toBeInViewport({ ratio: 1 });
-        if (index === 0) await lastTerm.press('Space');
-        else await lastTerm.click();
-        await expect(lastTerm).toHaveAttribute('aria-pressed', 'true');
+        const firstIndex = presidentialTerms.findIndex(term => term.label === first);
+        const lastIndex = presidentialTerms.findIndex(term => term.label === last);
+        for (let i = 0; i < firstIndex; i++) await firstWheel.press('ArrowRight');
+        await expect(firstWheel).toHaveAttribute('aria-valuetext', first);
+        await expect(firstWheel).toBeInViewport({ ratio: 1 });
+        await page.getByRole('button', { name: 'Use first term' }).click();
+        await expect(lastWheel).toBeFocused();
+        await expect(lastWheel).toHaveAttribute('aria-valuemin', String(firstIndex));
+        await expect(lastWheel).toHaveAttribute('aria-valuemax', String(firstIndex + 5));
+        const finish = page.getByRole('button', { name: firstIndex === lastIndex ? 'Stop at one' : 'Use last term' });
+        if (firstIndex !== lastIndex) await expect(lastWheel).toHaveAttribute('aria-valuetext', last);
+        await expect(finish).toBeInViewport({ ratio: 1 });
+        await finish.click();
+        await expect(finish).toHaveAttribute('aria-pressed', 'true');
         await expect(check).toBeInViewport({ ratio: 1 });
         await check.click();
         await expect(feedback).toContainText(index === 1 ? 'Not quite. The correct answer is 1797–1801.' : 'Correct!');
@@ -93,7 +89,7 @@ for (const width of [320, 1280]) {
     }
     await expect(page.getByText('Your score: 8 out of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Play again' }).click();
-    await expect(browse).toHaveValue('0');
+    await expect(firstWheel).toHaveAttribute('aria-valuetext', '1789–1793');
     await expect(reveal).toBeVisible();
   });
 }
@@ -124,26 +120,37 @@ test('History random narrows the last-term choices and can change the first pick
   await page.goto('./');
   await page.getByRole('region', { name: 'History' }).getByRole('button', { name: 'Random' }).click();
   await expect(page.getByRole('heading', { name: 'James Monroe' })).toBeVisible();
-  const browse = page.getByRole('slider', { name: 'Browse years' });
-  const firstOptions = page.getByRole('group', { name: 'First term options' });
-  const lastOptions = page.getByRole('group', { name: 'Last term options' });
-  await expect(firstOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
-  await browse.press('End');
-  await expect(browse).toHaveAttribute('aria-valuetext', '2017–present');
-  await firstOptions.getByRole('button', { name: '2025–present' }).click();
-  await expect(lastOptions.getByRole('button')).toHaveCount(1);
-  await expect(lastOptions.getByRole('button')).toContainText('Same term');
-  await page.getByRole('button', { name: 'Change', exact: true }).click();
-  await expect(browse).toHaveAttribute('aria-valuetext', '2017–present');
-  await browse.press('Home');
-  await page.getByRole('button', { name: 'Later years' }).click();
-  await firstOptions.getByRole('button', { name: '1817–1821' }).click();
-  await expect(lastOptions.getByRole('button')).toHaveText([
-    /1817–1821/, '1821–1825', '1825–1829', '1829–1833', '1833–1837', '1837–1841',
-  ]);
-  await expect(browse).toHaveCount(0);
-  await expect(lastOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
-  await lastOptions.getByRole('button', { name: '1821–1825' }).click();
+  const firstWheel = page.getByRole('slider', { name: 'First term' });
+  const lastWheel = page.getByRole('slider', { name: 'Last term' });
+  const useFirst = page.getByRole('button', { name: 'Use first term' });
+  await expect(firstWheel).toBeInViewport({ ratio: 1 });
+  await firstWheel.press('End');
+  await expect(firstWheel).toHaveAttribute('aria-valuetext', '2025–present');
+  await useFirst.click();
+  await expect(lastWheel).toHaveAttribute('aria-valuemin', '68');
+  await expect(lastWheel).toHaveAttribute('aria-valuemax', '68');
+  await expect(page.getByRole('button', { name: 'Use last term' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change first' }).click();
+  await expect(firstWheel).toHaveAttribute('aria-valuetext', '2025–present');
+  await firstWheel.press('Home');
+
+  // Drag the rim left from its top and verify that the preview advances.
+  const rim = (await firstWheel.boundingBox())!;
+  await page.mouse.move(rim.x + rim.width / 2, rim.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(rim.x + rim.width / 5, rim.y + 38, { steps: 10 });
+  await page.mouse.up();
+  await expect(firstWheel).not.toHaveAttribute('aria-valuetext', '1789–1793');
+
+  await page.getByRole('combobox', { name: 'Jump to era' }).selectOption({ label: '1789–1824' });
+  await firstWheel.press('Home');
+  await firstWheel.press('PageUp');
+  await firstWheel.press('ArrowRight');
+  await expect(firstWheel).toHaveAttribute('aria-valuetext', '1817–1821');
+  await useFirst.click();
+  await expect(lastWheel).toHaveAttribute('aria-valuetext', '1821–1825');
+  await expect(lastWheel).toHaveAttribute('aria-valuemax', '12');
+  await page.getByRole('button', { name: 'Use last term' }).click();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('status')).toContainText('Correct! The answer is 1817–1825.');
   const correct = page.getByRole('list', { name: 'Correct terms' });
