@@ -1,5 +1,18 @@
 # Quizzes
 
+## Māori words
+
+Choose **Languages → Māori** to study two themed chapters of 100 words each.
+Groups unlock in order after perfect English-to-Māori and Māori-to-English
+rounds. Each chapter ends with a full 100-word assessment in both directions.
+Progress is saved separately in this browser. Answers are typed, and macrons
+are required. A row of accessible vowel buttons can insert ā, ē, ī, ō and ū.
+
+Course vocabulary is bundled in `src/quiz/maori-course.ts`, with Te Aka Māori
+Dictionary used to check word forms and senses. The separate course grader
+keeps macrons significant without changing the existing geography and history
+quiz grader. Source workbook content is not copied into the app.
+
 From `french/`, run `pnpm dev:quiz` and open the printed `/quiz/` URL.
 Choose a category or a random mix to start a round of up to ten questions.
 Refreshing ends the current round but keeps past attempts. The quiz runs in
