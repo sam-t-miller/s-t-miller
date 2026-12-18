@@ -2,7 +2,8 @@
   import { tick } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import { createQuizProgress } from '../progress-storage';
-  import { chooseHistoryQuestions, historyId } from './questions';
+  import BalloonYearPicker from './BalloonYearPicker.svelte';
+  import { chooseHistoryQuestions, historyId, initialHistoryYear } from './questions';
   import paper from './paper.svg';
 
   const progress = createQuizProgress();
@@ -11,8 +12,9 @@
   let question = $derived(questions[current]);
   let score = $state(0);
   let guess = $state('');
+  let year = $state(initialHistoryYear);
   let revealed = $state(false);
-  let input = $state<HTMLInputElement>();
+  let surface = $state<HTMLDivElement>();
   let next = $state<HTMLButtonElement>();
   let replay = $state<HTMLButtonElement>();
 
@@ -53,8 +55,9 @@
     current++;
     revealed = false;
     guess = '';
+    year = initialHistoryYear;
     await tick();
-    if (question) input?.focus();
+    if (question) surface?.focus();
     else replay?.focus();
   }
 
@@ -63,7 +66,7 @@
     score = 0;
     current = 0;
     await tick();
-    input?.focus();
+    surface?.focus();
   }
 </script>
 
@@ -115,21 +118,12 @@
             {current === questions.length - 1 ? 'See your score' : 'Next question'} →
           </button>
         {:else}
-          <form onsubmit={event => { event.preventDefault(); reveal(guess); }}>
-            <label for="year">Which year do all three headlines share?</label>
-            <input
-              id="year"
-              bind:this={input}
-              bind:value={guess}
-              inputmode="numeric"
-              autocomplete="off"
-              maxlength="4"
-              pattern={'[0-9]{4}'}
-              title="Enter a four-digit year"
-              placeholder="1800–2026"
-              aria-describedby="headlines"
-            />
-            <button>Check</button>
+          <form onsubmit={event => { event.preventDefault(); reveal(String(year)); }}>
+            <BalloonYearPicker bind:year bind:surface />
+            <div class="answer-actions">
+              <button type="button" class="reveal" onclick={() => reveal('')}>Reveal year</button>
+              <button type="submit">Check year</button>
+            </div>
           </form>
         {/if}
       </div>
@@ -252,29 +246,15 @@
   li:nth-child(2) span { transform: rotate(5deg); background: #f8c0aa; }
   li:last-child span { background: #bfe0cf; }
   section, .answer { text-align: center; margin-top: 1.4rem; }
-  form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: .85rem;
-  }
-  label { grid-column: 1 / -1; }
-  label { font-size: .95rem; font-weight: 600; }
-  input, button:not(.headline) {
+  form { display: grid; gap: .6rem; }
+  .answer-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+  button:not(.headline) {
     border: 2px solid #253d38;
     border-radius: 10px 7px 11px 8px;
-    color: inherit;
     font: inherit;
-    min-height: 3.25rem;
+    min-height: 2.75rem;
+    touch-action: manipulation;
   }
-  input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: .45rem;
-    font: bold 1.22rem ui-monospace, monospace;
-    text-align: center;
-    letter-spacing: .04em;
-  }
-  input::placeholder { font-size: 1rem; color: #656b65; }
   button { cursor: pointer; }
   button:not(.headline) {
     padding: .65rem clamp(1rem, 5vw, 2.3rem);
@@ -283,7 +263,10 @@
     font-weight: 650;
     box-shadow: 1px 3px #253d38;
   }
-  button:not(.headline):hover { background: #183f34; }
+  button.reveal { background: #fcf3dd; color: #253d38; }
+  @media (hover: hover) and (pointer: fine) {
+    button:not(.headline, .reveal):hover { background: #183f34; }
+  }
   button:not(.headline):active { box-shadow: none; transform: translateY(2px); }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
   p { margin: 0; font-size: 1.04rem; }
