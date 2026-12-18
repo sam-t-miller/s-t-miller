@@ -10,9 +10,12 @@
   import satellite from './art/satellite.jpg';
   import network from './art/network.jpg';
 
-  let { selection = $bindable(), revealedRange }: {
+  let { selection = $bindable(), revealedRange, onChoose, onNext, nextLabel = 'Next question' }: {
     selection: PresidentialTermRange | undefined;
     revealedRange?: PresidentialTermRange;
+    onChoose?: (term: number) => void;
+    onNext?: () => void;
+    nextLabel?: string;
   } = $props();
 
   const headingId = $props.id();
@@ -22,7 +25,6 @@
     year,
     index: presidentialTerms.findIndex(term => term.startYear >= year),
   }));
-  let first = $state<number>();
   let position = $state(0);
   let dial = $state<HTMLDivElement>();
   let dragging = $state(false);
@@ -33,9 +35,9 @@
     samples: { time: number; angle: number }[];
   } | undefined;
 
-  const min = $derived(first ?? 0);
-  const max = $derived(first === undefined ? finalIndex : Math.min(first + 5, finalIndex));
-  const step = $derived(first === undefined ? 23 : 30);
+  const min = 0;
+  const max = finalIndex;
+  const step = 23;
   const activeIndex = $derived(Math.round(position));
   const activeTerm = $derived(presidentialTerms[activeIndex]);
   const scenes = [
@@ -83,6 +85,7 @@
 
   function grab(event: PointerEvent) {
     if (!event.isPrimary || event.button !== 0) return;
+    if ((event.target as Element).closest('.seal')) return;
     cancelCoast();
     const angle = angleAt(event);
     gesture = { id: event.pointerId, angle, moved: false, samples: [{ time: event.timeStamp, angle }] };
@@ -153,68 +156,33 @@
     seek(keys[event.key]);
   }
 
-  async function lockFirst() {
-    cancelCoast();
-    first = activeIndex;
-    position = Math.min(first + 1, finalIndex);
-    await tick();
-    dial?.focus({ preventScroll: true });
-  }
-
-  function stopAtFirst() {
-    if (first === undefined) return;
-    seek(first);
-    selection = [first, first];
-  }
-
-  function lockLast() {
-    if (first === undefined) return;
-    seek(activeIndex);
-    selection = [first, activeIndex];
-  }
-
-  async function changeFirst() {
-    if (first === undefined) return;
-    cancelCoast();
-    position = first;
-    first = undefined;
-    selection = undefined;
-    await tick();
-    dial?.focus({ preventScroll: true });
+  function chooseTerm() {
+    selection = [activeIndex, activeIndex];
+    onChoose?.(activeIndex);
   }
 </script>
 
 <section class="ballot" aria-labelledby={headingId}>
-  {#if correctTerms}
-    <h2 id={headingId}>Correct terms</h2>
-    <ul class="correct" aria-label="Correct terms">
-      {#each correctTerms as term (term.index)}
-        <li>{term.label}</li>
-      {/each}
-    </ul>
-    {#if selection && (selection[0] !== revealedRange?.[0] || selection[1] !== revealedRange?.[1])}
-      <p class="summary">Your picks: {presidentialTerms[selection[0]].label}
-        {#if selection[0] !== selection[1]} and {presidentialTerms[selection[1]].label}{/if}
-      </p>
-    {/if}
-  {:else}
     <div class="toolbar">
-      <h2 id={headingId}>{first === undefined ? 'First term' : 'Last term'}</h2>
-      {#if first === undefined}
-        <select aria-label="Jump to era" value={era} onchange={event => seek(Number(event.currentTarget.value))}>
-          {#each eras as item, index (item.year)}
-            <option value={item.index}>{item.year}–{eras[index + 1] ? eras[index + 1].year - 1 : 'present'}</option>
-          {/each}
-        </select>
-      {:else}
-        <button class="secondary" type="button" onclick={changeFirst}>Change first</button>
-      {/if}
+      <h2 id={headingId}>{revealedRange ? 'The answer' : 'Choose the term'}</h2>
+      <select aria-label="Jump to era" value={era} onchange={event => seek(Number(event.currentTarget.value))}>
+        {#each eras as item, index (item.year)}
+          <option value={item.index}>{item.year}–{eras[index + 1] ? eras[index + 1].year - 1 : 'present'}</option>
+        {/each}
+      </select>
     </div>
-    <div class="readout">
+    {#if correctTerms}
+      <div class="answer-note" role="status">
+        <span>{selection && selection[0] === revealedRange?.[0] ? 'Right on the mark' : 'The answer was'}</span>
+        <strong>{presidentialTerms[revealedRange![0]].label}</strong>
+        <button type="button" class="next" onclick={onNext}>{nextLabel} <span aria-hidden="true">→</span></button>
+      </div>
+    {/if}
+    <div class="readout" class:answered={Boolean(revealedRange)}>
       <button type="button" class="arrow" aria-label="Earlier term" disabled={activeIndex === min} onclick={() => seek(activeIndex - 1)}>←</button>
       <div>
         <strong>{activeTerm.label}</strong>
-        <small id={hintId}>{first === undefined ? 'Drag the rim to spin' : `First: ${presidentialTerms[first].label}`}</small>
+        <small id={hintId}>{revealedRange ? 'Your answer is marked on the wheel' : 'Drag the rim, then tap the center'}</small>
       </div>
       <button type="button" class="arrow" aria-label="Later term" disabled={activeIndex === max} onclick={() => seek(activeIndex + 1)}>→</button>
     </div>
@@ -238,10 +206,12 @@
       onpointercancel={release}
       onlostpointercapture={release}
     >
-      <div class="rim" aria-hidden="true">
-        <div class="seal">
-          <img class="scene" src={scene.image} alt={scene.label} draggable="false" />
-        </div>
+      <div class="rim">
+        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={chooseTerm}>
+          <img class="scene" src={scene.image} alt="" draggable="false" />
+          <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
+          <span class="seal-action">{revealedRange ? 'Selected' : 'Tap to answer'}</span>
+        </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
             <span>{term.startYear}</span>
@@ -250,17 +220,7 @@
       </div>
       <span class="pointer" aria-hidden="true"></span>
     </div>
-    <div class="actions">
-      {#if first === undefined}
-        <button class="primary" type="button" onclick={lockFirst}>Use first term</button>
-      {:else}
-        <button class="secondary" type="button" aria-pressed={selection?.[1] === first} onclick={stopAtFirst}>Stop at one</button>
-        {#if max > min}
-          <button class="primary" type="button" disabled={activeIndex === first} aria-pressed={selection?.[1] === activeIndex && activeIndex !== first} onclick={lockLast}>Use last term</button>
-        {/if}
-      {/if}
-    </div>
-  {/if}
+
 </section>
 
 <style>
@@ -275,7 +235,7 @@
     box-shadow: 2px 2px 0 #202e4829;
     color: var(--ink);
   }
-  .toolbar, .readout, .actions { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+  .toolbar, .readout { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
   .toolbar { border-bottom: 3px double #9c633b; }
   h2 { margin: 0; font: bold 1.05rem Georgia, serif; }
   .readout { text-align: center; }
@@ -295,16 +255,14 @@
   }
   select { min-height: 2.25rem; max-width: 58%; font-size: 1rem; }
   .arrow { min-width: 2.75rem; min-height: 2.75rem; border-color: transparent; background: transparent; font-size: 1.18rem; }
-  .toolbar button { min-height: 2.25rem; }
   button:disabled { opacity: .45; cursor: default; }
   button:active:not(:disabled) { transform: translateY(1px); }
-  .primary { background: var(--red); color: var(--paper); border-color: #6c2923; }
-  [aria-pressed="true"] { outline: 2px solid #afa36c; outline-offset: -4px; }
-  .actions { justify-content: center; border-top: 1px solid #9c633b80; padding-top: .3rem; }
+
   .dial {
     position: relative;
-    width: min(100%, clamp(10.5rem, 42dvh, 18rem));
-    aspect-ratio: 2;
+    width: min(100%, clamp(15rem, 58dvh, 30rem));
+    flex: 1;
+    min-height: 11rem;
     margin-inline: auto;
     overflow: hidden;
     touch-action: pinch-zoom;
@@ -314,7 +272,7 @@
   .dial.dragging { cursor: grabbing; }
   .rim {
     position: absolute;
-    inset: 0 0 auto;
+    inset: auto 0 -52% 0;
     aspect-ratio: 1;
     border: 3px double #dabb7e;
     border-radius: 49.7% 50.2% 49.9% 50.1% / 50.4% 49.8% 50.1% 49.7%;
@@ -325,6 +283,7 @@
   .mark {
     position: absolute;
     inset: 0;
+    pointer-events: none;
     transform: rotate(var(--angle));
     transition: transform 180ms cubic-bezier(.2,.7,.2,1);
     text-align: center;
@@ -338,9 +297,14 @@
   .current { color: #ffce93; }
   .current::before { border-width: 3px; }
   .seal {
+    z-index: 2;
     position: absolute;
+    cursor: pointer;
+    padding: 0;
+    color: var(--red);
     inset: 21% 26% auto;
     height: 41%;
+    width: 48%;
     display: flex;
     justify-content: center;
     border: 3px double #95603a;
@@ -348,6 +312,9 @@
     background: #f5dcad;
     overflow: hidden;
   }
+  .scene-caption { position: absolute; inset: auto 0 19%; color: #33435a; font: 600 .68rem system-ui, sans-serif; }
+  .seal-action { position: absolute; inset: auto 0 3%; color: #8f312a; font: 700 .66rem system-ui, sans-serif; }
+  .seal:disabled { cursor: default; opacity: .88; }
   .scene {
     display: block;
     height: 75%;
@@ -365,15 +332,16 @@
     background: #d86f51;
     clip-path: polygon(0 0, 100% 0, 48% 100%);
   }
-  .correct { display: flex; flex-wrap: wrap; gap: .3rem; margin: .4rem 0 0; padding: 0; list-style: none; }
-  .correct li { padding: .3rem .45rem; border: 1px solid #35634f; border-radius: 5px 7px 5px 4px; background: #e8f0e3; color: #244d3c; font-weight: 700; }
-  .summary { margin: .4rem 0 0; font-size: .83rem; }
+  .answer-note { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 .5rem; padding: .3rem .55rem; border: 1px solid #35634f; border-radius: 6px 9px 6px 7px; background: #e8f0e3; color: #244d3c; }
+  .answer-note > span { font: .68rem system-ui, sans-serif; }
+  .answer-note > strong { grid-column: 1; font: bold .98rem Georgia, serif; }
+  .next { grid-column: 2; grid-row: 1 / 3; border-color: #35634f; background: #f8fff3; }
+  .answered { opacity: .7; }
   :focus-visible { outline: 2px solid #305788; outline-offset: -2px; }
   @media (max-height: 550px) {
     .ballot { padding-block: .18rem .25rem; }
-    .dial { width: min(100%, clamp(8rem, 32dvh, 10.25rem)); }
+    .dial { min-height: 8rem; }
     .arrow { min-height: 2.25rem; }
-    .actions button { min-height: 2.2rem; }
     .mark span { padding-top: .8rem; font-size: .75rem; }
   }
   @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }

@@ -112,21 +112,25 @@
     randomSession = true;
   }
 
+  async function advanceQuestion() {
+    if (current === questions.length - 1) {
+      finished = true;
+      return;
+    }
+    current++;
+    attempted = false;
+    result = undefined;
+    response = '';
+    termSelection = undefined;
+    await tick();
+    if (question.termRange) document.getElementById('prompt')?.focus({ preventScroll: true });
+    else input?.focus({ preventScroll: true });
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (result) {
-      if (current === questions.length - 1) {
-        finished = true;
-      } else {
-        current++;
-        attempted = false;
-        result = undefined;
-        response = '';
-        termSelection = undefined;
-        await tick();
-        if (question.termRange) document.getElementById('prompt')?.focus({ preventScroll: true });
-        else input?.focus({ preventScroll: true });
-      }
+      await advanceQuestion();
       return;
     }
 
@@ -144,6 +148,19 @@
       input?.focus({ preventScroll: true });
       input?.select();
     }
+  }
+
+  function selectPresidentialTerm(term: number) {
+    if (!question?.termRange || result) return;
+    termSelection = [term, term];
+    const correct = gradeQuestion(question, termSelection);
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.id, correct);
+    }
+    if (correct) score++;
+    logger.info('quiz', 'graded', { questionId: question.id, correct });
+    result = correct ? 'correct' : 'incorrect';
   }
 
   function restart() {
@@ -282,9 +299,6 @@
           <div class="question-copy">
             <p class="progress">Question {current + 1} of {questions.length}</p>
             <PresidentPrompt {question} />
-            {#if question.termRange}
-              <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} />
-            {/if}
           </div>
         {/key}
       {:else}
@@ -313,7 +327,9 @@
         </div>
       {/if}
       <form onsubmit={submit} class:term-form={question.termRange}>
-        {#if !question.termRange}
+        {#if question.termRange}
+          <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={advanceQuestion} nextLabel={current === questions.length - 1 ? 'See your score' : 'Next question'} />
+        {:else}
           <label for="answer">Your answer</label>
           <input
             id="answer"
@@ -328,7 +344,7 @@
             placeholder={question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
           />
         {/if}
-        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+        {#if !question.termRange}<p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}
             Correct! The answer is {question.answer.accepted[0]}.
           {:else if result === 'incorrect'}
@@ -336,7 +352,8 @@
           {:else if result === 'revealed'}
             The answer is {question.answer.accepted[0]}.
           {/if}
-        </p>
+        </p>{/if}
+        {#if !question.termRange}
         <button class="quiz-button quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
@@ -347,6 +364,7 @@
             </svg>
           {/if}
         </button>
+        {/if}
       </form>
     {/if}
   </article>
@@ -589,6 +607,12 @@
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
+    .presidents:has(.term-form) .question-copy { flex: none; max-height: 34%; }
+    .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 66dvh; height: 66svh; padding: 0; background: transparent; box-shadow: none; }
+    .presidents:has(.term-form) .ballot { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 14px 14px 0 0; }
+    .presidents:has(.term-form) .toolbar, .presidents:has(.term-form) .readout { flex: none; }
+    .presidents:has(.term-form) .dial { width: min(100%, 66dvh); min-height: 0; }
+    .presidents:has(.term-form) .rim { inset: auto 0 -65% 0; }
     .presidents:has(.term-form) .question-copy { padding-bottom: .5rem; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }

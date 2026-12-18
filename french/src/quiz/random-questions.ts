@@ -75,10 +75,17 @@ function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: 
     if (question.kind === 'history') return questionWeight(attempts, historyId(question.year));
     return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
   })[0];
-  // Don't give away the reverse question later in the same round.
+  // A presidency can have several term questions. Remove the whole reverse
+  // direction for that presidency, so a random round never reveals it later.
   const reverseId = selected.kind === 'typed' ? selected.question.reverseId : undefined;
+  const presidentGroup = selected.kind === 'typed' && selected.question.presidentMode
+    ? selected.question.id.replace(/-(?:name|years-\d+)$/, '')
+    : undefined;
   pool.questions = pool.questions.filter(item =>
-    item !== selected && !(item.kind === 'typed' && item.question.id === reverseId),
+    item !== selected && !(item.kind === 'typed' && (
+      item.question.id === reverseId
+      || (presidentGroup && item.question.presidentMode && item.question.id.startsWith(`${presidentGroup}-`))
+    )),
   );
   return selected;
 }

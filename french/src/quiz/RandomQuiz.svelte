@@ -107,6 +107,19 @@
     });
   }
 
+  function selectPresidentialTerm(term: number) {
+    if (question.kind !== 'typed' || !question.question.termRange || result) return;
+    termSelection = [term, term];
+    const correct = gradeQuestion(question.question, termSelection);
+    result = correct ? 'correct' : 'incorrect';
+    if (correct) score++;
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.question.id, correct);
+    }
+    logger.info('quiz', 'graded', { questionId: question.question.id, correct });
+  }
+
   function guessCountry(code: string | null, x: number, y: number) {
     if (question.kind !== 'country-finder' || result) return;
     const targetCode = question.targets[found.length];
@@ -308,7 +321,7 @@
       <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
           {#key question.question.id}
-            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} />
+            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} nextLabel={current === questions.length - 1 ? 'See your score' : 'Next question'} />
           {/key}
         {:else}
           <label for="answer">Your answer</label>
@@ -319,6 +332,7 @@
           {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
           {:else if result === 'revealed'}The answer is {answerText()}.{/if}
         </p>
+        {#if !question.question.termRange}
         <button class="quiz-button quiz-submit" type="submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
@@ -326,6 +340,7 @@
             {question.question.termRange && !termSelection ? 'Reveal answer' : 'Check answer'}
           {/if}
         </button>
+        {/if}
       </form>
     </section>
   {/if}
@@ -375,5 +390,20 @@
   .headline span { display:grid; flex:none; width:1.65rem; height:1.65rem; place-items:center; border-radius:50%; color:#fffefa; background:#765d35; font:600 .8rem system-ui,sans-serif; }
   .headlines [popover] { max-width:min(24rem,calc(100vw - 3rem)); padding:.85rem 1rem; border:1px solid #b9aa8d; border-radius:.7rem; color:#30271e; background:#fffdf5; box-shadow:0 8px 24px #30271e22; font:1rem/1.45 Georgia,serif; }
   .retry { display:block; margin:2rem auto; padding:.8rem 1rem; }
-  @media (max-width:520px) { .random-round { width:calc(100% - 1rem); padding-top:.5rem; } .map { border-width:4px; border-radius:.9rem; } }
+  @media (max-width:520px) {
+    .random-round { width:calc(100% - 1rem); padding-top:.5rem; }
+    .map { border-width:4px; border-radius:.9rem; }
+    .random-round:has(.term-form) { position:fixed; inset:0; z-index:2; display:flex; flex-direction:column; width:100%; padding:env(safe-area-inset-top) 0 0; background:#f6f5ef; }
+    .random-round:has(.term-form) > header { flex:none; margin:0; padding:.5rem .75rem; }
+    .random-round:has(.term-form) > section { flex:1; min-height:0; padding:.5rem .65rem; border-radius:0; box-shadow:none; }
+    .typed-question:has(.term-form) { display:flex; flex-direction:column; }
+    .typed-question:has(.term-form) .progress { margin-bottom:.35rem; }
+    .typed-question:has(.term-form) h1 { margin:.2rem 0; font-size:clamp(1.55rem,7vw,2.1rem); }
+    .term-form { position:fixed; z-index:3; inset:auto 0 0; height:64dvh; height:64svh; margin:0; padding:0; background:transparent; }
+    .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; border-radius:14px 14px 0 0; }
+    .term-form :global(.toolbar),.term-form :global(.readout) { flex:none; }
+    .term-form :global(.dial) { width:min(100%,64dvh); min-height:0; }
+    .term-form :global(.rim) { inset:auto 0 -65% 0; }
+    .term-form #feedback { display:none; }
+  }
 </style>

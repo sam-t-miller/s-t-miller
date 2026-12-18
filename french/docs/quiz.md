@@ -113,15 +113,15 @@ exclude the reverse of a question already drawn in the round.
 - **Dates to president** shows the full dates in office. A surname works
   when it identifies one person across the whole catalog. Use a full name
   for shared surnames, including W or HW to distinguish the two Bushes.
-- **President to years** gives a name and three events from that presidency
-  under **Clues**. Browse the years with the slider and pick a first term.
-  The last-term choices include that same term and up to five later terms.
-  Checking the answer shows the correct terms and years.
+- **President to years** asks about one term at a time, with the president and
+  three events always visible as clues. For example, Barack Obama’s first and
+  second terms are separate questions. Spin the half wheel and tap its center
+  to submit; after the answer, continue from the wheel panel.
 
 Each entry in `src/quiz/history/presidents.ts` covers one continuous period
 in office. Cleveland and Trump each have two entries with distinct clues.
-The next president’s start date closes the preceding entry. Progress uses
-the start date and direction, so adding a successor preserves earlier IDs.
+The next president’s start date closes the preceding entry. Progress uses each
+term’s start date, so separate terms are mastered independently.
 The boundaries between consecutive terms follow the [Senate's inaugural history](https://www.inaugural.senate.gov/past-inaugural-ceremonies/).
 
 Dates follow the [National Archives list](https://www.archives.gov/research/census/presidents)
