@@ -1,6 +1,14 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { presidentialTerms, type PresidentialTermRange } from './president-questions';
+  import sail from './art/sail.jpg';
+  import rail from './art/rail.jpg';
+  import telegraph from './art/telegraph.jpg';
+  import radio from './art/radio.jpg';
+  import globe from './art/globe.jpg';
+  import rocket from './art/rocket.jpg';
+  import satellite from './art/satellite.jpg';
+  import network from './art/network.jpg';
 
   let { selection = $bindable(), revealedRange }: {
     selection: PresidentialTermRange | undefined;
@@ -18,31 +26,50 @@
   let position = $state(0);
   let dial = $state<HTMLDivElement>();
   let dragging = $state(false);
-  let gesture: { id: number; angle: number; start: number; moved: boolean; time: number; speed: number } | undefined;
+  let coasting = $state(false);
+  let coastFrame = 0;
+  let gesture: {
+    id: number; angle: number; moved: boolean;
+    samples: { time: number; angle: number }[];
+  } | undefined;
 
   const min = $derived(first ?? 0);
   const max = $derived(first === undefined ? finalIndex : Math.min(first + 5, finalIndex));
   const step = $derived(first === undefined ? 23 : 30);
   const activeIndex = $derived(Math.round(position));
   const activeTerm = $derived(presidentialTerms[activeIndex]);
-  const scene = $derived(activeTerm.startYear < 1840 ? 'sail'
-    : activeTerm.startYear < 1880 ? 'rail'
-    : activeTerm.startYear < 1920 ? 'telegraph'
-    : activeTerm.startYear < 1945 ? 'radio'
-    : activeTerm.startYear < 1960 ? 'globe'
-    : activeTerm.startYear < 1975 ? 'rocket'
-    : activeTerm.startYear < 2000 ? 'satellite' : 'network');
-  const sceneLabel = $derived(scene === 'sail' ? 'Age of sail'
-    : scene === 'rail' ? 'Railroad expansion'
-    : scene === 'telegraph' ? 'Telegraph era'
-    : scene === 'radio' ? 'Radio age'
-    : scene === 'globe' ? 'Postwar world'
-    : scene === 'rocket' ? 'Space age'
-    : scene === 'satellite' ? 'Satellite age' : 'Connected world');
+  const scenes = [
+    { from: 1789, image: sail, label: 'Age of sail' },
+    { from: 1840, image: rail, label: 'Railroad expansion' },
+    { from: 1880, image: telegraph, label: 'Telegraph era' },
+    { from: 1920, image: radio, label: 'Radio age' },
+    { from: 1945, image: globe, label: 'Postwar world' },
+    { from: 1960, image: rocket, label: 'Space age' },
+    { from: 1975, image: satellite, label: 'Satellite age' },
+    { from: 2000, image: network, label: 'Connected world' },
+  ];
+  const scene = $derived(scenes.findLast(item => item.from <= activeTerm.startYear) ?? scenes[0]);
   const correctTerms = $derived(revealedRange && presidentialTerms.slice(revealedRange[0], revealedRange[1] + 1));
   const era = $derived(eras.findLast(item => item.index <= activeIndex)?.index ?? 0);
 
+  function cancelCoast() {
+    if (coastFrame) cancelAnimationFrame(coastFrame);
+    coastFrame = 0;
+    coasting = false;
+  }
+
+  onDestroy(cancelCoast);
+
+  $effect(() => {
+    if (revealedRange) cancelCoast();
+  });
+
   function seek(index: number) {
+    cancelCoast();
+    updatePosition(index);
+  }
+
+  function updatePosition(index: number) {
     const next = Math.max(min, Math.min(max, index));
     if (Math.round(next) !== activeIndex) selection = undefined;
     position = next;
@@ -50,36 +77,68 @@
 
   function angleAt(event: PointerEvent) {
     const rect = dial!.getBoundingClientRect();
-    return Math.atan2(event.clientX - rect.left - rect.width / 2, rect.bottom - event.clientY) * 180 / Math.PI;
+    const fromCenter = event.clientX - rect.left - rect.width / 2;
+    return Math.atan2(fromCenter, Math.max(1, rect.bottom - event.clientY)) * 180 / Math.PI;
   }
 
   function grab(event: PointerEvent) {
     if (!event.isPrimary || event.button !== 0) return;
+    cancelCoast();
     const angle = angleAt(event);
-    gesture = { id: event.pointerId, angle, start: angle, moved: false, time: event.timeStamp, speed: 0 };
+    gesture = { id: event.pointerId, angle, moved: false, samples: [{ time: event.timeStamp, angle }] };
     dial?.setPointerCapture(event.pointerId);
   }
 
   function spin(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
     const angle = angleAt(event);
-    if (!gesture.moved && Math.abs(angle - gesture.start) < 2.5) return;
-    const delta = (angle - gesture.angle) / step;
-    gesture.speed = gesture.speed * .45 - delta / Math.max(8, event.timeStamp - gesture.time) * .55;
-    gesture.time = event.timeStamp;
-    gesture.angle = angle;
+    const delta = angle - gesture.angle;
+    if (!gesture.moved && Math.abs(delta) < 2.5) return;
     gesture.moved = dragging = true;
-    seek(position - delta);
+    gesture.angle = angle;
+    gesture.samples.push({ time: event.timeStamp, angle });
+    while (gesture.samples.length > 2 && event.timeStamp - gesture.samples[0].time > 65) {
+      gesture.samples.shift();
+    }
+    updatePosition(position - delta / step);
   }
 
   function release(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
-    const cancelled = event.type !== 'pointerup';
-    const momentum = event.timeStamp - gesture.time < 90 ? Math.max(-8, Math.min(8, gesture.speed * 150)) : 0;
-    const distance = cancelled ? 0 : gesture.moved ? momentum : gesture.angle / step;
+    const { angle, moved, samples } = gesture;
     gesture = undefined;
     dragging = false;
-    seek(Math.round(position + distance));
+    if (event.type !== 'pointerup' || !moved) {
+      seek(Math.round(position + (event.type === 'pointerup' ? angle / step : 0)));
+      return;
+    }
+
+    const earliest = samples[0];
+    const latest = samples[samples.length - 1];
+    const pause = event.timeStamp - latest.time;
+    const elapsed = Math.max(12, event.timeStamp - earliest.time);
+    const velocity = pause < 85 ? (earliest.angle - latest.angle) / step / elapsed : 0;
+    // Travel rises sharply with release speed. A deliberate flick can cross the timeline.
+    const strength = Math.min(1, Math.abs(velocity) / .10);
+    const travel = Math.sign(velocity) * (max - min) * .95 * strength ** 1.8;
+    const target = Math.max(min, Math.min(max, Math.round(position + travel)));
+    const start = position;
+    const distance = target - start;
+    if (Math.abs(distance) < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      seek(target);
+      return;
+    }
+
+    coasting = true;
+    const duration = Math.min(950, 190 + Math.abs(distance) * 12);
+    const started = performance.now();
+    function roll(now: number) {
+      const progress = Math.min(1, (now - started) / duration);
+      updatePosition(start + distance * (1 - (1 - progress) ** 3));
+      if (progress < 1) coastFrame = requestAnimationFrame(roll);
+      else cancelCoast();
+    }
+    coastFrame = requestAnimationFrame(roll);
   }
 
   function onKey(event: KeyboardEvent) {
@@ -95,6 +154,7 @@
   }
 
   async function lockFirst() {
+    cancelCoast();
     first = activeIndex;
     position = Math.min(first + 1, finalIndex);
     await tick();
@@ -107,8 +167,15 @@
     selection = [first, first];
   }
 
+  function lockLast() {
+    if (first === undefined) return;
+    seek(activeIndex);
+    selection = [first, activeIndex];
+  }
+
   async function changeFirst() {
     if (first === undefined) return;
+    cancelCoast();
     position = first;
     first = undefined;
     selection = undefined;
@@ -154,6 +221,7 @@
     <div
       class="dial"
       class:dragging
+      class:coasting
       bind:this={dial}
       role="slider"
       tabindex="0"
@@ -172,38 +240,7 @@
     >
       <div class="rim" aria-hidden="true">
         <div class="seal">
-          <span>★　★　★</span>
-          <svg class="scene" viewBox="0 0 120 82" role="img" aria-label={sceneLabel}>
-            <path d="M10 70H110M22 72Q60 66 98 72" />
-            {#if scene === 'sail'}
-              <path d="M31 57H91L82 66H42ZM59 16V56M59 20L34 50H58ZM64 26L86 49H64ZM63 30L76 46H63Z" />
-              <path d="M25 73q7-5 14 0t14 0 14 0 14 0 14 0" />
-            {:else if scene === 'rail'}
-              <path d="M22 54H87L98 64H16ZM33 54V35H72L85 54M39 35V25H63L72 35M46 25V16H59V25M27 64L20 72M87 64L94 72M12 74L106 68M19 77L101 71M47 41H57M63 41H72" />
-            {:else if scene === 'telegraph'}
-              <path d="M59 15V69M31 69H87M43 33H75M37 45H81M47 20L59 14 71 20M33 30L41 26M85 30L77 26M31 53L22 57M87 53L96 57" />
-              <circle cx="59" cy="15" r="3" />
-            {:else if scene === 'radio'}
-              <path d="M26 35L91 20M32 33V65H91V31ZM41 42H68V60H41ZM76 42A4 4 0 1 0 76 42.1M87 41V59M38 29V23M48 26V21M59 24V18" />
-              <path d="M45 47L51 44 57 47 63 44" />
-            {:else if scene === 'globe'}
-              <circle cx="60" cy="42" r="27" />
-              <path d="M34 42H86M60 15Q39 42 60 69M60 15Q81 42 60 69M42 26Q60 33 78 26M42 58Q60 51 78 58M60 69V77M47 78H73M24 71H96" />
-            {:else if scene === 'rocket'}
-              <path d="M59 14Q83 31 69 58L60 67 50 58Q36 32 59 14ZM49 44L35 49 42 63 53 56M70 44L84 49 77 63 66 56M55 68L53 77 60 72 67 77 65 68" />
-              <circle cx="60" cy="38" r="5" />
-              <path d="M30 70L34 65M90 70L86 65M22 38H29M91 38H98" />
-            {:else if scene === 'satellite'}
-              <path d="M54 37L67 50M60 31L73 44M50 40L41 49 50 58 59 49ZM64 52L73 43 82 52 73 61ZM60 44L70 34M49 35Q60 21 75 23M42 29Q59 12 80 16" />
-              <circle cx="61" cy="45" r="5" />
-            {:else}
-              <circle cx="60" cy="43" r="8" />
-              <circle cx="31" cy="25" r="5" /><circle cx="89" cy="25" r="5" />
-              <circle cx="30" cy="63" r="5" /><circle cx="90" cy="63" r="5" />
-              <path d="M36 28L54 39M84 28L66 39M36 60L54 47M84 60L66 47M60 15V32M60 54V73M22 43H51M69 43H98" />
-            {/if}
-          </svg>
-          <small class="scene-caption">{sceneLabel} · {activeTerm.startYear}</small>
+          <img class="scene" src={scene.image} alt={scene.label} draggable="false" />
         </div>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
@@ -219,7 +256,7 @@
       {:else}
         <button class="secondary" type="button" aria-pressed={selection?.[1] === first} onclick={stopAtFirst}>Stop at one</button>
         {#if max > min}
-          <button class="primary" type="button" disabled={activeIndex === first} aria-pressed={selection?.[1] === activeIndex && activeIndex !== first} onclick={() => { if (first !== undefined) selection = [first, activeIndex]; }}>Use last term</button>
+          <button class="primary" type="button" disabled={activeIndex === first} aria-pressed={selection?.[1] === activeIndex && activeIndex !== first} onclick={lockLast}>Use last term</button>
         {/if}
       {/if}
     </div>
@@ -294,7 +331,7 @@
     color: #fff0cf;
     font: bold clamp(.78rem, 3.7vw, 1.05rem)/1 'Bradley Hand', 'Comic Sans MS', Georgia, serif;
   }
-  .dragging .mark { transition: none; }
+  .dragging .mark, .coasting .mark { transition: none; }
   .off-rim { visibility: hidden; }
   .mark span { display: inline-block; padding-top: 1rem; transform: rotate(-3deg); }
   .mark::before { content: ''; position: absolute; left: 50%; top: 4px; height: 8px; border-left: 1px solid #e2c785; transform: rotate(5deg); }
@@ -302,20 +339,23 @@
   .current::before { border-width: 3px; }
   .seal {
     position: absolute;
-    inset: 25%;
-    display: grid;
-    align-content: start;
-    justify-items: center;
-    gap: .02rem;
-    padding-top: .18rem;
+    inset: 21% 26% auto;
+    height: 41%;
+    display: flex;
+    justify-content: center;
     border: 3px double #95603a;
     border-radius: 50% 48% 51% 49%;
-    background: #f2dbab;
-    color: var(--red);
-    font-size: .65rem;
+    background: #f5dcad;
+    overflow: hidden;
   }
-  .scene { width: 73%; height: 47%; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; rotate: -2deg; }
-  .scene-caption { font: bold clamp(.36rem, 1.6vw, .49rem)/1 Georgia, serif; text-align: center; text-transform: uppercase; letter-spacing: .035em; }
+  .scene {
+    display: block;
+    height: 75%;
+    width: 84%;
+    margin-top: 1%;
+    object-fit: contain;
+    mask-image: radial-gradient(ellipse 70% 72%, #000 56%, transparent 100%);
+  }
   .pointer {
     position: absolute;
     top: 0;
@@ -329,5 +369,12 @@
   .correct li { padding: .3rem .45rem; border: 1px solid #35634f; border-radius: 5px 7px 5px 4px; background: #e8f0e3; color: #244d3c; font-weight: 700; }
   .summary { margin: .4rem 0 0; font-size: .83rem; }
   :focus-visible { outline: 2px solid #305788; outline-offset: -2px; }
+  @media (max-height: 550px) {
+    .ballot { padding-block: .18rem .25rem; }
+    .dial { width: min(100%, clamp(8rem, 32dvh, 10.25rem)); }
+    .arrow { min-height: 2.25rem; }
+    .actions button { min-height: 2.2rem; }
+    .mark span { padding-top: .8rem; font-size: .75rem; }
+  }
   @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
 </style>

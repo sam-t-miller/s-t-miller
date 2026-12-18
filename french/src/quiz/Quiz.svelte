@@ -626,6 +626,11 @@
       #feedback:not(:empty) { margin-top: .5rem; }
       .term-form #feedback:not(:empty) { margin: 0 0 .5rem; }
     }
+    @container (height < 33rem) {
+      .presidents:has(.term-form) .question-copy { padding: .3rem .6rem; }
+      .term-form { padding: .25rem .6rem .35rem; }
+      .term-form .quiz-submit { padding-block: .53rem; }
+    }
     @container (height < 22rem) {
       .playing header { display: none; }
       .question-copy { padding-block: .35rem; }

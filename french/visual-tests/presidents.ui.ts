@@ -28,13 +28,9 @@ for (const width of [320, 1280]) {
     await tile.click();
     await page.getByRole('button', { name: 'President to years' }).click();
     await expect(page.getByRole('heading', { name: 'George Washington' })).toBeVisible();
-    const clueSheet = page.getByRole('dialog', { name: 'Clues' });
-    await expect(clueSheet).toBeHidden();
-    await page.getByRole('button', { name: 'Clues', exact: true }).click();
-    await expect(clueSheet.getByRole('listitem')).toHaveCount(3);
-    await expect(clueSheet.getByText(/Whiskey Rebellion/)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(clueSheet).toBeHidden();
+    const clues = page.getByRole('list', { name: 'Clues' });
+    await expect(clues.getByRole('listitem')).toHaveCount(3);
+    await expect(clues.getByText(/Whiskey Rebellion/)).toBeVisible();
 
     const answers = [
       ['1789–1793', '1793–1797'],
@@ -107,7 +103,7 @@ test('History random includes playable Presidents questions', async ({ page }) =
 });
 
 
-test('History random narrows the last-term choices and can change the first pick', async ({ page }) => {
+test('History random narrows the last-term choices and can change the first pick', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 480 });
   const questionId = 'president-4-mar-1817-years';
   const masteredPresidents = Object.fromEntries(
@@ -141,10 +137,25 @@ test('History random narrows the last-term choices and can change the first pick
   await page.mouse.move(rim.x + rim.width / 5, rim.y + 38, { steps: 5 });
   const beforeRelease = Number(await firstWheel.getAttribute('aria-valuenow'));
   await page.mouse.up();
-  const afterRelease = Number(await firstWheel.getAttribute('aria-valuenow'));
-  expect(afterRelease).toBeGreaterThan(beforeRelease);
+  await expect.poll(async () => Number(await firstWheel.getAttribute('aria-valuenow'))).toBeGreaterThan(beforeRelease);
+  await expect(firstWheel).not.toHaveClass(/coasting/);
   await expect(firstWheel).not.toHaveAttribute('aria-valuetext', '1789–1793');
-  await expect(firstWheel.locator('.scene')).toHaveAttribute('aria-label', /Age of sail|Railroad expansion/);
+  const image = firstWheel.locator('.scene');
+  await expect(image).toBeVisible();
+  await firstWheel.press('End');
+  await expect(image).toHaveAttribute('alt', 'Connected world');
+
+  await firstWheel.press('Home');
+  const input = await context.newCDPSession(page);
+  const time = Date.now() / 1000;
+  const startX = rim.x + rim.width * .88;
+  const endX = rim.x + rim.width * .12;
+  const y = rim.y + rim.height * .45;
+  await input.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: startX, y, button: 'left', buttons: 1, clickCount: 1, timestamp: time });
+  await input.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: endX, y, buttons: 1, timestamp: time + .016 });
+  await input.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: endX, y, button: 'left', clickCount: 1, timestamp: time + .02 });
+  await expect.poll(async () => Number(await firstWheel.getAttribute('aria-valuenow'))).toBeGreaterThan(58);
+  await expect(firstWheel).not.toHaveClass(/coasting/);
 
   await page.getByRole('combobox', { name: 'Jump to era' }).selectOption({ label: '1789–1824' });
   await firstWheel.press('Home');
