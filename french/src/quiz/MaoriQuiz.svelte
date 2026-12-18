@@ -1,6 +1,11 @@
 <script lang="ts">
   import HomeLink from '../shared/HomeLink.svelte';
-  import { gradeMaoriAnswer, isMacronNearMiss, maoriChapters, maoriStorageKey, type MaoriDirection, type MaoriGroup, type MaoriWord } from './maori-course';
+  import {
+    gradeMaoriAnswer, isMacronNearMiss, maoriAnswerOptions, maoriChapters, maoriStorageKey,
+    type MaoriDirection, type MaoriGroup, type MaoriWord,
+  } from './maori-course';
+
+  const translations = new Intl.ListFormat('en', { type: 'disjunction' });
   type Saved = { version: 1; passed: Record<string, boolean> };
   type Session = { title: string; groupId: string; direction: MaoriDirection; words: MaoriWord[]; index: number; score: number; answered: boolean; correct?: boolean; response: string };
   let saved = $state<Saved>({ version: 1, passed: {} });
@@ -76,21 +81,43 @@
   <header><a href="/quiz/" class="crumb">Languages <span aria-hidden="true">/</span> Māori</a><HomeLink /></header>
   {#if session}
     {@const word = session.words[session.index]}
+    {@const answers = maoriAnswerOptions(word, session.direction)}
+    {@const toMaori = session.direction === 'en-mi'}
     <article>
       <p class="eyebrow">{session.title}</p>
-      <h1>{session.answered ? 'Answer checked' : session.direction === 'en-mi' ? `Translate into Māori: ${word.english}` : `Translate into English: ${word.maori}`}</h1>
+      <h1 id="prompt">
+        Translate into {toMaori ? 'Māori' : 'English'}
+        <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+      </h1>
+      {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <p class="count">Question {session.index + 1} of {session.words.length} · {session.score} correct</p>
       <form onsubmit={check}>
-        <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} bind:value={session.response} autocomplete="off" spellcheck="false" disabled={session.answered} />
-        {#if session.direction === 'en-mi' && !session.answered}
+        <label for="answer">Type one translation</label>
+        <input
+          id="answer"
+          bind:this={input}
+          bind:value={session.response}
+          aria-describedby={word.context ? 'prompt translation-context' : 'prompt'}
+          autocomplete="off"
+          spellcheck="false"
+          readonly={session.answered}
+        />
+        {#if toMaori && !session.answered}
           <div class="macrons" aria-label="Insert a macron vowel">
             {#each ['ā','ē','ī','ō','ū'] as vowel}<button type="button" onclick={() => { session = { ...session!, response: `${session!.response}${vowel}` }; input?.focus(); }}> {vowel} </button>{/each}
           </div>
         {/if}
         {#if session.answered}
           <p class:good={session.correct} class:bad={!session.correct} role="status">
-            {#if session.correct}Correct.{:else if isMacronNearMiss(word, session.direction, session.response)}A macron is missing or in the wrong place. The correct form is <strong>{word.maori}</strong>.{:else}The answer is <strong>{session.direction === 'en-mi' ? word.maori : word.english}</strong>.{/if}
+            {#if session.correct}
+              Correct.
+            {:else}
+              {#if isMacronNearMiss(word, session.direction, session.response)}
+                Check the macrons.
+              {/if}
+              {answers.length > 1 ? 'Accepted translations include' : 'The answer is'}
+              <strong lang={toMaori ? 'mi' : 'en'}>{translations.format(answers)}</strong>.
+            {/if}
           </p>
         {/if}
         <button class="primary">{session.answered ? session.index + 1 === session.words.length ? 'See result' : 'Next word' : 'Check answer'}</button>
@@ -106,7 +133,20 @@
       {@const canOpen = unlocked(chapterIndex, groupIndex)}
       <article class="group">
         <div><p class="eyebrow">Group {groupIndex + 1} · {group.words.length} words</p><h2>{group.title}</h2><p>{group.lesson}</p>
-          <details><summary>Study this group</summary><ul class="word-list">{#each group.words as item (item.id)}<li><span>{item.english}</span><strong>{item.maori}</strong></li>{/each}</ul></details>
+          <details>
+            <summary>Study this group</summary>
+            <ul class="word-list">
+              {#each group.words as item (item.id)}
+                <li>
+                  <span>
+                    {translations.format(maoriAnswerOptions(item, 'mi-en'))}
+                    {#if item.context}<small class="context">{item.context}</small>{/if}
+                  </span>
+                  <strong lang="mi">{translations.format(maoriAnswerOptions(item, 'en-mi'))}</strong>
+                </li>
+              {/each}
+            </ul>
+          </details>
         </div>
         <div class="actions">
           {#each ['en-mi','mi-en'] as direction}
@@ -132,5 +172,7 @@
 </main>
 
 <style>
+  .translation { display: block; margin-top: .3rem; }
+  .context { display: block; color: #536c60; }
   :global(body){margin:0;background:#f6f5ef;color:#173c33;font:1rem/1.55 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:auto;padding:2rem 0 4rem}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem}.crumb{color:inherit;text-decoration:none;font-weight:650}.crumb span{padding:0 .4rem;color:#829187}h1{font:500 clamp(2rem,7vw,3rem)/1.1 Georgia,serif;letter-spacing:-.035em;margin:.4rem 0 1.5rem}h2{font:500 1.55rem/1.2 Georgia,serif;margin:.2rem 0 .5rem}.eyebrow,.count{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:#536c60;font-weight:700}.group,article{background:#fffefa;border-radius:1rem;padding:1.25rem;margin:1rem 0;box-shadow:0 1px 3px #173c3312}.group p:not(.eyebrow){margin:.4rem 0}.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}button,input{font:inherit;border:1px solid #869c92;border-radius:.65rem;padding:.75rem 1rem;color:inherit;background:#fff}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}.actions button{flex:1;min-width:11rem}.passed{background:#e4eee5}.primary{width:100%;margin-top:1rem;background:#173c33;color:#fff;border:0;font-weight:700}.chapter{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin:.7rem 0;background:#fffefa}.chapter span:first-child{display:grid}.chapter small{color:#536c60}.back{border:0;background:transparent;padding:.5rem 0;color:#245f51}.final{border:2px solid #c39354}label{display:block;font-weight:650;margin:.5rem 0}input{box-sizing:border-box;width:100%;font-size:1.1rem}.macrons{display:flex;gap:.35rem;margin-top:.6rem}.macrons button{min-width:2.8rem;padding:.45rem}.word-list{padding-left:1.2rem;max-height:16rem;overflow:auto}.word-list li{display:flex;justify-content:space-between;gap:1rem;padding:.25rem 0}.good{color:#205b3d}.bad,.notice{color:#8c352d}.notice{padding:.8rem;background:#f8e9e4;border-radius:.6rem}@media(min-width:40rem){.group{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1rem}.actions{margin:0}}
 </style>
