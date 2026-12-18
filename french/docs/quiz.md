@@ -113,10 +113,10 @@ exclude the reverse of a question already drawn in the round.
 - **Dates to president** shows the full dates in office. A surname works
   when it identifies one person across the whole catalog. Use a full name
   for shared surnames, including W or HW to distinguish the two Bushes.
-- **President to years** gives a name and three events from that presidency.
-  Choose a period, then pick the first and last dated term blocks. Switch
-  periods if the terms span two periods, or pick the same block twice for
-  one term. Checking the answer shows the correct terms and years.
+- **President to years** gives a name and three events from that presidency
+  under **Clues**. Browse the years with the slider and pick a first term.
+  The last-term choices include that same term and up to five later terms.
+  Checking the answer shows the correct terms and years.
 
 Each entry in `src/quiz/history/presidents.ts` covers one continuous period
 in office. Cleveland and Trump each have two entries with distinct clues.

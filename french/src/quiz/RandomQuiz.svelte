@@ -305,7 +305,7 @@
           {/if}
         </h1>
       {/if}
-      <form onsubmit={submitTypedAnswer}>
+      <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
           {#key question.question.id}
             <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} />
@@ -346,6 +346,9 @@
   .visual-clue > img { display:block; width:100%; }
   .flag { box-sizing:border-box; height:14rem; padding:1.5rem; object-fit:contain; }
   form { margin-top:1.5rem; }
+  .term-form { margin-top: .8rem; }
+  .term-form .quiz-submit { background: #202e48; }
+  .term-form .quiz-submit:hover { background: #344865; }
   label { display:block; margin-bottom:.5rem; font-size:.9rem; font-weight:600; }
   input { box-sizing:border-box; width:100%; border:1px solid #869c92; border-radius:.7rem; padding:.95rem 1rem; color:inherit; font:inherit; }
   input[aria-invalid="true"] { border-color:#a24225; }

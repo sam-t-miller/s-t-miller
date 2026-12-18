@@ -28,51 +28,60 @@ for (const width of [320, 1280]) {
     await tile.click();
     await page.getByRole('button', { name: 'President to years' }).click();
     await expect(page.getByRole('heading', { name: 'George Washington' })).toBeVisible();
-    await expect(page.getByText(/Whiskey Rebellion/)).toBeVisible();
+    const clueSheet = page.getByRole('dialog', { name: 'Clues' });
+    await expect(clueSheet).toBeHidden();
+    await page.getByRole('button', { name: 'Clues', exact: true }).click();
+    await expect(clueSheet.getByRole('listitem')).toHaveCount(3);
+    await expect(clueSheet.getByText(/Whiskey Rebellion/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(clueSheet).toBeHidden();
 
     const answers = [
-      ['1789–1799', '1789–1793', '1793–1797'],
-      ['1789–1799', '1793–1797', '1793–1797'],
-      ['1800–1824', '1801–1805', '1805–1809'],
-      ['1800–1824', '1809–1813', '1813–1817'],
-      ['1800–1824', '1817–1821', '1821–1825'],
-      ['1825–1849', '1825–1829', '1825–1829'],
-      ['1825–1849', '1829–1833', '1833–1837'],
-      ['1825–1849', '1837–1841', '1837–1841'],
-      ['1825–1849', 'Mar–Apr 1841', 'Mar–Apr 1841'],
-      ['1825–1849', '1841–1845', '1841–1845'],
-    ];
-    const periods = page.getByRole('group', { name: 'Periods' });
-    const timeline = page.getByRole('group', { name: 'Presidential terms' });
-    const term = (dates: string) => timeline.getByRole('button', { name: dates, exact: true });
+      [0, '1789–1793', '1793–1797'],
+      [0, '1793–1797', '1793–1797'],
+      [0, '1801–1805', '1805–1809'],
+      [0, '1809–1813', '1813–1817'],
+      [1, '1817–1821', '1821–1825'],
+      [1, '1825–1829', '1825–1829'],
+      [1, '1829–1833', '1833–1837'],
+      [2, '1837–1841', '1837–1841'],
+      [2, 'Mar–Apr 1841', 'Mar–Apr 1841'],
+      [2, '1841–1845', '1841–1845'],
+    ] as const;
+    const browse = page.getByRole('slider', { name: 'Browse years' });
+    const firstOptions = page.getByRole('group', { name: 'First term options' });
+    const lastOptions = page.getByRole('group', { name: 'Last term options' });
     const check = page.getByRole('button', { name: 'Check answer' });
     const reveal = page.getByRole('button', { name: 'Reveal answer' });
     await expect(input).toHaveCount(0);
-    for (const [index, [period, first, last]] of answers.entries()) {
+    for (const [index, [window, first, last]] of answers.entries()) {
       await expect(page.getByText(`Question ${index + 1} of 10`)).toBeVisible();
-      await expect(page.getByRole('listitem')).toHaveCount(3);
-      await expect(timeline).toHaveCount(0);
+      await expect(browse).toHaveValue('0');
+      await expect(lastOptions).toHaveCount(0);
       await expect(reveal).toBeVisible();
       if (index === 2) {
         await reveal.click();
         await expect(feedback).toContainText('The answer is 1801–1809.');
         await expect(page.getByRole('list', { name: 'Correct terms' })).toContainText('1805–1809');
       } else {
-        await periods.getByRole('button', { name: period }).click();
-        await expect(page.getByRole('heading', { name: period })).toBeFocused();
+        for (let pageIndex = 0; pageIndex < window; pageIndex++) await browse.press('ArrowRight');
+        const firstTerm = firstOptions.getByRole('button', { name: first, exact: true });
+        await expect(firstOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
         if (index === 0) {
-          await term(first).focus();
-          await term(first).press('Space');
-          await expect(reveal).toBeVisible();
-          await term(first).press('Tab');
-          await expect(term(last)).toBeFocused();
-          await term(last).press('Space');
+          await firstTerm.press('Space');
+          await expect(page.getByRole('heading', { name: 'Last term', exact: true })).toBeFocused();
         } else {
-          await term(first).click();
-          await term(last).click();
+          await firstTerm.click();
         }
-        await expect(timeline.locator('[aria-pressed="true"]')).toHaveCount(first === last ? 1 : 2);
-        await expect(check).toBeInViewport();
+        await expect(lastOptions.getByRole('button')).toHaveCount(6);
+        await expect(lastOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+        await expect(browse).toHaveCount(0);
+        const lastTerm = lastOptions.getByRole('button').filter({ hasText: last });
+        await expect(lastTerm).toBeInViewport({ ratio: 1 });
+        if (index === 0) await lastTerm.press('Space');
+        else await lastTerm.click();
+        await expect(lastTerm).toHaveAttribute('aria-pressed', 'true');
+        await expect(check).toBeInViewport({ ratio: 1 });
         await check.click();
         await expect(feedback).toContainText(index === 1 ? 'Not quite. The correct answer is 1797–1801.' : 'Correct!');
         if (index === 1) {
@@ -84,7 +93,7 @@ for (const width of [320, 1280]) {
     }
     await expect(page.getByText('Your score: 8 out of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Play again' }).click();
-    await expect(periods.getByRole('button')).toHaveCount(10);
+    await expect(browse).toHaveValue('0');
     await expect(reveal).toBeVisible();
   });
 }
@@ -102,7 +111,8 @@ test('History random includes playable Presidents questions', async ({ page }) =
 });
 
 
-test('History random can grade terms picked in two periods', async ({ page }) => {
+test('History random narrows the last-term choices and can change the first pick', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
   const questionId = 'president-4-mar-1817-years';
   const masteredPresidents = Object.fromEntries(
     presidentQuestions.filter(q => q.id !== questionId).map(q => [q.id, Array(5).fill(true)]),
@@ -114,14 +124,26 @@ test('History random can grade terms picked in two periods', async ({ page }) =>
   await page.goto('./');
   await page.getByRole('region', { name: 'History' }).getByRole('button', { name: 'Random' }).click();
   await expect(page.getByRole('heading', { name: 'James Monroe' })).toBeVisible();
-  const timeline = page.getByRole('group', { name: 'Presidential terms' });
-  await page.getByRole('button', { name: '1800–1824' }).click();
-  await expect(timeline.getByRole('button', { name: '1797–1801' })).toBeVisible();
-  await timeline.getByRole('button', { name: '1817–1821', exact: true }).click();
-  await page.getByRole('button', { name: 'All periods' }).click();
-  await page.getByRole('button', { name: '1825–1849' }).click();
-  await expect(page.getByText('First term', { exact: true })).toBeVisible();
-  await timeline.getByRole('button', { name: '1821–1825', exact: true }).click();
+  const browse = page.getByRole('slider', { name: 'Browse years' });
+  const firstOptions = page.getByRole('group', { name: 'First term options' });
+  const lastOptions = page.getByRole('group', { name: 'Last term options' });
+  await expect(firstOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+  await browse.press('End');
+  await expect(browse).toHaveAttribute('aria-valuetext', '2017–present');
+  await firstOptions.getByRole('button', { name: '2025–present' }).click();
+  await expect(lastOptions.getByRole('button')).toHaveCount(1);
+  await expect(lastOptions.getByRole('button')).toContainText('Same term');
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(browse).toHaveAttribute('aria-valuetext', '2017–present');
+  await browse.press('Home');
+  await page.getByRole('button', { name: 'Later years' }).click();
+  await firstOptions.getByRole('button', { name: '1817–1821' }).click();
+  await expect(lastOptions.getByRole('button')).toHaveText([
+    /1817–1821/, '1821–1825', '1825–1829', '1829–1833', '1833–1837', '1837–1841',
+  ]);
+  await expect(browse).toHaveCount(0);
+  await expect(lastOptions.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+  await lastOptions.getByRole('button', { name: '1821–1825' }).click();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('status')).toContainText('Correct! The answer is 1817–1825.');
   const correct = page.getByRole('list', { name: 'Correct terms' });

@@ -536,6 +536,8 @@
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }
+  .term-form .quiz-submit { background: #202e48; }
+  .term-form .quiz-submit:hover { background: #344865; }
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
@@ -587,6 +589,7 @@
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
+    .presidents:has(.term-form) .question-copy { padding-bottom: .5rem; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
     .visual-clue .flag { object-fit: contain; padding: 1rem; }
