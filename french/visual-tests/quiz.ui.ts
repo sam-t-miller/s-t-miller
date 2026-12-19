@@ -93,6 +93,24 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   }
 });
 
+test('flag buttons use the sketched badge and quiz tiles open revision choices on a hold', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Capitals' }).click();
+  const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
+  await expect(revisionFlag).toBeVisible();
+  await expect(revisionFlag.locator('svg path.cloth')).toBeVisible();
+  await expect(revisionFlag).toHaveCSS('border-radius', /%/);
+  await revisionFlag.click();
+  await expect(page.getByRole('button', { name: 'Remove revision flag' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+
+  const capitalsTile = page.getByRole('button', { name: 'Capitals' });
+  await capitalsTile.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await page.waitForTimeout(550);
+  await capitalsTile.dispatchEvent('pointerup', { pointerType: 'touch' });
+  await expect(page.getByRole('group', { name: 'Choose quiz mode' }).getByRole('button', { name: 'Practise flagged (1)' })).toBeVisible();
+});
+
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Flags' }).click();
