@@ -22,8 +22,9 @@ Removing a feed also removes its articles and read status.
 
 Previews stay text-only. When opening a story, the reader builds new elements
 for supported formatting, links, images, tables and media. It ignores feed
-scripts, styles, event handlers and unsupported frames. Links open in a new
-tab. HTTPS images load lazily without a referrer. This skips common tracking
+scripts, styles, event handlers and unsupported frames. Same-story continuation
+links open in the current tab; other publisher links open in a new tab. HTTPS
+images load lazily without a referrer. This skips common tracking
 pixels, but publishers can still observe requests for images.
 
 YouTube, Vimeo, VideoPress and Spotify episode embeds load only on request.

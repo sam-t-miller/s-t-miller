@@ -25,10 +25,10 @@ function mediaURL(value: string | null, base: string) {
   return url;
 }
 
-function externalLink(href: string) {
+function externalLink(href: string, target = '_blank') {
   const a = document.createElement('a');
   a.href = href;
-  a.target = '_blank';
+  a.target = target;
   a.rel = 'noopener noreferrer';
   return a;
 }
@@ -134,7 +134,12 @@ function copyChildren(source: ParentNode, parent: HTMLElement, base: string) {
     let clean: HTMLElement | undefined;
     if (tag === 'a') {
       const url = webURL(node.getAttribute('href'), base);
-      if (url) clean = externalLink(url.href);
+      if (url) {
+        // Feed continuation links point back to the current story. Open those
+        // in place so they work in mobile app contexts that block new tabs.
+        const target = url.href === new URL(base).href ? '_self' : '_blank';
+        clean = externalLink(url.href, target);
+      }
     } else if (formatting.has(tag)) {
       clean = document.createElement(tag);
       if (tag === 'td' || tag === 'th') {

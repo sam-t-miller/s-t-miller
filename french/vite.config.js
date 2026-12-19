@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => ({
               timeline: resolve(projectRoot, 'src/quiz/timeline.html'),
               countries: resolve(projectRoot, 'src/quiz/countries.html'),
               population: resolve(projectRoot, 'src/quiz/population.html'),
+              maori: resolve(projectRoot, 'src/quiz/maori.html'),
             },
           },
         },

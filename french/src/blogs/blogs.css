@@ -13,7 +13,13 @@
 body, h1, h2, p { margin: 0; }
 body { padding: 0 clamp(1.1rem, 5vw, 4rem) 5rem; }
 header, main { max-width: 69rem; margin: auto; }
-header { border-bottom: 1px solid #bcb8ab; }
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid #bcb8ab;
+  background: #fcfaf5;
+}
 .bar, .tools, button, .brand, .actions, .original {
   display: flex;
   align-items: center;

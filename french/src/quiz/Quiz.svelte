@@ -280,6 +280,10 @@
             </ul>
           </section>
         {/each}
+        <section class="category-group" aria-labelledby="group-languages">
+          <div class="category-heading"><h2 id="group-languages">Languages</h2></div>
+          <ul class="quiz-tiles"><li><a class="quiz-tile tile-maori" href="/quiz/maori.html"><span class="tile-art"><img src={landscape} alt="" /></span><span class="tile-label">Māori</span></a></li></ul>
+        </section>
       </section>
     {:else if !questions.length}
       <section class="results">
