@@ -226,7 +226,7 @@
     </header>
   {/if}
 
-  <article class:presidents={playing && question?.presidentMode}>
+  <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
     {#if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}
@@ -421,6 +421,25 @@
     padding-top: clamp(.65rem, 3.5vh, 2.25rem);
   }
   .presidents-menu article { overflow: visible; background: transparent; box-shadow: none; }
+  :global(body:has(.president-names)) {
+    background: repeating-linear-gradient(113deg, #7c563305 0 1px, transparent 1px 5px), #faf0d9;
+    color: #202e48;
+  }
+  .president-names {
+    border: 1px solid #ae8e66;
+    border-radius: .35rem;
+    background: #faf0d9;
+    box-shadow: 0 2px 0 #ad896044, 0 16px 40px #202e4810;
+  }
+  .president-names form {
+    border-top: 3px double #ae8e66;
+    background: repeating-linear-gradient(113deg, #7c563306 0 1px, transparent 1px 5px), #fff7e4;
+    box-shadow: none;
+  }
+  .president-names #feedback { color: #17563e; }
+  .president-names #feedback.incorrect { color: #8f312a; }
+  .president-names .quiz-breadcrumb { color: #202e48; }
+  .president-names :global(header) { color: #202e48; }
   @media (width > 40rem) and (pointer: fine) {
     main.playing:has(.term-form) { padding-block: 1rem; }
     .presidents .term-form { padding-bottom: 1.5rem; }
@@ -645,7 +664,19 @@
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-    .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
+    .playing article.president-names { grid-template-rows: minmax(0, 1fr) auto; }
+    .president-names .question-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: clamp(1rem, 5vh, 2.4rem) clamp(1.1rem, 6vw, 2.4rem);
+      background:
+        radial-gradient(ellipse at 50% 40%, #fffdf4 0, #fffdf4b5 54%, transparent 100%),
+        repeating-linear-gradient(113deg, #7c563305 0 1px, transparent 1px 5px),
+        #f7edda;
+    }
+    .president-names form { padding: 1.25rem clamp(1rem, 5vw, 2rem) 1.5rem; }
+    .president-names .question-copy { overflow-y: auto; overscroll-behavior: contain; }
     main.playing:has(.term-form) { width: 100%; padding: 0; }
     .playing article:has(.term-form) { border-radius: 0; }
     .presidents :global(.term-prompt) { height: calc(100% - 54svh); container-type: size; }
@@ -666,6 +697,8 @@
 
     @container (height < 34rem) {
       .question-copy { padding: .65rem 1rem; }
+      .president-names .question-copy { padding: .9rem 1rem; }
+      .president-names form { padding: .85rem .75rem 1rem; }
       #prompt { margin-top: .25rem; font-size: clamp(1.15rem, 6cqw, 1.6rem); }
       .visual-clue .flag { padding: .4rem; }
       form {
