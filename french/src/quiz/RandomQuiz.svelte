@@ -349,25 +349,23 @@
       <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
           {#key question.question.id}
-            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} nextLabel={current === questions.length - 1 ? 'See your score' : 'Next question'} />
+            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === questions.length - 1} />
           {/key}
         {:else}
           <label for="answer">Your answer</label>
           <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
-        {/if}
-        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
-          {#if result === 'correct'}Correct! The answer is {answerText()}.
-          {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
-          {:else if result === 'revealed'}The answer is {answerText()}.{/if}
-        </p>
-        {#if !question.question.termRange}
-        <button class="quiz-button quiz-submit" type="submit">
-          {#if result}
-            {current === questions.length - 1 ? 'See your score' : 'Next question'}
-          {:else}
-            {question.question.termRange && !termSelection ? 'Reveal answer' : 'Check answer'}
-          {/if}
-        </button>
+          <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+            {#if result === 'correct'}Correct! The answer is {answerText()}.
+            {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
+            {:else if result === 'revealed'}The answer is {answerText()}.{/if}
+          </p>
+          <button class="quiz-button quiz-submit" type="submit">
+            {#if result}
+              {current === questions.length - 1 ? 'See your score' : 'Next question'}
+            {:else}
+              Check answer
+            {/if}
+          </button>
         {/if}
       </form>
     </section>
@@ -430,8 +428,6 @@
     .typed-question:has(.term-form) h1 { margin:.2rem 0; font-size:clamp(1.55rem,7vw,2.1rem); }
     .term-form { position:fixed; z-index:3; inset:auto 0 0; height:64dvh; height:64svh; margin:0; padding:0; background:transparent; }
     .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; border-radius:14px 14px 0 0; }
-    .term-form :global(.toolbar),.term-form :global(.readout) { flex:none; }
     .term-form :global(.dial) { --wheel-limit:64dvh; min-height:0; }
-    .term-form #feedback { display:none; }
   }
 </style>

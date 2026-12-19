@@ -332,7 +332,7 @@
       {/if}
       <form onsubmit={submit} class:term-form={question.termRange}>
         {#if question.termRange}
-          <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={advanceQuestion} nextLabel={current === questions.length - 1 ? 'See your score' : 'Next question'} />
+          <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={advanceQuestion} lastQuestion={current === questions.length - 1} />
         {:else}
           <label for="answer">Your answer</label>
           <input
@@ -614,7 +614,6 @@
     .presidents:has(.term-form) .question-copy { flex: none; max-height: 34%; }
     .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 54dvh; height: 54svh; padding: 0; background: transparent; box-shadow: none; }
     .presidents:has(.term-form) :global(.ballot) { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 14px 14px 0 0; }
-    .presidents:has(.term-form) :global(.toolbar), .presidents:has(.term-form) :global(.readout) { flex: none; }
     .presidents:has(.term-form) :global(.dial) { --wheel-limit: 66dvh; min-height: 0; }
     .presidents:has(.term-form) .question-copy { padding-bottom: .5rem; }
     .visual-clue { min-height: 0; }

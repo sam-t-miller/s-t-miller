@@ -122,7 +122,6 @@ test('History random keeps the presidential term wheel playable', async ({ page,
   await expect.poll(async () => Number(await firstWheel.getAttribute('aria-valuenow'))).toBeGreaterThan(58);
   await expect(firstWheel).not.toHaveClass(/coasting/);
 
-  await page.getByRole('combobox', { name: 'Jump to era' }).selectOption({ label: '1789–1824' });
   await firstWheel.press('Home');
   await firstWheel.press('PageUp');
   await firstWheel.press('ArrowRight');
