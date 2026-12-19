@@ -41,9 +41,11 @@ export function drawCountryMap(canvas: HTMLCanvasElement, atlas: CountryAtlas, c
 
   // Fit nearby islands with the mainland and keep distant territories out of the crop.
   const [[left, top], [right, bottom]] = geoPath(projection.scale(1)).bounds(main.polygon);
-  const radius = Math.max(.2, right - left, bottom - top);
-  // Give small countries more geographic context; larger countries can use more of the canvas.
-  const focusFraction = Math.max(.18, Math.min(.6, radius * 1.2));
+  const span = Math.max(right - left, bottom - top);
+  const radius = Math.max(.2, span);
+  // Large countries can fill the frame, while small islands keep a wider regional view.
+  const sizeRatio = Math.min(1, span / .3);
+  const focusFraction = .18 + .72 * sizeRatio;
   const insetX = mapWidth * (1 - focusFraction) / 2;
   const insetY = mapHeight * (1 - focusFraction) / 2;
   const nearby = islands.filter(part => part.area > main.area * .02 && geoDistance(main.center, part.center) < radius);
@@ -53,8 +55,9 @@ export function drawCountryMap(canvas: HTMLCanvasElement, atlas: CountryAtlas, c
   };
   projection.fitExtent([[insetX, insetY], [mapWidth - insetX, mapHeight - insetY]], focus);
   projection.clipExtent([[0, 0], [mapWidth, mapHeight]]);
-  // Keep borders and coastlines in view when the target is a microstate or a small island.
-  if (projection.scale() > 7000) projection.scale(7000).translate([mapWidth / 2, mapHeight / 2]);
+  // Avoid enlarging tiny islands until their nearby geographic context disappears.
+  const maxScale = 1000 + 6000 * sizeRatio;
+  if (projection.scale() > maxScale) projection.scale(maxScale).translate([mapWidth / 2, mapHeight / 2]);
 
   context.setTransform(canvas.width / mapWidth, 0, 0, canvas.height / mapHeight, 0, 0);
   context.fillStyle = '#dcebf0';
