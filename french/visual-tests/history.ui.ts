@@ -37,7 +37,7 @@ test.describe('event summaries', () => {
     await balloon.tap({ position: { x: 135, y: 80 } });
     await expect(popup).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Reveal year' }).click();
+    await page.getByRole('button', { name: 'Check year' }).click();
     const next = page.getByRole('button', { name: 'Next question' });
     await buttons.last().tap();
     await expect(popup).toHaveCount(1);
@@ -81,7 +81,8 @@ for (const width of [320, 1280]) {
         await page.getByRole('button', { name: 'Check year' }).click();
         await expect(feedback).toContainText('1 year off');
       } else if (i === 1) {
-        await page.getByRole('button', { name: 'Reveal year' }).click();
+        await jump.selectOption(String(year === 1800 ? 1801 : year - 1));
+        await page.getByRole('button', { name: 'Check year' }).click();
       } else {
         await jump.selectOption(String(year));
         await page.getByRole('button', { name: 'Check year' }).click();

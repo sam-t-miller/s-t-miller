@@ -120,10 +120,7 @@
         {:else}
           <form onsubmit={event => { event.preventDefault(); reveal(String(year)); }}>
             <BalloonYearPicker bind:year bind:surface />
-            <div class="answer-actions">
-              <button type="button" class="reveal" onclick={() => reveal('')}>Reveal year</button>
-              <button type="submit">Check year</button>
-            </div>
+            <button type="submit">Check year</button>
           </form>
         {/if}
       </div>
@@ -247,7 +244,7 @@
   li:last-child span { background: #bfe0cf; }
   section, .answer { text-align: center; margin-top: 1.4rem; }
   form { display: grid; gap: .6rem; }
-  .answer-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+  form > button { justify-self: center; }
   button:not(.headline) {
     border: 2px solid #253d38;
     border-radius: 10px 7px 11px 8px;
@@ -263,9 +260,8 @@
     font-weight: 650;
     box-shadow: 1px 3px #253d38;
   }
-  button.reveal { background: #fcf3dd; color: #253d38; }
   @media (hover: hover) and (pointer: fine) {
-    button:not(.headline, .reveal):hover { background: #183f34; }
+    button:not(.headline):hover { background: #183f34; }
   }
   button:not(.headline):active { box-shadow: none; transform: translateY(2px); }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
