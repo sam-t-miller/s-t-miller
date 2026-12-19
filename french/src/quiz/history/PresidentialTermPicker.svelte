@@ -279,6 +279,13 @@
 </section>
 
 <style>
+  @font-face {
+    font-family: Cinzel;
+    src: url('/fonts/cinzel-latin-800.woff2') format('woff2');
+    font-weight: 800;
+    font-display: swap;
+  }
+
   .ballot {
     --ink: #202e48;
     --paper: #fff7e4;
@@ -324,7 +331,13 @@
   .verdict small { color: var(--result); font-size: .82rem; font-weight: 600; }
   .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
   h2 { margin: 0; font: bold 1.05rem Georgia, serif; }
-  strong { display: block; font: bold clamp(1.4rem, 6.7vw, 1.9rem)/1.12 Georgia, serif; }
+  strong {
+    display: block;
+    font: 800 clamp(1.6rem, 8vw, 2.1rem)/1.12 Cinzel, Georgia, serif;
+    color: #89602b;
+    text-shadow: 0 1px 0 #fffaf0;
+  }
+  .verdict strong { font-size: clamp(1.4rem, 7vw, 1.9rem); }
   small { display: block; margin-top: .1rem; font: .72rem/1.2 system-ui, sans-serif; }
   button {
     min-height: 2.5rem;

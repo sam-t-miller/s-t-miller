@@ -47,7 +47,7 @@ for (const width of [320, 1280]) {
       for (let i = 0; i < answerIndex; i++) await wheel.press('ArrowRight');
       await expect(wheel).toHaveAttribute('aria-valuetext', chosen);
       await expect(wheel).toBeInViewport({ ratio: 1 });
-      await page.getByRole('button', { name: `Choose ${chosen}` }).click();
+      await wheel.locator('.seal').click();
       await expect(page.getByRole('status')).toContainText(index === 1 ? 'The answer was 1793–1797' : `Right on the mark ${answer}`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.getByRole('button', { name: index === 9 ? 'See your score' : 'Next question' }).click();
@@ -157,7 +157,7 @@ test('History random keeps the presidential term wheel playable', async ({ page,
   await firstWheel.press('PageUp');
   await firstWheel.press('ArrowRight');
   await expect(firstWheel).toHaveAttribute('aria-valuetext', '1817–1821');
-  await page.getByRole('button', { name: 'Choose 1817–1821' }).click();
+  await firstWheel.locator('.seal').click();
   await expect(page.getByRole('status')).toContainText('Right on the mark 1817–1821');
   const attempts = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), progressKey);
   expect(attempts[questionId]).toEqual([true]);
