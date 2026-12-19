@@ -22,7 +22,7 @@
   let horizontalPosition = $state(.61);
   let drag: {
     id: number; y: number; x: number; year: number; moved: boolean;
-    height: number; width: number; balloonX: number; fine: boolean;
+    height: number; width: number; left: number; balloonX: number;
   } | undefined;
 
   function move(value: number) {
@@ -35,7 +35,7 @@
     const x = (event.clientX - rect.left) / rect.width;
     drag = {
       id: event.pointerId, x: event.clientX, y: event.clientY, year, moved: false,
-      height: rect.height, width: rect.width, balloonX: horizontalPosition, fine: x > .76,
+      height: rect.height, width: rect.width, left: rect.left, balloonX: horizontalPosition,
     };
     surface!.setPointerCapture(event.pointerId);
     if (x < .36) {
@@ -58,7 +58,8 @@
       drag.x = event.clientX;
       drag.balloonX = horizontalPosition;
     }
-    const speed = drag.fine ? 24 : span / .68;
+    const touchX = Math.max(0, Math.min(1, (event.clientX - drag.left) / drag.width));
+    const speed = touchX > .76 ? 24 : span / .68;
     const target = drag.year + delta / drag.height * speed;
     move(target);
     if (target < min || target > max) {
