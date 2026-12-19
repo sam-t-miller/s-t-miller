@@ -420,13 +420,12 @@
     </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
-      <RevisionFlagButton flagged={flagged.includes(question.question.id)} onclick={() => flagged = toggleFlag(question.question.id)} />
+      <div class="question-meta"><p class="progress">{counter}</p><RevisionFlagButton flagged={flagged.includes(question.question.id)} onclick={() => flagged = toggleFlag(question.question.id)} /></div>
       {#if showTermPrompt}
         {#key question.question.id}
           <PresidentialTermPrompt question={question.question} {counter} />
         {/key}
       {:else}
-        <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
         {#if question.question.presidentMode === 'name'}
           <PresidentPrompt question={question.question} />
         {:else}
@@ -500,6 +499,7 @@
   form { margin-top:1.5rem; }
   .typed-question:has(.term-form) { background: transparent; box-shadow: none; padding-top: 0; }
   .typed-question { position: relative; }
+  .question-meta { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; gap: .5rem; margin-bottom: .4rem; }
   .term-form { margin-top: .8rem; }
   .term-form .quiz-submit { background: #202e48; }
   .term-form .quiz-submit:hover { background: #344865; }

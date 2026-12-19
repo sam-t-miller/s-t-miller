@@ -12,19 +12,16 @@
 
 <style>
   .revision-flag {
-    position: absolute;
-    z-index: 3;
-    top: .45rem;
-    right: .7rem;
     display: grid;
     place-items: center;
-    width: 3.25rem;
-    height: 3.25rem;
-    padding: .65rem;
-    border: 3px solid #28251e;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: .48rem;
+    border: 2px solid #28251e;
     border-radius: 48% 52% 49% 51% / 51% 48% 52% 49%;
     background: #f8f3e7;
-    box-shadow: 4px 5px 0 #28251e30, inset 0 0 0 2px #fffaf0;
+    box-shadow: 2px 3px 0 #28251e30, inset 0 0 0 2px #fffaf0;
     color: #28251e;
     cursor: pointer;
     transform: rotate(-3deg);

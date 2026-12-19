@@ -73,6 +73,7 @@
   let longPressCategory = $state<string | undefined>();
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
   let suppressTileClick = false;
+  let suppressSheetDismiss = false;
 
   $effect(() => {
     const viewport = window.visualViewport;
@@ -136,6 +137,7 @@
     pressTimer = setTimeout(() => {
       longPressCategory = categoryId;
       suppressTileClick = true;
+      suppressSheetDismiss = true;
     }, 500);
   }
 
@@ -254,24 +256,15 @@
         </span>
       </a>
       {#if !started && !setup}
-        <button class="header-random" type="button" onpointerdown={() => beginTilePress('random:')} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(); }}>
+        <button class="header-random" type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress('random:')} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(); }}>
           <span aria-hidden="true">✳</span> Random all
         </button>
-        {#if longPressCategory === 'random:'}
-          <div class="tile-action-menu" role="group" aria-label="Choose quiz mode">
-            <button type="button" onclick={() => selectTileAction('random:', false)}>Start quiz</button>
-            <button type="button" disabled={!flagged.length} onclick={() => selectTileAction('random:', true)}>Practise flagged ({flagged.length})</button>
-          </div>
-        {/if}
       {/if}
       <HomeLink />
     </header>
   {/if}
 
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
-    {#if playing && question}
-      <RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} />
-    {/if}
     {#if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}
@@ -297,24 +290,17 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" onpointerdown={() => beginTilePress(`random:${group.id}`)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(group.id); }}>
+                <button class="quiz-tile tile-random" type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress(`random:${group.id}`)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(group.id); }}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
-                <button class={`quiz-tile tile-${category.id}`} type="button" onpointerdown={() => beginTilePress(category.id)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; void chooseQuiz(category.id); }}>
+                <button class={`quiz-tile tile-${category.id}`} type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress(category.id)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; void chooseQuiz(category.id); }}>
                     <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
                     <span class="tile-label">{categoryLabels[category.id]}</span>
                   </button>
-                {#if longPressCategory === category.id || longPressCategory === `random:${group.id}`}
-                  {@const menuCategory = longPressCategory.startsWith('random:') ? longPressCategory.slice(7) : category.id}
-                  <div class="tile-action-menu" role="group" aria-label="Choose quiz mode">
-                    <button type="button" onclick={() => selectTileAction(menuCategory, false)}>Start quiz</button>
-                    <button type="button" disabled={!flagged.length} onclick={() => selectTileAction(menuCategory, true)}>Practise flagged ({flagged.length})</button>
-                  </div>
-                {/if}
                 </li>
               {/each}
               {#if group.id === 'geography'}
@@ -372,7 +358,7 @@
       {:else if question.presidentMode}
         {#key question.id}
           <div class="question-copy">
-            <p class="progress">Question {current + 1} of {questions.length}</p>
+            <div class="question-meta"><p class="progress">Question {current + 1} of {questions.length}</p><RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} /></div>
             <PresidentPrompt {question} />
           </div>
         {/key}
@@ -389,7 +375,7 @@
           {/if}
         </div>
         <div class="question-copy">
-          <p class="progress">Question {current + 1} of {questions.length}</p>
+          <div class="question-meta"><p class="progress">Question {current + 1} of {questions.length}</p><RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} /></div>
           <h1 id="prompt">
             {#if question.nzPlaceType && question.nzPlaceIcon}
               <PlaceTypePrompt type={question.nzPlaceType} icon={question.nzPlaceIcon} />
@@ -453,6 +439,17 @@
       </form>
     {/if}
   </article>
+  {#if longPressCategory}
+    {@const categoryId = longPressCategory.startsWith('random:') ? longPressCategory.slice(7) : longPressCategory}
+    <div class="practice-backdrop">
+      <button class="practice-dismiss" aria-label="Close quiz options" onclick={() => { if (suppressSheetDismiss) { suppressSheetDismiss = false; return; } longPressCategory = undefined; }}></button>
+      <dialog class="practice-sheet" open aria-label="Choose quiz mode">
+        <div class="practice-sheet-heading"><h2>{categoryLabels[categoryId] ?? 'Random all'}</h2><button type="button" aria-label="Close" onclick={() => longPressCategory = undefined}>×</button></div>
+        <button class="practice-choice" type="button" onclick={() => selectTileAction(categoryId, false)}><span class="choice-icon">▶</span><span>Start quiz<small>All available questions</small></span></button>
+        <button class="practice-choice" type="button" disabled={!flagged.length} onclick={() => selectTileAction(categoryId, true)}><span class="choice-icon flagged-icon">⚑</span><span>Practise flagged<small>{flagged.length} saved questions</small></span></button>
+      </dialog>
+    </div>
+  {/if}
 </main>
 {/if}
 
@@ -521,9 +518,20 @@
     box-shadow: 0 2px 0 #c39354;
     white-space: nowrap;
   }
-  .tile-action-menu { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; padding-top: .4rem; }
-  .tile-action-menu button { border: 1px solid #9b8652; border-radius: .5rem; padding: .35rem .5rem; background: #fffaf0; color: #28342e; font: inherit; cursor: pointer; }
-  .tile-action-menu button:disabled { opacity: .55; cursor: not-allowed; }
+  .question-meta { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; margin-bottom: .45rem; }
+  .practice-backdrop { position: fixed; z-index: 20; inset: 0; display: flex; align-items: flex-end; background: #14281d24; }
+  .practice-dismiss { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; }
+  .practice-sheet { position: relative; inset: auto; width: 100%; max-width: none; max-height: 80vh; margin: 0; box-sizing: border-box; padding: 1.35rem 1rem max(1.4rem, env(safe-area-inset-bottom)); border: 0; border-radius: 1.4rem 1.4rem 0 0; background: #faf8f0; box-shadow: 0 -8px 32px #16271e24; }
+  .practice-sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 .2rem 1.1rem; }
+  .practice-sheet-heading h2 { font: 1.65rem Georgia, serif; }
+  .practice-sheet-heading button { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #e9eae1; font-size: 1.5rem; }
+  .practice-choice { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 4.1rem; margin-top: .6rem; padding: .65rem .8rem; border: 1px solid #263e311f; border-radius: .9rem; background: #fffefb; text-align: left; }
+  .practice-choice small { display: block; margin-top: .15rem; color: #5d6e64; font-weight: 500; }
+  .choice-icon { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: #e2eee4; color: #195444; }
+  .flagged-icon { background: #fbe1d5; color: #9b4539; }
+  .practice-choice:disabled { opacity: .48; }
+  .quiz-tile, .quiz-tile img, .header-random { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+  .quiz-tile img { pointer-events: none; }
   .daily-button {
     width: 100%;
     margin-block: 0 1.25rem;
