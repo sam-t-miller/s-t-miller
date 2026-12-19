@@ -21,6 +21,7 @@
   import capitalsPatch from './patches/capitals.svg';
   import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentNamePicker from './history/PresidentNamePicker.svelte';
   import PresidentsMenu from './history/PresidentsMenu.svelte';
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
@@ -151,6 +152,19 @@
       input?.focus({ preventScroll: true });
       input?.select();
     }
+  }
+
+  function selectPresident(name: string) {
+    if (result) return;
+    response = name;
+    const correct = gradeQuestion(question, name);
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.id, correct);
+    }
+    if (correct) score++;
+    logger.info('quiz', 'graded', { questionId: question.id, correct });
+    result = correct ? 'correct' : 'incorrect';
   }
 
   function selectPresidentialTerm(term: number) {
@@ -335,6 +349,8 @@
       <form onsubmit={submit} class:term-form={question.termRange}>
         {#if question.termRange}
           <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={advanceQuestion} lastQuestion={current === questions.length - 1} />
+        {:else if question.presidentMode === 'name'}
+          <PresidentNamePicker {question} selected={result ? response : undefined} disabled={Boolean(result)} onChoose={selectPresident} />
         {:else}
           <label for="answer">Your answer</label>
           <input
@@ -347,7 +363,7 @@
             aria-invalid={result === 'incorrect'}
             autocomplete="off"
             spellcheck="false"
-            placeholder={question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
+            placeholder="Type your answer"
           />
         {/if}
         {#if !question.termRange}<p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
@@ -360,6 +376,13 @@
           {/if}
         </p>{/if}
         {#if !question.termRange}
+        {#if question.presidentMode === 'name'}
+          {#if result}
+            <button class="quiz-button quiz-submit" type="button" onclick={advanceQuestion}>
+              {current === questions.length - 1 ? 'See your score' : 'Next question'}
+            </button>
+          {/if}
+        {:else}
         <button class="quiz-button quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
@@ -370,6 +393,7 @@
             </svg>
           {/if}
         </button>
+        {/if}
         {/if}
       </form>
     {/if}
