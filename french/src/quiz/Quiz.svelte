@@ -19,6 +19,7 @@
   import populationPatch from './patches/population.svg';
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
+  import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
@@ -59,6 +60,7 @@
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let started = $state(false);
   const playing = $derived(started && !finished);
+  const showTermPrompt = $derived(playing && question?.termRange);
   let viewportHeight = $state<number>();
   let viewportTop = $state(0);
 
@@ -177,36 +179,38 @@
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
 >
-  <header>
-    <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
-        <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
-      </svg>
-      <span>
-        {#if started && question}
-          {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
-          {#if question.category.id === 'new-zealand'}
-            <span class="breadcrumb-divider" aria-hidden="true">/</span>
-            <span class="difficulty-label">{selectedOption}</span>
+  {#if !showTermPrompt}
+    <header>
+      <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+          <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
+        </svg>
+        <span>
+          {#if started && question}
+            {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
+            {#if question.category.id === 'new-zealand'}
+              <span class="breadcrumb-divider" aria-hidden="true">/</span>
+              <span class="difficulty-label">{selectedOption}</span>
+            {/if}
+          {:else if setup === 'presidents'}
+            History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
+          {:else if setup === 'new-zealand'}
+            Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
+          {:else}
+            Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
           {/if}
-        {:else if setup === 'presidents'}
-          History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
-        {:else if setup === 'new-zealand'}
-          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
-        {:else}
-          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
-        {/if}
-      </span>
-    </a>
-    {#if !started && !setup}
-      <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
-        <span aria-hidden="true">✳</span> Random all
-      </button>
-    {/if}
-    <HomeLink />
-  </header>
+        </span>
+      </a>
+      {#if !started && !setup}
+        <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
+          <span aria-hidden="true">✳</span> Random all
+        </button>
+      {/if}
+      <HomeLink />
+    </header>
+  {/if}
 
   <article class:presidents={playing && question?.presidentMode}>
     {#if setup === 'presidents'}
@@ -298,7 +302,11 @@
         <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
-      {#if question.presidentMode}
+      {#if showTermPrompt}
+        {#key question.id}
+          <PresidentialTermPrompt {question} current={current + 1} total={questions.length} />
+        {/key}
+      {:else if question.presidentMode}
         {#key question.id}
           <div class="question-copy">
             <p class="progress">Question {current + 1} of {questions.length}</p>
@@ -392,7 +400,6 @@
   }
   @media (width > 40rem) and (pointer: fine) {
     main.playing:has(.term-form) { padding-block: 1rem; }
-    .presidents:has(.term-form) .question-copy { padding-top: 1.5rem; }
     .presidents .term-form { padding-bottom: 1.5rem; }
   }
   header, button {
@@ -428,6 +435,7 @@
     box-shadow: 0 1px 3px #173c3312, 0 16px 40px #173c330d;
   }
   img { display: block; width: 100%; }
+  article:has(.term-form) { background: transparent; box-shadow: none; }
   .question-copy { padding: clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem) 0; }
   form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
@@ -616,11 +624,12 @@
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
-    .presidents:has(.term-form) .question-copy { flex: none; max-height: 34%; }
+    main.playing:has(.term-form) { width: 100%; padding: 0; }
+    .playing article:has(.term-form) { border-radius: 0; }
+    .presidents :global(.term-prompt) { height: calc(100% - 54svh); container-type: size; }
     .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 54dvh; height: 54svh; padding: 0; background: transparent; box-shadow: none; }
-    .presidents:has(.term-form) :global(.ballot) { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 14px 14px 0 0; }
+    .presidents:has(.term-form) :global(.ballot) { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
     .presidents:has(.term-form) :global(.dial) { --wheel-limit: 66dvh; min-height: 0; }
-    .presidents:has(.term-form) .question-copy { padding-bottom: .5rem; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
     .visual-clue .flag { object-fit: contain; padding: 1rem; }
@@ -658,7 +667,6 @@
       .term-form #feedback:not(:empty) { margin: 0 0 .5rem; }
     }
     @container (height < 33rem) {
-      .presidents:has(.term-form) .question-copy { padding: .3rem .6rem; }
       .term-form { padding: .25rem .6rem .35rem; }
       .term-form .quiz-submit { padding-block: .53rem; }
     }

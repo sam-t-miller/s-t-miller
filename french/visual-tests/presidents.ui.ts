@@ -58,6 +58,33 @@ for (const width of [320, 1280]) {
   });
 }
 
+test('the full term prompt fits above the wheel on a phone', async ({ page }) => {
+  const terms = presidentQuestions.filter(q => q.termRange);
+  const length = (q: typeof terms[number]) => q.clues.map(clue => clue.text).join('').length;
+  const longest = terms.reduce((a, b) => length(a) > length(b) ? a : b);
+  await page.addInitScript(({ key, attempts }) => {
+    localStorage.setItem(key, JSON.stringify(attempts));
+  }, {
+    key: progressKey,
+    attempts: Object.fromEntries(terms.filter(q => q !== longest).map(q => [q.id, Array(5).fill(true)])),
+  });
+  await page.setViewportSize({ width: 390, height: 706 });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Presidents', exact: true }).click();
+  await page.getByRole('button', { name: 'President to years' }).click();
+
+  const heading = page.getByRole('heading', { name: longest.clues[0].text });
+  const clues = page.getByRole('list', { name: 'Clues' });
+  const picker = page.getByRole('region', { name: 'Presidential term' });
+  await expect(picker.getByRole('button', { name: /Earlier term|Later term/ })).toHaveCount(0);
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(clues).toBeInViewport({ ratio: 1 });
+  const box = (await clues.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual((await picker.boundingBox())!.y + 1);
+  await expect(page.getByRole('link', { name: 'History quiz home' })).toHaveAttribute('href', '/quiz/');
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/');
+});
+
 test('tap a year on the wheel to submit the presidential term', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');

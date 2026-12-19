@@ -213,14 +213,8 @@
 <section class="ballot" class:answered={!!answer} class:correct aria-label="Presidential term">
   <div class="controls">
     {#if !answer}
-      <div class="readout">
-        <button type="button" class="arrow" aria-label="Earlier term" disabled={activeIndex === min} onclick={() => seek(activeIndex - 1)}>←</button>
-        <div>
-          <strong>{activeTerm.label}</strong>
-          <small id={hintId}>Swipe to spin. Tap the seal or a year to answer.</small>
-        </div>
-        <button type="button" class="arrow" aria-label="Later term" disabled={activeIndex === max} onclick={() => seek(activeIndex + 1)}>→</button>
-      </div>
+      <strong class="readout">{activeTerm.label}</strong>
+      <span class="sr-only" id={hintId}>Use the arrow keys or swipe to spin. Select the seal or a year to answer.</span>
     {/if}
     <div class="verdict" role="status" aria-atomic="true">
       {#if answer}
@@ -270,7 +264,6 @@
           </span>
         {:else}
           <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
-          <span class="seal-action">Tap to answer</span>
         {/if}
       </button>
       {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
@@ -291,17 +284,14 @@
     --paper: #fff7e4;
     --red: #8f312a;
     padding: .35rem .6rem .45rem;
-    border: 1px solid var(--ink);
-    border-radius: 7px 3px 8px 4px / 3px 8px 4px 7px;
-    background: repeating-linear-gradient(113deg, #7c563305 0 1px, transparent 1px 5px), #faf0d9;
-    box-shadow: 2px 2px 0 #202e4829;
+    border: 1px solid transparent;
     color: var(--ink);
   }
   /* Share one row so feedback doesn't push the seal out from under the thumb. */
   .controls { flex: none; display: grid; min-height: 5rem; }
   .readout, .verdict { grid-area: 1 / 1; }
-  .readout { display: flex; align-items: center; justify-content: space-between; gap: .35rem; text-align: center; }
-  .answered { --result: #a02e28; --rim-ink: #812721; border-color: var(--result); }
+  .readout { place-self: center; }
+  .answered { --result: #a02e28; --rim-ink: #812721; }
   .correct { --result: #116340; --rim-ink: #104e39; }
   .verdict {
     display: grid;
@@ -348,7 +338,6 @@
     -webkit-tap-highlight-color: transparent;
     cursor: pointer;
   }
-  .arrow { min-width: 2.75rem; min-height: 2.75rem; border-color: transparent; background: transparent; font-size: 1.18rem; }
   button:disabled { opacity: .45; cursor: default; }
   button:active:not(:disabled) { transform: scale(.97); }
 
@@ -431,7 +420,6 @@
     overflow: hidden;
   }
   .scene-caption { position: absolute; inset: auto 0 19%; color: #33435a; font: 600 .68rem system-ui, sans-serif; }
-  .seal-action { position: absolute; inset: auto 0 3%; color: #8f312a; font: 700 .66rem system-ui, sans-serif; }
   .seal:disabled { cursor: default; opacity: 1; }
   .answered .seal {
     box-shadow: 0 0 0 2px var(--rim-ink), 0 0 0 4px #e3bd76;
@@ -478,7 +466,6 @@
   @media (max-height: 550px) {
     .ballot { padding-block: .18rem .25rem; }
     .dial { min-height: 8rem; }
-    .arrow { min-height: 2.25rem; }
     .mark button { margin-top: .2rem; font-size: .75rem; }
   }
   @media (prefers-reduced-motion: reduce) {

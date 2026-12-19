@@ -8,6 +8,7 @@
   import { gradeQuestion, gradeTypedAnswer } from './grade';
   import { countryNames, finderId } from './country-regions';
   import { createQuizProgress } from './progress-storage';
+  import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
@@ -39,6 +40,7 @@
   let question = $derived(questions[current]);
   let score = $state(0);
   let finished = $state(initialQuestions.length === 0);
+  const showTermPrompt = $derived(!finished && question?.kind === 'typed' && question.question.termRange);
   let response = $state('');
   let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
@@ -204,11 +206,13 @@
   }} />
 {:else}
 <main class="random-round">
-  <header>
-    <a class="back" href="/quiz/">← Quizzes</a>
-    <HomeLink />
-    {#if !finished}<span class="counter">Question {current + 1} of {questions.length}</span>{/if}
-  </header>
+  {#if !showTermPrompt}
+    <header>
+      <a class="back" href="/quiz/">← Quizzes</a>
+      <HomeLink />
+      {#if !finished}<span class="counter">Question {current + 1} of {questions.length}</span>{/if}
+    </header>
+  {/if}
 
   {#if finished}
     <section class="results" aria-labelledby="results-heading">
@@ -323,28 +327,34 @@
     </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
-      <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
-      {#if question.question.presidentMode}
-        <PresidentPrompt question={question.question} />
+      {#if showTermPrompt}
+        {#key question.question.id}
+          <PresidentialTermPrompt question={question.question} current={current + 1} total={questions.length} />
+        {/key}
       {:else}
-        <div class="visual-clue">
-          {#if question.question.nzLocation}
-            <NewZealandMap location={question.question.nzLocation} />
-          {:else if question.question.mapCode}
-            <CountryMap code={question.question.mapCode} />
-          {:else if question.question.flagCode}
-            <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
-          {:else}
-            <img src={landscape} alt="" />
-          {/if}
-        </div>
-        <h1 id="prompt">
-          {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
-            <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
-          {:else}
-            {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
-          {/if}
-        </h1>
+        <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
+        {#if question.question.presidentMode === 'name'}
+          <PresidentPrompt question={question.question} />
+        {:else}
+          <div class="visual-clue">
+            {#if question.question.nzLocation}
+              <NewZealandMap location={question.question.nzLocation} />
+            {:else if question.question.mapCode}
+              <CountryMap code={question.question.mapCode} />
+            {:else if question.question.flagCode}
+              <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
+            {:else}
+              <img src={landscape} alt="" />
+            {/if}
+          </div>
+          <h1 id="prompt">
+            {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
+              <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
+            {:else}
+              {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
+            {/if}
+          </h1>
+        {/if}
       {/if}
       <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
@@ -387,6 +397,7 @@
   .visual-clue > img { display:block; width:100%; }
   .flag { box-sizing:border-box; height:14rem; padding:1.5rem; object-fit:contain; }
   form { margin-top:1.5rem; }
+  .typed-question:has(.term-form) { background: transparent; box-shadow: none; padding-top: 0; }
   .term-form { margin-top: .8rem; }
   .term-form .quiz-submit { background: #202e48; }
   .term-form .quiz-submit:hover { background: #344865; }
@@ -420,14 +431,11 @@
   @media (max-width:520px) {
     .random-round { width:calc(100% - 1rem); padding-top:.5rem; }
     .map { border-width:4px; border-radius:.9rem; }
-    .random-round:has(.term-form) { position:fixed; inset:0; z-index:2; display:flex; flex-direction:column; width:100%; padding:env(safe-area-inset-top) 0 0; background:#f6f5ef; }
-    .random-round:has(.term-form) > header { flex:none; margin:0; padding:.5rem .75rem; }
-    .random-round:has(.term-form) > section { flex:1; min-height:0; padding:.5rem .65rem; border-radius:0; box-shadow:none; }
-    .typed-question:has(.term-form) { display:flex; flex-direction:column; }
-    .typed-question:has(.term-form) .progress { margin-bottom:.35rem; }
-    .typed-question:has(.term-form) h1 { margin:.2rem 0; font-size:clamp(1.55rem,7vw,2.1rem); }
+    .random-round:has(.term-form) { position:fixed; inset:0; z-index:2; display:flex; flex-direction:column; width:100%; padding:env(safe-area-inset-top) 0 0; background:transparent; }
+    .random-round:has(.term-form) > section { flex:1; min-height:0; padding:0; border-radius:0; }
+    .typed-question :global(.term-prompt) { height:calc(100% - 64svh); container-type:size; }
     .term-form { position:fixed; z-index:3; inset:auto 0 0; height:64dvh; height:64svh; margin:0; padding:0; background:transparent; }
-    .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; border-radius:14px 14px 0 0; }
+    .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; }
     .term-form :global(.dial) { --wheel-limit:64dvh; min-height:0; }
   }
 </style>
