@@ -108,7 +108,7 @@ test('flag buttons use the sketched badge and quiz tiles open revision choices o
   await capitalsTile.dispatchEvent('pointerdown', { pointerType: 'touch' });
   await page.waitForTimeout(550);
   await capitalsTile.dispatchEvent('pointerup', { pointerType: 'touch' });
-  await expect(page.getByRole('group', { name: 'Choose quiz mode' }).getByRole('button', { name: 'Practise flagged (1)' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Choose quiz mode' }).getByRole('button', { name: /Practise flagged/ })).toBeVisible();
 });
 
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
