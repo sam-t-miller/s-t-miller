@@ -22,7 +22,15 @@ test('rearrange a full board and reveal the final order only on submission', asy
     .sort((a, b) => b.population - a.population);
   const card = (i: number) => tray.getByRole('button', { name: countries[i].name, exact: true });
 
-  await card(0).dragTo(rank(1));
+  await card(0).hover();
+  await page.mouse.down();
+  await rank(1).hover();
+  const lifted = page.locator('.lifted');
+  await expect(lifted).toBeInViewport();
+  await expect(lifted).toContainText(countries[0].name);
+  await expect(rank(1)).toHaveClass(/\btarget\b/);
+  await page.mouse.up();
+  await expect(lifted).toHaveCount(0);
   await expect(rank(1)).toContainText(countries[0].name);
   await expect(page.locator('.population, .mark, .correct, .incorrect')).toHaveCount(0);
   await card(1).dragTo(rank(2));
@@ -81,7 +89,11 @@ test.describe('phone controls', () => {
     const x = from.x + from.width / 2;
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from.y + 15 }] });
     await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: to.y + 15 }] });
+    const lifted = page.locator('.lifted');
+    await expect(lifted).toBeInViewport();
+    await expect(lifted.locator('.flag')).toBeVisible();
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(lifted).toHaveCount(0);
     await expect(slots.first().locator('.name')).toBeVisible();
     await cards.first().tap();
     await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
