@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { presidentialTerms, type PresidentialTermRange } from './president-questions';
   import sail from './art/sail.jpg';
   import rail from './art/rail.jpg';
@@ -30,9 +30,13 @@
   let dragging = $state(false);
   let coasting = $state(false);
   let coastFrame = 0;
+  const pixelsPerTerm = 44;
+  const dragThreshold = 5;
+  let suppressClick = false;
   let gesture: {
-    id: number; angle: number; moved: boolean; seekOnTap: boolean;
-    samples: { time: number; angle: number }[];
+    id: number; owner: Element; centerX: number; verticalDirection: number;
+    x: number; y: number; startIndex: number; travel: number;
+    samples: { time: number; travel: number }[];
   } | undefined;
 
   const min = 0;
@@ -83,37 +87,57 @@
     return Math.atan2(fromCenter, Math.max(1, rect.bottom - event.clientY)) * 180 / Math.PI;
   }
 
-  function grab(event: PointerEvent, capture = true) {
-    if (!event.isPrimary || event.button !== 0) return;
+  function grab(event: PointerEvent) {
+    if (!dial || !event.isPrimary || event.button !== 0) return;
     cancelCoast();
-    const angle = angleAt(event);
-    gesture = { id: event.pointerId, angle, moved: false, seekOnTap: capture, samples: [{ time: event.timeStamp, angle }] };
-    if (capture) dial?.setPointerCapture(event.pointerId);
+    suppressClick = false;
+    const rect = dial.getBoundingClientRect();
+    // Keep capture on the same element for the whole gesture, including button taps.
+    const owner = (event.target as Element).closest('button') ?? dial;
+    owner.setPointerCapture(event.pointerId);
+    gesture = {
+      id: event.pointerId, owner, centerX: rect.left + rect.width / 2, verticalDirection: 0,
+      x: event.clientX, y: event.clientY, startIndex: activeIndex, travel: 0,
+      samples: [{ time: event.timeStamp, travel: 0 }],
+    };
   }
 
   function spin(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
-    const angle = angleAt(event);
-    const delta = angle - gesture.angle;
-    if (!gesture.moved && Math.abs(delta) < 2.5) return;
-    if (!gesture.moved) dial?.setPointerCapture(event.pointerId);
-    gesture.moved = dragging = true;
-    gesture.angle = angle;
-    gesture.samples.push({ time: event.timeStamp, angle });
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!dragging && Math.hypot(dx, dy) < dragThreshold) return;
+    if (!dx && !dy) return;
+
+    // Keep diagonal strokes steady, but follow the finger as it rounds the rim.
+    if (Math.abs(dx) > 1.4 * Math.abs(dy)) gesture.verticalDirection = 0;
+    else if (!gesture.verticalDirection && Math.abs(dy) > 1.4 * Math.abs(dx)) {
+      gesture.verticalDirection = gesture.x < gesture.centerX ? 1 : -1;
+    }
+    const delta = gesture.verticalDirection ? dy * gesture.verticalDirection : -dx;
+    dragging = true;
+    suppressClick = true;
+    gesture.x = event.clientX;
+    gesture.y = event.clientY;
+    gesture.travel += delta;
+    gesture.samples.push({ time: event.timeStamp, travel: gesture.travel });
     while (gesture.samples.length > 2 && event.timeStamp - gesture.samples[0].time > 65) {
       gesture.samples.shift();
     }
-    updatePosition(position - delta / step);
+    updatePosition(position + delta / pixelsPerTerm);
   }
 
   function release(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
-    const { angle, moved, samples, seekOnTap } = gesture;
+    if (event.type === 'lostpointercapture' && event.target !== gesture.owner) return;
+    if (event.type === 'pointerup') spin(event);
+    const { owner, samples, startIndex, travel: dragged } = gesture;
     gesture = undefined;
+    const moved = dragging;
     dragging = false;
     if (event.type !== 'pointerup' || !moved) {
-      if (event.type === 'pointerup' && !seekOnTap) return;
-      seek(Math.round(position + (event.type === 'pointerup' ? angle / step : 0)));
+      if (event.type === 'pointerup' && owner !== dial) return;
+      seek(Math.round(position + (event.type === 'pointerup' ? angleAt(event) / step : 0)));
       return;
     }
 
@@ -121,11 +145,14 @@
     const latest = samples[samples.length - 1];
     const pause = event.timeStamp - latest.time;
     const elapsed = Math.max(12, event.timeStamp - earliest.time);
-    const velocity = pause < 85 ? (earliest.angle - latest.angle) / step / elapsed : 0;
+    const velocity = pause < 85 ? (latest.travel - earliest.travel) / pixelsPerTerm / elapsed : 0;
     // Travel rises sharply with release speed. A deliberate flick can cross the timeline.
     const strength = Math.min(1, Math.abs(velocity) / .10);
     const travel = Math.sign(velocity) * (max - min) * .95 * strength ** 1.8;
-    const target = Math.max(min, Math.min(max, Math.round(position + travel)));
+    let target = Math.round(position + travel);
+    // Let a short deliberate swipe nudge the wheel even after a pause.
+    if (target === startIndex && Math.abs(dragged) >= 12) target += Math.sign(dragged);
+    target = Math.max(min, Math.min(max, target));
     const start = position;
     const distance = target - start;
     if (Math.abs(distance) < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -157,7 +184,8 @@
     seek(keys[event.key]);
   }
 
-  function chooseTerm(index = activeIndex) {
+  function chooseTerm(event: MouseEvent, index = activeIndex) {
+    if (suppressClick && event.detail > 0) return;
     cancelCoast();
     position = index;
     selection = [index, index];
@@ -185,7 +213,7 @@
       <button type="button" class="arrow" aria-label="Earlier term" disabled={activeIndex === min} onclick={() => seek(activeIndex - 1)}>←</button>
       <div>
         <strong>{activeTerm.label}</strong>
-        <small id={hintId}>{revealedRange ? 'Your answer is marked on the wheel' : 'Drag the rim; tap the seal or a year to answer'}</small>
+        <small id={hintId}>{revealedRange ? 'Your answer is marked on the wheel' : 'Swipe to spin. Tap the seal or a year to answer.'}</small>
       </div>
       <button type="button" class="arrow" aria-label="Later term" disabled={activeIndex === max} onclick={() => seek(activeIndex + 1)}>→</button>
     </div>
@@ -210,14 +238,14 @@
       onlostpointercapture={release}
     >
       <div class="rim">
-        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()} onpointerdown={event => { grab(event, false); event.stopPropagation(); }}>
+        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={event => chooseTerm(event)}>
           <img class="scene" src={scene.image} alt="" draggable="false" />
           <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
           <span class="seal-action">{revealedRange ? 'Selected' : 'Tap to answer'}</span>
         </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
-            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => { grab(event, false); event.stopPropagation(); }}>
+            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => chooseTerm(event, term.index)}>
               <span>{term.startYear}</span>
             </button>
           </div>
@@ -265,20 +293,26 @@
 
   .dial {
     position: relative;
-    width: min(100%, clamp(15rem, 58dvh, 30rem));
+    --diameter: min(100cqw - 1.2rem, var(--wheel-limit, clamp(15rem, 58dvh, 30rem)));
+    --rim-top: max(0px, 100% - var(--diameter) * .62);
     container-type: inline-size;
     flex: 1;
     min-height: 11rem;
-    margin-inline: auto;
+    margin-inline: -.6rem;
     overflow: hidden;
     touch-action: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     user-select: none;
     cursor: grab;
   }
   .dial.dragging { cursor: grabbing; }
   .rim {
     position: absolute;
-    inset: auto 0 calc(100% - 100cqw) 0;
+    inset: var(--rim-top) 0 auto;
+    width: var(--diameter);
+    margin-inline: auto;
+    box-sizing: border-box;
     aspect-ratio: 1;
     border: 3px double #dabb7e;
     border-radius: 49.7% 50.2% 49.9% 50.1% / 50.4% 49.8% 50.1% 49.7%;
@@ -343,11 +377,12 @@
   }
   .pointer {
     position: absolute;
-    top: 0;
+    top: var(--rim-top);
     left: calc(50% - 6px);
     width: 12px;
     height: 14px;
     background: #d86f51;
+    pointer-events: none;
     clip-path: polygon(0 0, 100% 0, 48% 100%);
   }
   .answer-note { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 .5rem; padding: .3rem .55rem; border: 1px solid #35634f; border-radius: 6px 9px 6px 7px; background: #e8f0e3; color: #244d3c; }

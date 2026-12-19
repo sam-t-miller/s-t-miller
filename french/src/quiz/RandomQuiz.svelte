@@ -431,8 +431,7 @@
     .term-form { position:fixed; z-index:3; inset:auto 0 0; height:64dvh; height:64svh; margin:0; padding:0; background:transparent; }
     .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; border-radius:14px 14px 0 0; }
     .term-form :global(.toolbar),.term-form :global(.readout) { flex:none; }
-    .term-form :global(.dial) { width:min(100%,64dvh); min-height:0; }
-    .term-form :global(.rim) { inset:auto 0 -65% 0; }
+    .term-form :global(.dial) { --wheel-limit:64dvh; min-height:0; }
     .term-form #feedback { display:none; }
   }
 </style>
