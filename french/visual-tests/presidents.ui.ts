@@ -30,13 +30,17 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole('heading', { name: 'George Washington' })).toBeVisible();
     const clues = page.getByRole('list', { name: 'Clues' });
     await expect(clues.getByRole('listitem')).toHaveCount(3);
-    await expect(clues.getByText(/Whiskey Rebellion/)).toBeVisible();
+    await expect(clues.getByText(/Judiciary Act/)).toBeVisible();
 
     const answers = presidentialTerms.slice(0, 10).map(term => term.label);
     const wheel = page.getByRole('slider', { name: 'Choose the term' });
     await expect(input).toHaveCount(0);
     for (const [index, answer] of answers.entries()) {
       await expect(page.getByText(`Question ${index + 1} of 10`)).toBeVisible();
+      if (index === 1) {
+        await expect(clues.getByText(/Whiskey Rebellion/)).toBeVisible();
+        await expect(clues.getByText(/Judiciary Act/)).toHaveCount(0);
+      }
       const chosen = index === 1 ? answers[index + 1] : answer;
       const answerIndex = presidentialTerms.findIndex(term => term.label === chosen);
       await wheel.press('Home');

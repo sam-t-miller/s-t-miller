@@ -10,7 +10,7 @@ export const presidents: Category = {
 export type PresidentMode = 'name' | 'years';
 export type PresidentialTermRange = readonly [first: number, last: number];
 
-const termStarts = presidencies.flatMap(({ start, laterTermStarts = [] }) => [start, ...laterTermStarts]);
+const termStarts = presidencies.flatMap(({ terms }) => terms.map(term => term.start));
 export const presidentialTerms = termStarts.map((start, index) => {
   const end = termStarts[index + 1];
   const startYear = Number(start.slice(-4));
@@ -37,33 +37,34 @@ function nameAnswers({ name, aliases = [] }: Presidency): [string, ...string[]] 
 }
 
 export const presidentQuestions = presidencies.flatMap((presidency, index): Question[] => {
-  const { name, start, tenure, events, laterTermStarts = [] } = presidency;
-  const nextStart = presidencies[index + 1]?.start ?? 'present';
+  const { name, tenure, terms } = presidency;
+  const start = terms[0].start;
+  const nextStart = presidencies[index + 1]?.terms[0].start ?? 'present';
   const id = `president-${start.replaceAll(' ', '-').toLowerCase()}`;
   const nameQuestion: Question = {
     id: `${id}-name`, reverseId: `${id}-years-1`, category: presidents, presidentMode: 'name',
     clues: [{ kind: 'text', id: 'dates', text: `${start} – ${nextStart}` }],
     answer: { kind: 'typed', format: 'president-name', accepted: nameAnswers(presidency) },
   };
-  const termCount = laterTermStarts.length + 1;
-  const terms = Array.from({ length: termCount }, (_, termOffset) => {
-    const date = termOffset === 0 ? start : laterTermStarts[termOffset - 1];
+  const termQuestions = terms.map(({ start: date, clues }, termOffset): Question => {
     const term = presidentialTerms[termStarts.indexOf(date)];
-    const label = termCount === 1
+    const label = terms.length === 1
       ? `${name} · ${tenure ?? 'presidency'}`
       : `${name} · ${['first', 'second', 'third', 'fourth'][termOffset] ?? `${termOffset + 1}th`} term`;
     return {
       id: `${id}-years-${termOffset + 1}`,
       reverseId: `${id}-name`,
       category: presidents,
-      presidentMode: 'years' as const,
+      presidentMode: 'years',
       clues: [
-        { kind: 'text' as const, id: 'name', text: label },
-        ...events.map((text, eventIndex) => ({ kind: 'text' as const, id: `event-${eventIndex}`, text })),
-      ] as Question['clues'],
-      termRange: [term.index, term.index] as PresidentialTermRange,
-      answer: { kind: 'typed' as const, accepted: [term.label] as [string, ...string[]] },
+        { kind: 'text', id: 'name', text: label },
+        { kind: 'text', id: 'event-0', text: clues[0] },
+        { kind: 'text', id: 'event-1', text: clues[1] },
+        { kind: 'text', id: 'event-2', text: clues[2] },
+      ],
+      termRange: [term.index, term.index],
+      answer: { kind: 'typed', accepted: [term.label] },
     };
   });
-  return [nameQuestion, ...terms];
+  return [nameQuestion, ...termQuestions];
 });

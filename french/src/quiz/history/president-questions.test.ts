@@ -14,13 +14,16 @@ describe('US presidents', () => {
     expect(new Set(names.map(q => q.answer.accepted[0])).size).toBe(45);
     expect(new Set(presidentQuestions.map(q => q.id)).size).toBe(116);
     expect(new Set(years.map(q => q.clues[0].text)).size).toBe(69);
+    const termClues = new Set<string>();
     for (const question of years) {
       const [title, ...events] = question.clues;
       const linkedName = names.find(name => name.id === question.reverseId)!;
       expect(title.text).toContain(linkedName.answer.accepted[0]);
-      expect(events.length).toBeGreaterThanOrEqual(3);
-      expect(events.length).toBeLessThanOrEqual(5);
-      expect(new Set(events.map(event => event.text)).size).toBe(events.length);
+      expect(events).toHaveLength(3);
+      for (const event of events) {
+        expect(termClues.has(event.text), `Reused term clue: ${event.text}`).toBe(false);
+        termClues.add(event.text);
+      }
       expect(events.every(event => !/\d{4}/.test(event.text))).toBe(true);
     }
   });
