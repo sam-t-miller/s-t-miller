@@ -22,27 +22,29 @@ export function chooseRandomQuizQuestions(
   groupId?: string,
   random = Math.random,
   attempts: Attempts = {},
+  flaggedIds?: ReadonlySet<string>,
 ): RandomQuizQuestion[] {
   const pools: QuestionPool[] = quizCategories
     .filter(category => !groupId || category.metacategory.id === groupId)
     .map(category => ({
       questions: allQuizQuestions
         .filter(question => question.category.id === category.id)
+        .filter(question => !flaggedIds || flaggedIds.has(question.id))
         .filter(question => questionWeight(attempts, question.id) > 0)
         .map(question => ({ kind: 'typed' as const, question })),
     }))
     .filter(pool => pool.questions.length > 0);
 
   if (!groupId || groupId === 'geography') {
-    pools.push({ questions: [{ kind: 'population', countries: createPopulationRound(random) }] });
-    pools.push({
+    if (!flaggedIds) pools.push({ questions: [{ kind: 'population', countries: createPopulationRound(random) }] });
+    if (!flaggedIds) pools.push({
       questions: createCountryQuiz(random, attempts).map(({ region, targets }) => ({
         kind: 'country-finder' as const, region, targets,
       })),
     });
   }
 
-  if (!groupId || groupId === 'history') {
+  if ((!groupId || groupId === 'history') && !flaggedIds) {
     pools.push({
       questions: chooseHistoryQuestions(random, attempts).map(question => ({ kind: 'history' as const, ...question })),
     });

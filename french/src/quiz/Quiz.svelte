@@ -27,6 +27,7 @@
   import type { PresidentialTermRange } from './history/president-questions';
   import presidentsPatch from './patches/presidents.svg';
   import newspaperPatch from './patches/newspaper.svg';
+  import { readFlags, toggleFlag } from './flag-storage';
 
   const categoryArt: Record<string, string> = {
     'world-flags': flagsPatch,
@@ -65,6 +66,11 @@
   const showTermPrompt = $derived(playing && question?.termRange);
   let viewportHeight = $state<number>();
   let viewportTop = $state(0);
+  let flagged = $state(readFlags());
+  let practiceOnly = $state(false);
+  let longPressCategory = $state<string | undefined>();
+  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  let suppressTileClick = false;
 
   $effect(() => {
     const viewport = window.visualViewport;
@@ -100,7 +106,8 @@
     selectedQuiz = categoryId;
     selectedOption = option;
     setup = undefined;
-    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), option);
+    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), option,
+      practiceOnly ? new Set(flagged) : undefined);
     current = 0;
     score = 0;
     finished = questions.length === 0;
@@ -114,6 +121,33 @@
   function startRandomQuiz(groupId?: string) {
     randomGroupId = groupId;
     randomSession = true;
+  }
+
+  function startPractice(categoryId: string, option: QuizOption = 'all') {
+    practiceOnly = true;
+    startQuiz(categoryId, option);
+  }
+
+  function beginTilePress(categoryId: string) {
+    clearTimeout(pressTimer);
+    suppressTileClick = false;
+    pressTimer = setTimeout(() => {
+      longPressCategory = categoryId;
+      suppressTileClick = true;
+    }, 500);
+  }
+
+  function endTilePress() {
+    clearTimeout(pressTimer);
+    pressTimer = undefined;
+  }
+
+  function selectTileAction(categoryId: string, practice: boolean) {
+    longPressCategory = undefined;
+    suppressTileClick = false;
+    if (practice) startPractice(categoryId);
+    else if (categoryId.startsWith('random:')) startRandomQuiz(categoryId.slice(7));
+    else void chooseQuiz(categoryId);
   }
 
   async function advanceQuestion() {
@@ -186,7 +220,7 @@
 </script>
 
 {#if randomSession}
-  <RandomQuiz groupId={randomGroupId} />
+  <RandomQuiz groupId={randomGroupId} practiceOnly={practiceOnly} />
 {:else}
 <main
   class:quiz-home={!started && !setup}
@@ -218,15 +252,24 @@
         </span>
       </a>
       {#if !started && !setup}
-        <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
+        <button class="header-random" type="button" onpointerdown={() => beginTilePress('random:')} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(); }}>
           <span aria-hidden="true">✳</span> Random all
         </button>
+        {#if longPressCategory === 'random:'}
+          <div class="tile-action-menu" role="group" aria-label="Choose quiz mode">
+            <button type="button" onclick={() => selectTileAction('random:', false)}>Start quiz</button>
+            <button type="button" disabled={!flagged.length} onclick={() => selectTileAction('random:', true)}>Practise flagged ({flagged.length})</button>
+          </div>
+        {/if}
       {/if}
       <HomeLink />
     </header>
   {/if}
 
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
+    {#if playing && question}
+      <button class="flag-question" type="button" aria-pressed={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} aria-label={flagged.includes(question.id) ? 'Remove revision flag' : 'Flag for revision'}>⚑</button>
+    {/if}
     {#if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}
@@ -249,17 +292,24 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" onclick={() => startRandomQuiz(group.id)}>
+                <button class="quiz-tile tile-random" type="button" onpointerdown={() => beginTilePress(`random:${group.id}`)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(group.id); }}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
-                  <button class={`quiz-tile tile-${category.id}`} type="button" onclick={() => chooseQuiz(category.id)}>
+                <button class={`quiz-tile tile-${category.id}`} type="button" onpointerdown={() => beginTilePress(category.id)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; void chooseQuiz(category.id); }}>
                     <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
                     <span class="tile-label">{categoryLabels[category.id]}</span>
                   </button>
+                {#if longPressCategory === category.id || longPressCategory === `random:${group.id}`}
+                  {@const menuCategory = longPressCategory.startsWith('random:') ? longPressCategory.slice(7) : category.id}
+                  <div class="tile-action-menu" role="group" aria-label="Choose quiz mode">
+                    <button type="button" onclick={() => selectTileAction(menuCategory, false)}>Start quiz</button>
+                    <button type="button" disabled={!flagged.length} onclick={() => selectTileAction(menuCategory, true)}>Practise flagged ({flagged.length})</button>
+                  </div>
+                {/if}
                 </li>
               {/each}
               {#if group.id === 'geography'}
@@ -466,6 +516,9 @@
     box-shadow: 0 2px 0 #c39354;
     white-space: nowrap;
   }
+  .tile-action-menu { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; padding-top: .4rem; }
+  .tile-action-menu button { border: 1px solid #9b8652; border-radius: .5rem; padding: .35rem .5rem; background: #fffaf0; color: #28342e; font: inherit; cursor: pointer; }
+  .tile-action-menu button:disabled { opacity: .55; cursor: not-allowed; }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
   .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }

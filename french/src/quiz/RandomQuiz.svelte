@@ -21,19 +21,23 @@
   import PopulationGame from './population/PopulationGame.svelte';
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
+  import { readFlags, toggleFlag } from './flag-storage';
 
-  let { groupId }: { groupId?: string } = $props();
+  let { groupId, practiceOnly = false }: { groupId?: string; practiceOnly?: boolean } = $props();
 
   const colors = [
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
   const progress = createQuizProgress();
+  let flagged = $state(readFlags());
   const initialGroupId = untrack(() => groupId);
   function createRound() {
-    return chooseRandomQuizQuestions(10, groupId, Math.random, progress.read());
+    return chooseRandomQuizQuestions(10, groupId, Math.random, progress.read(), practiceOnly ? new Set(flagged) : undefined);
   }
-  const initialQuestions = chooseRandomQuizQuestions(10, initialGroupId, Math.random, progress.read());
+  const initialQuestions = untrack(() => chooseRandomQuizQuestions(
+    10, initialGroupId, Math.random, progress.read(), practiceOnly ? new Set(flagged) : undefined,
+  ));
   let questions = $state<RandomQuizQuestion[]>(initialQuestions);
   let atlasPromise = $state(loadCountryAtlas());
   let current = $state(0);
@@ -327,6 +331,7 @@
     </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
+      <button type="button" aria-pressed={flagged.includes(question.question.id)} aria-label={flagged.includes(question.question.id) ? 'Remove revision flag' : 'Flag for revision'} onclick={() => flagged = toggleFlag(question.question.id)}>⚑</button>
       {#if showTermPrompt}
         {#key question.question.id}
           <PresidentialTermPrompt question={question.question} current={current + 1} total={questions.length} />
