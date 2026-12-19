@@ -21,6 +21,7 @@
   import capitalsPatch from './patches/capitals.svg';
   import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentsMenu from './history/PresidentsMenu.svelte';
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
   import presidentsPatch from './patches/presidents.svg';
@@ -175,13 +176,14 @@
 {:else}
 <main
   class:quiz-home={!started && !setup}
+  class:presidents-menu={setup === 'presidents'}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
 >
-  {#if !showTermPrompt}
+  {#if !showTermPrompt && setup !== 'presidents'}
     <header>
-      <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
+      <a class="quiz-breadcrumb" href="/quiz/" aria-label={question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <ellipse cx="12" cy="12" rx="4.5" ry="10" />
@@ -194,8 +196,6 @@
               <span class="breadcrumb-divider" aria-hidden="true">/</span>
               <span class="difficulty-label">{selectedOption}</span>
             {/if}
-          {:else if setup === 'presidents'}
-            History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
           {:else if setup === 'new-zealand'}
             Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
           {:else}
@@ -214,13 +214,7 @@
 
   <article class:presidents={playing && question?.presidentMode}>
     {#if setup === 'presidents'}
-      <section class="setup" aria-labelledby="mode-heading">
-        <h1 id="mode-heading" bind:this={setupHeading} tabindex="-1">US presidents</h1>
-        <div class="difficulty-options modes">
-          <button class="difficulty-button" type="button" onclick={() => startQuiz('presidents', 'name')}>Dates to president</button>
-          <button class="difficulty-button" type="button" onclick={() => startQuiz('presidents', 'years')}>President to years</button>
-        </div>
-      </section>
+      <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}
       <section class="setup" aria-labelledby="difficulty-heading">
         <h1 id="difficulty-heading" bind:this={setupHeading} tabindex="-1">Choose a difficulty</h1>
@@ -398,6 +392,11 @@
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
   }
+  main.presidents-menu {
+    width: min(100% - clamp(1.5rem, 6vw, 3rem), 36rem);
+    padding-top: clamp(.65rem, 3.5vh, 2.25rem);
+  }
+  .presidents-menu article { overflow: visible; background: transparent; box-shadow: none; }
   @media (width > 40rem) and (pointer: fine) {
     main.playing:has(.term-form) { padding-block: 1rem; }
     .presidents .term-form { padding-bottom: 1.5rem; }
@@ -449,7 +448,6 @@
   @media (min-width: 28rem) {
     .difficulty-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  .difficulty-options.modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
   .difficulty-options .difficulty-button {
     justify-content: center;
     padding-inline: .35rem;
