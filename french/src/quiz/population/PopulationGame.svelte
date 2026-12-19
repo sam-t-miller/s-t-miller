@@ -1,21 +1,14 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import OrderingBoard from '../ordering/OrderingBoard.svelte';
+  import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
   import { createOrderingDrag } from '../ordering/ordering-drag.svelte';
   import { countryNames } from '../country-regions';
   import { populations } from './populations';
   import { createRound, placeCountry, scoreRound, type Country } from './round';
 
-  interface RandomQuiz {
-    countries: Country[];
-    number: number;
-    total: number;
-    onNext: (correct: boolean) => void;
-  }
-
-  let { randomQuiz }: { randomQuiz?: RandomQuiz } = $props();
-  let round = $state.raw(untrack(() => randomQuiz?.countries ?? createRound()));
+  let { quizStep, countries }: { quizStep?: OrderingQuizStep; countries?: Country[] } = $props();
+  let round = $state.raw(untrack(() => countries ?? createRound()));
   const remaining = $derived(round.filter(country => country.rank === null));
   let score = $state<number | null>(null);
   const complete = $derived(score !== null);
@@ -46,8 +39,8 @@
   }
 
   function continueQuiz() {
-    if (randomQuiz) {
-      randomQuiz.onNext(score === round.length);
+    if (quizStep) {
+      quizStep.onNext(score === round.length);
       return;
     }
     round = createRound();
@@ -108,22 +101,20 @@
   total={round.length}
   hasChoices={remaining.length > 0}
   {complete}
-  action={complete
-    ? (randomQuiz ? (randomQuiz.number === randomQuiz.total ? 'See your score' : 'Next question') : 'Play again')
-    : 'Submit answer'}
+  action={complete ? quizStep?.nextLabel ?? 'Play again' : 'Submit answer'}
   onAction={async (event) => {
     if (!complete) {
       submit();
       return;
     }
     continueQuiz();
-    if (!randomQuiz && event.detail === 0) {
+    if (!quizStep && event.detail === 0) {
       await tick();
       document.querySelector<HTMLButtonElement>('.ordering-screen [aria-pressed]')?.focus();
     }
   }}
   announcement={complete ? `Round complete. ${score} out of ${round.length} correct.` : message}
-  counter={randomQuiz && `Question ${randomQuiz.number} of ${randomQuiz.total}`}
+  counter={quizStep?.counter}
 >
   {#snippet ranks()}
     {#each round as _, index}

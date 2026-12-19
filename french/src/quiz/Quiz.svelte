@@ -49,6 +49,7 @@
   let setupHeading = $state<HTMLHeadingElement>();
   let selectedOption = $state<QuizOption>('all');
   let randomGroupId = $state<string | undefined>();
+  let dailySession = $state(false);
   let randomSession = $state(false);
   let questions = $state<Question[]>([]);
   let current = $state(0);
@@ -185,8 +186,8 @@
   }
 </script>
 
-{#if randomSession}
-  <RandomQuiz groupId={randomGroupId} />
+{#if randomSession || dailySession}
+  <RandomQuiz groupId={randomGroupId} daily={dailySession} />
 {:else}
 <main
   class:quiz-home={!started && !setup}
@@ -244,6 +245,9 @@
       <section class="setup" aria-labelledby="setup-heading">
         <p class="progress">Geography quiz</p>
         <h1 id="setup-heading">Choose a quiz</h1>
+        <button class="quiz-button daily-button" type="button" onclick={() => dailySession = true}>
+          Daily quiz <span>30 questions</span>
+        </button>
         {#each quizGroups as group (group.id)}
           <section class="category-group" aria-labelledby={`group-${group.id}`}>
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
@@ -312,7 +316,7 @@
     {:else}
       {#if showTermPrompt}
         {#key question.id}
-          <PresidentialTermPrompt {question} current={current + 1} total={questions.length} />
+          <PresidentialTermPrompt {question} counter={`Question ${current + 1} of ${questions.length}`} />
         {/key}
       {:else if question.presidentMode}
         {#key question.id}
@@ -466,6 +470,12 @@
     box-shadow: 0 2px 0 #c39354;
     white-space: nowrap;
   }
+  .daily-button {
+    width: 100%;
+    margin-block: 0 1.25rem;
+    justify-content: space-between;
+  }
+  .daily-button span { font-size: .85rem; font-weight: 500; }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
   .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
