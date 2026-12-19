@@ -265,6 +265,7 @@
   .dial {
     position: relative;
     width: min(100%, clamp(15rem, 58dvh, 30rem));
+    container-type: inline-size;
     flex: 1;
     min-height: 11rem;
     margin-inline: auto;
@@ -276,7 +277,7 @@
   .dial.dragging { cursor: grabbing; }
   .rim {
     position: absolute;
-    inset: auto 0 -52% 0;
+    inset: auto 0 calc(100% - 100cqw) 0;
     aspect-ratio: 1;
     border: 3px double #dabb7e;
     border-radius: 49.7% 50.2% 49.9% 50.1% / 50.4% 49.8% 50.1% 49.7%;

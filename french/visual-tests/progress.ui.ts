@@ -49,8 +49,8 @@ test('history and country finder retire the last year and country on replay', as
       [id, Array(last.includes(id) ? 4 : 5).fill(true)]))));
   }, { key: progressKey, ids, last: [historyId(1800), finderId('NZ')] });
   await page.goto('history.html');
-  await page.getByRole('textbox').fill('1800');
-  await page.getByRole('button', { name: 'Check' }).click();
+  await page.getByRole('combobox', { name: 'Jump to year' }).selectOption('1800');
+  await page.getByRole('button', { name: 'Check year' }).click();
   await page.getByRole('button', { name: 'See your score' }).click();
   await page.getByRole('button', { name: 'Play again' }).click();
   await expect(page.getByText('All years mastered!')).toBeVisible();

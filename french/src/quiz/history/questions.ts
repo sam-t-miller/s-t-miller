@@ -2,12 +2,13 @@ import { questionWeight, type Attempts } from '../progress';
 import { sample } from '../sample';
 import { headlines } from './headlines';
 
-const years = Object.keys(headlines).map(Number);
+export const historyYears = Object.keys(headlines).map(Number);
+export const initialHistoryYear = historyYears[Math.floor(historyYears.length / 2)];
 
 export const historyId = (year: number) => `history-${year}`;
 
 export function chooseHistoryQuestions(random = Math.random, attempts: Attempts = {}) {
-  return sample(years, 10, random, year => questionWeight(attempts, historyId(year))).map(year => ({
+  return sample(historyYears, 10, random, year => questionWeight(attempts, historyId(year))).map(year => ({
     year,
     clues: sample(headlines[year], 3, random),
   }));

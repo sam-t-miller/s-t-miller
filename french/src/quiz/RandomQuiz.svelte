@@ -2,6 +2,8 @@
   import { tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
+  import BalloonYearPicker from './history/BalloonYearPicker.svelte';
+  import { initialHistoryYear } from './history/questions';
   import { logger } from '../shared/logger';
   import { gradeQuestion, gradeTypedAnswer } from './grade';
   import { countryNames, finderId } from './country-regions';
@@ -43,6 +45,9 @@
   let attempted = false;
   let input = $state<HTMLInputElement>();
   let found = $state<string[]>([]);
+  let year = $state(initialHistoryYear);
+  let balloon = $state<HTMLDivElement>();
+  let nextHistory = $state<HTMLButtonElement>();
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
 
   function restart() {
@@ -55,6 +60,7 @@
     result = undefined;
     attempted = false;
     found = [];
+    year = initialHistoryYear;
     miss = null;
   }
 
@@ -69,6 +75,7 @@
     result = undefined;
     attempted = false;
     found = [];
+    year = initialHistoryYear;
     miss = null;
     await tick();
     const next = questions[current];
@@ -118,6 +125,17 @@
       progress.record(question.question.id, correct);
     }
     logger.info('quiz', 'graded', { questionId: question.question.id, correct });
+  }
+
+  async function submitHistoryAnswer(event: SubmitEvent) {
+    const wasRevealed = Boolean(result);
+    if (!wasRevealed) {
+      response = event.submitter?.getAttribute('value') === 'reveal' ? '' : String(year);
+    }
+    submitTypedAnswer(event);
+    await tick();
+    if (wasRevealed) balloon?.focus();
+    else nextHistory?.focus();
   }
 
   function guessCountry(code: string | null, x: number, y: number) {
@@ -282,15 +300,25 @@
           </li>
         {/each}
       </ol>
-      <form onsubmit={submitTypedAnswer}>
-        <label for="answer">Year</label>
-        <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={Boolean(result)} aria-describedby="prompt feedback" autocomplete="off" inputmode="numeric" placeholder="Type a year" />
+      <form onsubmit={submitHistoryAnswer}>
+        {#if !result}
+          <BalloonYearPicker bind:year bind:surface={balloon} />
+        {/if}
         <p role="status" id="feedback">
           {#if result === 'correct'}Spot on! It was <strong>{question.year}</strong>.
           {:else if result === 'incorrect'}It was <strong>{question.year}</strong>. Your guess of {response} was {Math.abs(Number(response) - question.year)} {Math.abs(Number(response) - question.year) === 1 ? 'year' : 'years'} off.
           {:else if result === 'revealed'}It was <strong>{question.year}</strong>.{/if}
         </p>
-        <button class="quiz-button quiz-submit" type="submit">{result ? current === questions.length - 1 ? 'See your score' : 'Next question' : 'Check answer'}</button>
+        {#if result}
+          <button class="quiz-button quiz-submit" type="submit" bind:this={nextHistory}>
+            {current === questions.length - 1 ? 'See your score' : 'Next question'}
+          </button>
+        {:else}
+          <div class="year-actions">
+            <button class="quiz-button" type="submit" value="reveal">Reveal year</button>
+            <button class="quiz-button" type="submit">Check year</button>
+          </div>
+        {/if}
       </form>
     </section>
   {:else if question.kind === 'typed'}
@@ -384,6 +412,7 @@
   .chip { min-height:2.5rem; padding:.55rem 1rem; border:2px solid #30271e; border-radius:999px; background:#fffdf5; font-size:1rem; box-shadow:2px 3px #30271e20; }
   .chip.done { background:#63ae80; }
   .taps-left { min-height:1.4rem; margin:.65rem 0 0; text-align:center; }
+  .year-actions { display:flex; flex-wrap:wrap; gap:.55rem; justify-content:center; }
   .headlines { display:grid; gap:.8rem; padding:0; list-style:none; }
   .headlines li { position:relative; font:1.1rem/1.4 Georgia,serif; }
   .headline { display:flex; align-items:flex-start; gap:.7rem; width:100%; border:0; padding:0; color:inherit; background:transparent; text-align:left; font:inherit; cursor:pointer; }
