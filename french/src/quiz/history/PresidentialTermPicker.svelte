@@ -10,12 +10,13 @@
   import satellite from './art/satellite.jpg';
   import network from './art/network.jpg';
 
-  let { selection = $bindable(), revealedRange, onChoose, onNext, lastQuestion = false }: {
+  let { selection = $bindable(), revealedRange, onChoose, onNext, lastQuestion = false, nextButtonLabel }: {
     selection: PresidentialTermRange | undefined;
     revealedRange?: PresidentialTermRange;
     onChoose?: (term: number) => void;
     onNext?: () => void;
     lastQuestion?: boolean;
+    nextButtonLabel?: string;
   } = $props();
 
   const hintId = $props.id();
@@ -54,7 +55,7 @@
   const answer = $derived(revealedRange && presidentialTerms[revealedRange[0]]);
   const guess = $derived(selection && presidentialTerms[selection[0]]);
   const correct = $derived(!!answer && guess?.index === answer.index);
-  const nextLabel = $derived(lastQuestion ? 'See your score' : 'Next question');
+  const nextLabel = $derived(nextButtonLabel ?? (lastQuestion ? 'See your score' : 'Next question'));
   const shownTerm = $derived(answer ?? activeTerm);
   const scene = $derived(scenes.findLast(item => item.from <= shownTerm.startYear) ?? scenes[0]);
 
@@ -259,7 +260,7 @@
         <img class="scene" src={scene.image} alt="" draggable="false" />
         {#if answer}
           <span class="next">
-            {lastQuestion ? 'Score' : 'Next'}
+            {nextLabel === 'Finish first pass' ? 'Finish' : lastQuestion ? 'Score' : 'Next'}
             <svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 8Q12 7 22 8M15 2L22 8L15 14" /></svg>
           </span>
         {:else}

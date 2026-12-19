@@ -18,6 +18,12 @@ Choose a category or a random mix to start a round of up to ten questions.
 Refreshing ends the current round but keeps past attempts. The quiz runs in
 the browser with bundled answers.
 
+Choose **Daily quiz** for 30 shuffled questions with at least two from each
+category. The selection follows the browser's local date and includes previously
+mastered questions. After the first pass, you can retry each missed question once
+or skip to the results. The results show your first-pass score and your score
+with retries, both out of 30.
+
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.
 Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
@@ -34,10 +40,10 @@ Run `pnpm check`, `pnpm test` and, after building, `pnpm test:visual`.
 
 ## Adding quizzes to random rounds
 
-Include each new quiz in **Random all** and each relevant group’s **Random**
-round. For a custom question type, add its pool in `random-questions.ts` and
-render it in `RandomQuiz.svelte`. Test selection, scoring and navigation,
-including exclusion from unrelated groups.
+Include each new quiz in **Daily quiz**, **Random all** and each relevant group’s
+**Random** round. For a custom question type, add its pool in
+`random-questions.ts` and render it in `RandomQuiz.svelte`. Test selection,
+scoring and navigation, including exclusion from unrelated groups.
 
 ## Practice history
 

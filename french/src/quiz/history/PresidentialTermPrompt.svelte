@@ -2,7 +2,7 @@
   import HomeLink from '../../shared/HomeLink.svelte';
   import type { Question } from '../questions';
 
-  let { question, current, total }: { question: Question; current: number; total: number } = $props();
+  let { question, counter }: { question: Question; counter: string } = $props();
   const [president, term] = $derived(question.clues[0].text.split(' · '));
 </script>
 
@@ -14,7 +14,7 @@
       </svg>
       Presidents
     </a>
-    <span>Question {current} of {total}</span>
+    <span>{counter}</span>
     <HomeLink />
   </header>
   <div id="prompt" tabindex="-1">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import BalloonYearPicker from './history/BalloonYearPicker.svelte';
@@ -19,12 +19,14 @@
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import PopulationGame from './population/PopulationGame.svelte';
+  import TimelineQuiz from './history/TimelineQuiz.svelte';
+  import { gradeMaoriAnswer, maoriAnswerOptions } from './maori-course';
   import landscape from './landscape.svg';
-  import { chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
+  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
 
-  let { groupId, practiceOnly = false }: { groupId?: string; practiceOnly?: boolean } = $props();
+  let { groupId, daily = false, practiceOnly = false }: { groupId?: string; daily?: boolean; practiceOnly?: boolean } = $props();
 
   const colors = [
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
@@ -32,20 +34,24 @@
   ];
   const progress = createQuizProgress();
   let flagged = $state(readFlags());
-  const initialGroupId = untrack(() => groupId);
   function createRound() {
-    return chooseRandomQuizQuestions(10, groupId, Math.random, progress.read(), practiceOnly ? new Set(flagged) : undefined);
+    return daily ? chooseDailyQuizQuestions() : chooseRandomQuizQuestions(10, groupId, Math.random, progress.read(), practiceOnly ? new Set(flagged) : undefined);
   }
-  const initialQuestions = untrack(() => chooseRandomQuizQuestions(
-    10, initialGroupId, Math.random, progress.read(), practiceOnly ? new Set(flagged) : undefined,
-  ));
-  let questions = $state<RandomQuizQuestion[]>(initialQuestions);
+  const initialQuestions = untrack(createRound);
+  let questions = $state.raw(initialQuestions);
+  let phase = $state<'first' | 'offer' | 'retry' | 'finished'>(initialQuestions.length ? 'first' : 'finished');
+  let missed = $state.raw<RandomQuizQuestion[]>([]);
+  let recovered = $state(0);
+  const playing = $derived(phase === 'first' || phase === 'retry');
+  const round = $derived(phase === 'retry' ? missed : questions);
   let atlasPromise = $state(loadCountryAtlas());
   let current = $state(0);
-  let question = $derived(questions[current]);
+  let question = $derived(round[current]);
   let score = $state(0);
-  let finished = $state(initialQuestions.length === 0);
-  const showTermPrompt = $derived(!finished && question?.kind === 'typed' && question.question.termRange);
+  const showTermPrompt = $derived(playing && question?.kind === 'typed' && question.question.termRange);
+  const counter = $derived(`${phase === 'retry' ? 'Retry' : 'Question'} ${current + 1} of ${round.length}`);
+  const nextLabel = $derived(current < round.length - 1 ? 'Next question' :
+    daily && phase === 'first' ? 'Finish first pass' : 'See your score');
   let response = $state('');
   let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
@@ -57,11 +63,20 @@
   let nextHistory = $state<HTMLButtonElement>();
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
 
+  onMount(() => { if (daily) void focusDailyPrompt(); });
+
   function restart() {
     questions = createRound();
     current = 0;
     score = 0;
-    finished = questions.length === 0;
+    missed = [];
+    recovered = 0;
+    phase = questions.length ? 'first' : 'finished';
+    resetAnswer();
+    if (daily) void focusDailyPrompt();
+  }
+
+  function resetAnswer() {
     response = '';
     termSelection = undefined;
     result = undefined;
@@ -71,21 +86,49 @@
     miss = null;
   }
 
-  async function advance() {
-    if (current === questions.length - 1) {
-      finished = true;
+  async function focusDailyPrompt() {
+    await tick();
+    window.scrollTo(0, 0);
+    document.querySelector<HTMLElement>('#prompt, #ordering-title, #results-heading')?.focus({ preventScroll: true });
+  }
+
+  function beginRetry() {
+    phase = 'retry';
+    current = 0;
+    resetAnswer();
+    void focusDailyPrompt();
+  }
+
+  function showResults() {
+    phase = 'finished';
+    if (daily) void focusDailyPrompt();
+  }
+
+  async function advance(correct = result === 'correct') {
+    if (!playing) return;
+    if (phase === 'retry') {
+      if (correct) recovered++;
+    } else if (correct) {
+      score++;
+    } else if (daily) {
+      missed = [...missed, question];
+    }
+
+    if (current === round.length - 1) {
+      if (daily && phase === 'first' && missed.length) {
+        phase = 'offer';
+        void focusDailyPrompt();
+      } else showResults();
       return;
     }
     current++;
-    response = '';
-    termSelection = undefined;
-    result = undefined;
-    attempted = false;
-    found = [];
-    year = initialHistoryYear;
-    miss = null;
+    resetAnswer();
+    if (daily) {
+      await focusDailyPrompt();
+      return;
+    }
     await tick();
-    const next = questions[current];
+    const next = round[current];
     if (next.kind === 'typed' && next.question.termRange) document.getElementById('prompt')?.focus();
     else input?.focus();
   }
@@ -99,7 +142,7 @@
     }
     if (!termSelection && !response.trim()) {
       result = 'revealed';
-      if (!attempted) {
+      if (!attempted && phase !== 'retry') {
         attempted = true;
         progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, false);
       }
@@ -110,8 +153,7 @@
       ? gradeTypedAnswer({ kind: 'typed', accepted: [String(question.year)] }, response)
       : gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
-    if (correct) score++;
-    if (!attempted) {
+    if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, correct);
     }
@@ -121,13 +163,23 @@
     });
   }
 
+  function submitMaoriAnswer(event: SubmitEvent) {
+    event.preventDefault();
+    if (question.kind !== 'maori') return;
+    if (result) {
+      void advance();
+      return;
+    }
+    result = !response.trim() ? 'revealed'
+      : gradeMaoriAnswer(question.word, question.direction, response) ? 'correct' : 'incorrect';
+  }
+
   function selectPresidentialTerm(term: number) {
     if (question.kind !== 'typed' || !question.question.termRange || result) return;
     termSelection = [term, term];
     const correct = gradeQuestion(question.question, termSelection);
     result = correct ? 'correct' : 'incorrect';
-    if (correct) score++;
-    if (!attempted) {
+    if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.question.id, correct);
     }
@@ -150,17 +202,14 @@
     const targetCode = question.targets[found.length];
     if (!targetCode) return;
     if (code !== targetCode) {
-      progress.record(finderId(targetCode), false);
+      if (phase !== 'retry') progress.record(finderId(targetCode), false);
       miss = { code, x, y };
       result = 'incorrect';
       return;
     }
-    progress.record(finderId(code), true);
+    if (phase !== 'retry') progress.record(finderId(code), true);
     found = [...found, code];
-    if (found.length === question.targets.length) {
-      result = 'correct';
-      score++;
-    }
+    if (found.length === question.targets.length) result = 'correct';
   }
 
   function handleMapTap(
@@ -195,34 +244,44 @@
 </script>
 
 <svelte:head>
-  <title>Random quiz · Quizzes</title>
+  <title>{daily ? 'Daily quiz' : 'Random quiz'} · Quizzes</title>
   <meta name="theme-color" content="#f6f5ef" />
 </svelte:head>
 
-{#if !finished && question.kind === 'population'}
-  <PopulationGame randomQuiz={{
-    countries: question.countries,
-    number: current + 1,
-    total: questions.length,
-    onNext(correct) {
-      if (correct) score++;
-      void advance();
-    },
-  }} />
+{#if playing && (question.kind === 'population' || question.kind === 'timeline')}
+  {#key question}
+    {#if question.kind === 'population'}
+      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onNext: advance }} />
+    {:else}
+      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onNext: advance }} />
+    {/if}
+  {/key}
 {:else}
 <main class="random-round">
   {#if !showTermPrompt}
     <header>
       <a class="back" href="/quiz/">← Quizzes</a>
       <HomeLink />
-      {#if !finished}<span class="counter">Question {current + 1} of {questions.length}</span>{/if}
+      {#if playing}<span class="counter">{counter}</span>{/if}
     </header>
   {/if}
 
-  {#if finished}
+  {#if phase === 'offer'}
     <section class="results" aria-labelledby="results-heading">
-      <p class="progress">Quiz complete</p>
-      {#if questions.length}
+      <h1 id="results-heading" tabindex="-1">First pass: {score} out of {questions.length}</h1>
+      <p>Try the {missed.length} {missed.length === 1 ? 'question' : 'questions'} you missed.</p>
+      <button class="quiz-button" type="button" onclick={beginRetry}>Retry missed questions</button>
+      <button class="quiz-button secondary" type="button" onclick={showResults}>Skip retries</button>
+    </section>
+  {:else if phase === 'finished'}
+    <section class="results" aria-labelledby="results-heading">
+      {#if daily}
+        <h1 id="results-heading" tabindex="-1">Daily quiz complete</h1>
+        <dl class="daily-scores">
+          <div><dt>First pass</dt><dd>{score} out of {questions.length}</dd></div>
+          <div><dt>With retries</dt><dd>{score + recovered} out of {questions.length}</dd></div>
+        </dl>
+      {:else if questions.length}
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
       {:else}
         <h1 id="results-heading">All questions mastered!</h1>
@@ -233,7 +292,7 @@
   {:else if question.kind === 'country-finder'}
     <section class="country-question" aria-labelledby="prompt">
       <p class="progress">Geography · Country finder</p>
-      <h1 id="prompt">Find the countries</h1>
+      <h1 id="prompt" tabindex="-1">Find the countries</h1>
       <p class="intro" aria-live="polite">
         {#if result === 'incorrect'}
           {miss?.code ? `That’s ${countryNames[miss.code]}.` : 'Not quite.'} You needed {countryNames[question.targets[found.length]]}.
@@ -290,7 +349,7 @@
         {/each}
       </div>
       {#if result}
-        <button class="quiz-button" type="button" onclick={() => void advance()}>{current === questions.length - 1 ? 'See your score' : 'Next question'}</button>
+        <button class="quiz-button" type="button" onclick={() => void advance()}>{nextLabel}</button>
       {:else}
         <p class="taps-left">{question.targets.length - found.length} {question.targets.length - found.length === 1 ? 'tap' : 'taps'} left</p>
       {/if}
@@ -298,7 +357,7 @@
   {:else if question.kind === 'history'}
     <section class="history-question" aria-labelledby="prompt">
       <p class="progress">History · Headlines</p>
-      <h1 id="prompt">What year was it?</h1>
+      <h1 id="prompt" tabindex="-1">What year was it?</h1>
       <ol class="headlines" aria-label="Headlines from the same year">
           {#each question.clues as clue, index (clue.title)}
           <li>
@@ -320,7 +379,7 @@
         </p>
         {#if result}
           <button class="quiz-button quiz-submit" type="submit" bind:this={nextHistory}>
-            {current === questions.length - 1 ? 'See your score' : 'Next question'}
+            {nextLabel}
           </button>
         {:else}
           <div class="year-actions">
@@ -330,12 +389,41 @@
         {/if}
       </form>
     </section>
+  {:else if question.kind === 'maori'}
+    {@const { word, direction } = question}
+    {@const toMaori = direction === 'en-mi'}
+    <section class="typed-question" aria-labelledby="prompt">
+      <p class="progress">Languages · Māori</p>
+      <h1 id="prompt" tabindex="-1">
+        Translate into {toMaori ? 'Māori' : 'English'}
+        <span lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+      </h1>
+      {#if word.context}<p id="translation-context">{word.context}</p>{/if}
+      <form onsubmit={submitMaoriAnswer}>
+        <label for="answer">Your answer</label>
+        <input id="answer" bind:this={input} bind:value={response} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" spellcheck="false" />
+        {#if toMaori && !result}
+          <div class="macrons" aria-label="Insert a macron vowel">
+            {#each ['ā', 'ē', 'ī', 'ō', 'ū'] as vowel (vowel)}
+              <button type="button" onclick={() => { response += vowel; input?.focus(); }}>{vowel}</button>
+            {/each}
+          </div>
+        {/if}
+        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+          {#if result}
+            {result === 'correct' ? 'Correct!' : result === 'incorrect' ? 'Not quite.' : ''}
+            The answer is <strong lang={toMaori ? 'mi' : 'en'}>{maoriAnswerOptions(word, direction)[0]}</strong>.
+          {/if}
+        </p>
+        <button class="quiz-button quiz-submit" type="submit">{result ? nextLabel : 'Check answer'}</button>
+      </form>
+    </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
       <RevisionFlagButton flagged={flagged.includes(question.question.id)} onclick={() => flagged = toggleFlag(question.question.id)} />
       {#if showTermPrompt}
         {#key question.question.id}
-          <PresidentialTermPrompt question={question.question} current={current + 1} total={questions.length} />
+          <PresidentialTermPrompt question={question.question} {counter} />
         {/key}
       {:else}
         <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
@@ -353,7 +441,7 @@
               <img src={landscape} alt="" />
             {/if}
           </div>
-          <h1 id="prompt">
+          <h1 id="prompt" tabindex="-1">
             {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
               <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
             {:else}
@@ -365,11 +453,11 @@
       <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
           {#key question.question.id}
-            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === questions.length - 1} />
+            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === round.length - 1} nextButtonLabel={nextLabel} />
           {/key}
         {:else}
           <label for="answer">Your answer</label>
-          <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+          <input id="answer" bind:this={input} bind:value={response} oninput={() => { if (!daily) result = undefined; }} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
           <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
             {#if result === 'correct'}Correct! The answer is {answerText()}.
             {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
@@ -377,7 +465,7 @@
           </p>
           <button class="quiz-button quiz-submit" type="submit">
             {#if result}
-              {current === questions.length - 1 ? 'See your score' : 'Next question'}
+              {nextLabel}
             {:else}
               Check answer
             {/if}
@@ -395,6 +483,13 @@
   header { display:flex; align-items:center; justify-content:space-between; gap:1rem; min-height:3rem; margin-bottom:1rem; }
   header .back { color:inherit; text-decoration:none; }
   .counter { font-size:.85rem; font-weight:600; color:#536c60; }
+  .daily-scores { display:grid; grid-template-columns:repeat(2, 1fr); gap:1rem; }
+  .daily-scores div { padding:1rem; border-radius:.7rem; background:#edf6ed; }
+  .daily-scores dd { margin:.4rem 0 0; font-size:1.15rem; font-weight:700; }
+  .results .secondary { background:#edf6ed; color:#173c33; }
+  .results .secondary:hover { background:#dcecdf; }
+  .macrons { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.5rem; }
+  .macrons button { padding:.4rem .7rem; color:inherit; font:inherit; border:1px solid #869c92; border-radius:.4rem; background:#fffefa; }
   section { overflow:hidden; border-radius:1.2rem; padding:clamp(1.25rem,5vw,2.25rem); background:#fffefa; box-shadow:0 1px 3px #173c3312,0 16px 40px #173c330d; }
   .progress { margin:0 0 1rem; font-size:.74rem; font-weight:700; color:#536c60; text-transform:uppercase; letter-spacing:.13em; }
   h1 { margin:.5rem 0 1.5rem; font:500 clamp(2rem,7vw,2.75rem)/1.1 Georgia,serif; letter-spacing:-.035em; text-wrap:balance; }
