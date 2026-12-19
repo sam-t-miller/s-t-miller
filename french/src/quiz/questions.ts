@@ -1,6 +1,6 @@
 import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
-import { presidentQuestions, presidents, type PresidentMode } from './history/president-questions';
+import { presidentQuestions, presidents, type PresidentMode, type PresidentialTermRange } from './history/president-questions';
 import { capitals } from './capitals';
 import { countryCodes } from './flags';
 import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
@@ -32,6 +32,7 @@ export interface Question {
   readonly clues: readonly [TextClue, ...TextClue[]];
   readonly answer: TypedAnswer;
   readonly presidentMode?: PresidentMode;
+  readonly termRange?: PresidentialTermRange;
   readonly reverseId?: string;
   readonly flagCode?: string;
   readonly mapCode?: string;

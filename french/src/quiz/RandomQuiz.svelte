@@ -5,10 +5,13 @@
   import BalloonYearPicker from './history/BalloonYearPicker.svelte';
   import { initialHistoryYear } from './history/questions';
   import { logger } from '../shared/logger';
-  import { gradeTypedAnswer } from './grade';
+  import { gradeQuestion, gradeTypedAnswer } from './grade';
   import { countryNames, finderId } from './country-regions';
   import { createQuizProgress } from './progress-storage';
+  import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
+  import type { PresidentialTermRange } from './history/president-questions';
   import { historyId } from './history/questions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
@@ -37,7 +40,9 @@
   let question = $derived(questions[current]);
   let score = $state(0);
   let finished = $state(initialQuestions.length === 0);
+  const showTermPrompt = $derived(!finished && question?.kind === 'typed' && question.question.termRange);
   let response = $state('');
+  let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let attempted = false;
   let input = $state<HTMLInputElement>();
@@ -53,6 +58,7 @@
     score = 0;
     finished = questions.length === 0;
     response = '';
+    termSelection = undefined;
     result = undefined;
     attempted = false;
     found = [];
@@ -67,13 +73,16 @@
     }
     current++;
     response = '';
+    termSelection = undefined;
     result = undefined;
     attempted = false;
     found = [];
     year = initialHistoryYear;
     miss = null;
     await tick();
-    input?.focus();
+    const next = questions[current];
+    if (next.kind === 'typed' && next.question.termRange) document.getElementById('prompt')?.focus();
+    else input?.focus();
   }
 
   function submitTypedAnswer(event: SubmitEvent) {
@@ -83,7 +92,7 @@
       void advance();
       return;
     }
-    if (!response.trim()) {
+    if (!termSelection && !response.trim()) {
       result = 'revealed';
       if (!attempted) {
         attempted = true;
@@ -92,10 +101,9 @@
       return;
     }
 
-    const answer = question.kind === 'history'
-      ? { kind: 'typed' as const, accepted: [String(question.year)] as const }
-      : question.question.answer;
-    const correct = gradeTypedAnswer(answer, response);
+    const correct = question.kind === 'history'
+      ? gradeTypedAnswer({ kind: 'typed', accepted: [String(question.year)] }, response)
+      : gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
     if (correct) score++;
     if (!attempted) {
@@ -106,6 +114,19 @@
       questionId: question.kind === 'history' ? `history-${question.year}` : question.question.id,
       correct,
     });
+  }
+
+  function selectPresidentialTerm(term: number) {
+    if (question.kind !== 'typed' || !question.question.termRange || result) return;
+    termSelection = [term, term];
+    const correct = gradeQuestion(question.question, termSelection);
+    result = correct ? 'correct' : 'incorrect';
+    if (correct) score++;
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.question.id, correct);
+    }
+    logger.info('quiz', 'graded', { questionId: question.question.id, correct });
   }
 
   async function submitHistoryAnswer(event: SubmitEvent) {
@@ -185,11 +206,13 @@
   }} />
 {:else}
 <main class="random-round">
-  <header>
-    <a class="back" href="/quiz/">← Quizzes</a>
-    <HomeLink />
-    {#if !finished}<span class="counter">Question {current + 1} of {questions.length}</span>{/if}
-  </header>
+  {#if !showTermPrompt}
+    <header>
+      <a class="back" href="/quiz/">← Quizzes</a>
+      <HomeLink />
+      {#if !finished}<span class="counter">Question {current + 1} of {questions.length}</span>{/if}
+    </header>
+  {/if}
 
   {#if finished}
     <section class="results" aria-labelledby="results-heading">
@@ -304,38 +327,56 @@
     </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
-      <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
-      {#if question.question.presidentMode}
-        <PresidentPrompt question={question.question} />
+      {#if showTermPrompt}
+        {#key question.question.id}
+          <PresidentialTermPrompt question={question.question} current={current + 1} total={questions.length} />
+        {/key}
       {:else}
-        <div class="visual-clue">
-          {#if question.question.nzLocation}
-            <NewZealandMap location={question.question.nzLocation} />
-          {:else if question.question.mapCode}
-            <CountryMap code={question.question.mapCode} />
-          {:else if question.question.flagCode}
-            <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
-          {:else}
-            <img src={landscape} alt="" />
-          {/if}
-        </div>
-        <h1 id="prompt">
-          {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
-            <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
-          {:else}
-            {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
-          {/if}
-        </h1>
+        <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
+        {#if question.question.presidentMode === 'name'}
+          <PresidentPrompt question={question.question} />
+        {:else}
+          <div class="visual-clue">
+            {#if question.question.nzLocation}
+              <NewZealandMap location={question.question.nzLocation} />
+            {:else if question.question.mapCode}
+              <CountryMap code={question.question.mapCode} />
+            {:else if question.question.flagCode}
+              <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
+            {:else}
+              <img src={landscape} alt="" />
+            {/if}
+          </div>
+          <h1 id="prompt">
+            {#if question.question.nzPlaceType && question.question.nzPlaceIcon}
+              <PlaceTypePrompt type={question.question.nzPlaceType} icon={question.question.nzPlaceIcon} />
+            {:else}
+              {#each question.question.clues as clue (clue.id)}<span>{clue.text}</span>{/each}
+            {/if}
+          </h1>
+        {/if}
       {/if}
-      <form onsubmit={submitTypedAnswer}>
-        <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder={question.question.presidentMode === 'years' ? 'YYYY–YYYY' : 'Type your answer'} />
-        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
-          {#if result === 'correct'}Correct! The answer is {answerText()}.
-          {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
-          {:else if result === 'revealed'}The answer is {answerText()}.{/if}
-        </p>
-        <button class="quiz-button quiz-submit" type="submit">{result ? current === questions.length - 1 ? 'See your score' : 'Next question' : 'Check answer'}</button>
+      <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
+        {#if question.question.termRange}
+          {#key question.question.id}
+            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === questions.length - 1} />
+          {/key}
+        {:else}
+          <label for="answer">Your answer</label>
+          <input id="answer" bind:this={input} bind:value={response} oninput={() => result = undefined} readonly={result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+          <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+            {#if result === 'correct'}Correct! The answer is {answerText()}.
+            {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
+            {:else if result === 'revealed'}The answer is {answerText()}.{/if}
+          </p>
+          <button class="quiz-button quiz-submit" type="submit">
+            {#if result}
+              {current === questions.length - 1 ? 'See your score' : 'Next question'}
+            {:else}
+              Check answer
+            {/if}
+          </button>
+        {/if}
       </form>
     </section>
   {/if}
@@ -356,6 +397,10 @@
   .visual-clue > img { display:block; width:100%; }
   .flag { box-sizing:border-box; height:14rem; padding:1.5rem; object-fit:contain; }
   form { margin-top:1.5rem; }
+  .typed-question:has(.term-form) { background: transparent; box-shadow: none; padding-top: 0; }
+  .term-form { margin-top: .8rem; }
+  .term-form .quiz-submit { background: #202e48; }
+  .term-form .quiz-submit:hover { background: #344865; }
   label { display:block; margin-bottom:.5rem; font-size:.9rem; font-weight:600; }
   input { box-sizing:border-box; width:100%; border:1px solid #869c92; border-radius:.7rem; padding:.95rem 1rem; color:inherit; font:inherit; }
   input[aria-invalid="true"] { border-color:#a24225; }
@@ -383,5 +428,14 @@
   .headline span { display:grid; flex:none; width:1.65rem; height:1.65rem; place-items:center; border-radius:50%; color:#fffefa; background:#765d35; font:600 .8rem system-ui,sans-serif; }
   .headlines [popover] { max-width:min(24rem,calc(100vw - 3rem)); padding:.85rem 1rem; border:1px solid #b9aa8d; border-radius:.7rem; color:#30271e; background:#fffdf5; box-shadow:0 8px 24px #30271e22; font:1rem/1.45 Georgia,serif; }
   .retry { display:block; margin:2rem auto; padding:.8rem 1rem; }
-  @media (max-width:520px) { .random-round { width:calc(100% - 1rem); padding-top:.5rem; } .map { border-width:4px; border-radius:.9rem; } }
+  @media (max-width:520px) {
+    .random-round { width:calc(100% - 1rem); padding-top:.5rem; }
+    .map { border-width:4px; border-radius:.9rem; }
+    .random-round:has(.term-form) { position:fixed; inset:0; z-index:2; display:flex; flex-direction:column; width:100%; padding:env(safe-area-inset-top) 0 0; background:transparent; }
+    .random-round:has(.term-form) > section { flex:1; min-height:0; padding:0; border-radius:0; }
+    .typed-question :global(.term-prompt) { height:calc(100% - 64svh); container-type:size; }
+    .term-form { position:fixed; z-index:3; inset:auto 0 0; height:64dvh; height:64svh; margin:0; padding:0; background:transparent; }
+    .term-form :global(.ballot) { display:flex; flex-direction:column; height:100%; box-sizing:border-box; }
+    .term-form :global(.dial) { --wheel-limit:64dvh; min-height:0; }
+  }
 </style>

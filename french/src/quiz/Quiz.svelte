@@ -4,7 +4,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { createQuizProgress } from './progress-storage';
-  import { gradeTypedAnswer } from './grade';
+  import { gradeQuestion } from './grade';
   import { chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
@@ -19,7 +19,10 @@
   import populationPatch from './patches/population.svg';
   import mapPatch from './patches/map.svg';
   import capitalsPatch from './patches/capitals.svg';
+  import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
+  import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
+  import type { PresidentialTermRange } from './history/president-questions';
   import presidentsPatch from './patches/presidents.svg';
   import newspaperPatch from './patches/newspaper.svg';
 
@@ -53,9 +56,11 @@
   let attempted = false;
   let input = $state<HTMLInputElement>();
   let response = $state('');
+  let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let started = $state(false);
   const playing = $derived(started && !finished);
+  const showTermPrompt = $derived(playing && question?.termRange);
   let viewportHeight = $state<number>();
   let viewportTop = $state(0);
 
@@ -100,6 +105,7 @@
     attempted = false;
     result = undefined;
     response = '';
+    termSelection = undefined;
     started = true;
   }
 
@@ -108,22 +114,30 @@
     randomSession = true;
   }
 
-  function submit(event: SubmitEvent) {
+  async function advanceQuestion() {
+    if (current === questions.length - 1) {
+      finished = true;
+      return;
+    }
+    current++;
+    attempted = false;
+    result = undefined;
+    response = '';
+    termSelection = undefined;
+    await tick();
+    if (question.termRange) document.getElementById('prompt')?.focus({ preventScroll: true });
+    else input?.focus({ preventScroll: true });
+  }
+
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (result) {
-      if (current === questions.length - 1) {
-        finished = true;
-      } else {
-        current++;
-        attempted = false;
-        result = undefined;
-        response = '';
-        input?.focus({ preventScroll: true });
-      }
+      await advanceQuestion();
       return;
     }
 
-    const correct = gradeTypedAnswer(question.answer, response);
+    const guess = question.termRange ? termSelection : response.trim() || undefined;
+    const correct = guess !== undefined && gradeQuestion(question, guess);
     // Editing after the answer is shown is practice, not another attempt.
     if (!attempted) {
       attempted = true;
@@ -131,11 +145,24 @@
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
-    result = !response.trim() ? 'revealed' : correct ? 'correct' : 'incorrect';
+    result = guess === undefined ? 'revealed' : correct ? 'correct' : 'incorrect';
     if (result === 'incorrect') {
       input?.focus({ preventScroll: true });
       input?.select();
     }
+  }
+
+  function selectPresidentialTerm(term: number) {
+    if (!question?.termRange || result) return;
+    termSelection = [term, term];
+    const correct = gradeQuestion(question, termSelection);
+    if (!attempted) {
+      attempted = true;
+      progress.record(question.id, correct);
+    }
+    if (correct) score++;
+    logger.info('quiz', 'graded', { questionId: question.id, correct });
+    result = correct ? 'correct' : 'incorrect';
   }
 
   function restart() {
@@ -152,36 +179,38 @@
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
 >
-  <header>
-    <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
-        <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
-      </svg>
-      <span>
-        {#if started && question}
-          {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
-          {#if question.category.id === 'new-zealand'}
-            <span class="breadcrumb-divider" aria-hidden="true">/</span>
-            <span class="difficulty-label">{selectedOption}</span>
+  {#if !showTermPrompt}
+    <header>
+      <a class="quiz-breadcrumb" href="/quiz/" aria-label={setup === 'presidents' || question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+          <path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5" />
+        </svg>
+        <span>
+          {#if started && question}
+            {question.category.metacategory.name} <span class="breadcrumb-divider" aria-hidden="true">/</span> {question.category.name}
+            {#if question.category.id === 'new-zealand'}
+              <span class="breadcrumb-divider" aria-hidden="true">/</span>
+              <span class="difficulty-label">{selectedOption}</span>
+            {/if}
+          {:else if setup === 'presidents'}
+            History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
+          {:else if setup === 'new-zealand'}
+            Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
+          {:else}
+            Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
           {/if}
-        {:else if setup === 'presidents'}
-          History <span class="breadcrumb-divider" aria-hidden="true">/</span> Presidents
-        {:else if setup === 'new-zealand'}
-          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
-        {:else}
-          Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
-        {/if}
-      </span>
-    </a>
-    {#if !started && !setup}
-      <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
-        <span aria-hidden="true">✳</span> Random all
-      </button>
-    {/if}
-    <HomeLink />
-  </header>
+        </span>
+      </a>
+      {#if !started && !setup}
+        <button class="header-random" type="button" onclick={() => startRandomQuiz()}>
+          <span aria-hidden="true">✳</span> Random all
+        </button>
+      {/if}
+      <HomeLink />
+    </header>
+  {/if}
 
   <article class:presidents={playing && question?.presidentMode}>
     {#if setup === 'presidents'}
@@ -273,7 +302,11 @@
         <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
-      {#if question.presidentMode}
+      {#if showTermPrompt}
+        {#key question.id}
+          <PresidentialTermPrompt {question} current={current + 1} total={questions.length} />
+        {/key}
+      {:else if question.presidentMode}
         {#key question.id}
           <div class="question-copy">
             <p class="progress">Question {current + 1} of {questions.length}</p>
@@ -305,21 +338,25 @@
           </h1>
         </div>
       {/if}
-      <form onsubmit={submit}>
-        <label for="answer">Your answer</label>
-        <input
-          id="answer"
-          bind:this={input}
-          bind:value={response}
-          oninput={() => result = undefined}
-          readonly={result === 'correct'}
-          aria-describedby="prompt feedback"
-          aria-invalid={result === 'incorrect'}
-          autocomplete="off"
-          spellcheck="false"
-          placeholder={question.presidentMode === 'years' ? 'YYYY–YYYY' : question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
-        />
-        <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
+      <form onsubmit={submit} class:term-form={question.termRange}>
+        {#if question.termRange}
+          <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={advanceQuestion} lastQuestion={current === questions.length - 1} />
+        {:else}
+          <label for="answer">Your answer</label>
+          <input
+            id="answer"
+            bind:this={input}
+            bind:value={response}
+            oninput={() => result = undefined}
+            readonly={result === 'correct'}
+            aria-describedby="prompt feedback"
+            aria-invalid={result === 'incorrect'}
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={question.presidentMode === 'name' ? 'President’s name' : 'Type your answer'}
+          />
+        {/if}
+        {#if !question.termRange}<p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result === 'correct'}
             Correct! The answer is {question.answer.accepted[0]}.
           {:else if result === 'incorrect'}
@@ -327,17 +364,19 @@
           {:else if result === 'revealed'}
             The answer is {question.answer.accepted[0]}.
           {/if}
-        </p>
+        </p>{/if}
+        {#if !question.termRange}
         <button class="quiz-button quiz-submit">
           {#if result}
             {current === questions.length - 1 ? 'See your score' : 'Next question'}
           {:else}
-            <span>Check answer</span>
+            <span>{question.termRange && !termSelection ? 'Reveal answer' : 'Check answer'}</span>
             <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
               <path d="M3 12h17m-7-7 7 7-7 7" />
             </svg>
           {/if}
         </button>
+        {/if}
       </form>
     {/if}
   </article>
@@ -358,6 +397,10 @@
   }
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
+  }
+  @media (width > 40rem) and (pointer: fine) {
+    main.playing:has(.term-form) { padding-block: 1rem; }
+    .presidents .term-form { padding-bottom: 1.5rem; }
   }
   header, button {
     display: flex;
@@ -392,6 +435,7 @@
     box-shadow: 0 1px 3px #173c3312, 0 16px 40px #173c330d;
   }
   img { display: block; width: 100%; }
+  article:has(.term-form) { background: transparent; box-shadow: none; }
   .question-copy { padding: clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem) 0; }
   form { padding: 0 clamp(1.5rem, 6vw, 2.6rem) clamp(1.5rem, 6vw, 2.6rem); }
   .results { padding: clamp(1.5rem, 6vw, 2.6rem); }
@@ -527,6 +571,8 @@
   #feedback { margin: 0; font-size: .93rem; font-weight: 500; }
   #feedback:not(:empty) { margin-top: .8rem; }
   #feedback.incorrect { color: #a24225; }
+  .term-form .quiz-submit { background: #202e48; }
+  .term-form .quiz-submit:hover { background: #344865; }
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
   button:enabled:hover { background: #0e4135; }
   button:disabled { background: #566e65; cursor: default; }
@@ -577,7 +623,13 @@
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-    .presidents .question-copy { overflow-y: auto; }
+    .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
+    main.playing:has(.term-form) { width: 100%; padding: 0; }
+    .playing article:has(.term-form) { border-radius: 0; }
+    .presidents :global(.term-prompt) { height: calc(100% - 54svh); container-type: size; }
+    .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 54dvh; height: 54svh; padding: 0; background: transparent; box-shadow: none; }
+    .presidents:has(.term-form) :global(.ballot) { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+    .presidents:has(.term-form) :global(.dial) { --wheel-limit: 66dvh; min-height: 0; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
     .visual-clue .flag { object-fit: contain; padding: 1rem; }
@@ -600,7 +652,8 @@
         column-gap: .65rem;
         padding: .75rem;
       }
-      form label, .quiz-submit span {
+      form.term-form { display: block; }
+      form label, form:not(.term-form) .quiz-submit span {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -611,6 +664,11 @@
       button.quiz-submit { grid-area: 1 / 2; margin: 0; padding-inline: .75rem; font-size: .875rem; }
       #feedback { grid-column: 1 / -1; font-size: .85rem; }
       #feedback:not(:empty) { margin-top: .5rem; }
+      .term-form #feedback:not(:empty) { margin: 0 0 .5rem; }
+    }
+    @container (height < 33rem) {
+      .term-form { padding: .25rem .6rem .35rem; }
+      .term-form .quiz-submit { padding-block: .53rem; }
     }
     @container (height < 22rem) {
       .playing header { display: none; }

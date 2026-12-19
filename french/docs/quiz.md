@@ -126,15 +126,18 @@ exclude the reverse of a question already drawn in the round.
 - **Dates to president** shows the full dates in office. A surname works
   when it identifies one person across the whole catalog. Use a full name
   for shared surnames, including W or HW to distinguish the two Bushes.
-- **President to years** gives a name and three events from that presidency.
-  Enter both years, as in `1789-1797` or `1789 to 1797`. A single year also
-  works when the presidency began and ended that year. Use `2025-present`
-  for the current term.
+- **President to years** asks about one term at a time, with the president and
+  three events always visible as clues. For example, Barack Obama’s first and
+  second terms are separate questions. Spin the half wheel, then tap the seal
+  or a year on the rim to submit; after the answer, continue from the wheel panel.
 
 Each entry in `src/quiz/history/presidents.ts` covers one continuous period
-in office. Cleveland and Trump each have two entries with distinct clues.
-The next president’s start date closes the preceding entry. Progress uses
-the start date and direction, so adding a successor preserves earlier IDs.
+in office and holds the start date and three event clues for each term.
+Cleveland and Trump each have two entries. Each clue describes a specific
+event within its term, including for terms that ended early.
+The next president’s start date closes the preceding entry. Progress uses each
+term’s start date, so separate terms are mastered independently.
+The boundaries between consecutive terms follow the [Senate's inaugural history](https://www.inaugural.senate.gov/past-inaugural-ceremonies/).
 
 Dates follow the [National Archives list](https://www.archives.gov/research/census/presidents)
 with succession dated to the predecessor’s death where the oath came later,
@@ -145,6 +148,12 @@ and [Arthur](https://millercenter.org/president/chester-arthur/key-events).
 References for events include the [Miller Center presidential biographies](https://millercenter.org/president),
 [Harrison’s proclamation calling Congress into session](https://www.presidency.ucsb.edu/documents/proclamation-45-b-convening-extra-session-the-congress)
 and the [order on the Paris Agreement](https://www.whitehouse.gov/presidential-actions/2025/01/putting-america-first-in-international-environmental-agreements/).
+Sources for the shorter terms also include the National Park Service account of
+[Lincoln’s visit to Richmond](https://www.nps.gov/rich/learn/historyculture/lincvisit.htm),
+the Library of Congress account of [Taft taking office as civil governor](https://tile.loc.gov/storage-services/service/rbc/lcrbmrp/t2420/t2420.pdf#page=9),
+and the State Department records of Roosevelt’s [Yalta conference](https://history.state.gov/milestones/1937-1945/yalta-conf),
+[meeting with King Abdulaziz](https://history.state.gov/historicaldocuments/frus1945v08/d2)
+and [selection of UN conference delegates](https://history.state.gov/historicaldocuments/frus1945v01/d17).
 
 ### Headlines
 
