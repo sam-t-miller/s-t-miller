@@ -390,6 +390,11 @@
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
   }
+  @media (width > 40rem) and (pointer: fine) {
+    main.playing:has(.term-form) { padding-block: 1rem; }
+    .presidents:has(.term-form) .question-copy { padding-top: 1.5rem; }
+    .presidents .term-form { padding-bottom: 1.5rem; }
+  }
   header, button {
     display: flex;
     align-items: center;
