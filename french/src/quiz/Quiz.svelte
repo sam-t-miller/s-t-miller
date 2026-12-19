@@ -612,7 +612,7 @@
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .presidents .question-copy { overflow-y: auto; overscroll-behavior: contain; }
     .presidents:has(.term-form) .question-copy { flex: none; max-height: 34%; }
-    .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 66dvh; height: 66svh; padding: 0; background: transparent; box-shadow: none; }
+    .presidents:has(.term-form) .term-form { position: fixed; z-index: 3; inset: auto 0 0; height: 54dvh; height: 54svh; padding: 0; background: transparent; box-shadow: none; }
     .presidents:has(.term-form) :global(.ballot) { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 14px 14px 0 0; }
     .presidents:has(.term-form) :global(.toolbar), .presidents:has(.term-form) :global(.readout) { flex: none; }
     .presidents:has(.term-form) :global(.dial) { width: min(100%, 66dvh); min-height: 0; }
