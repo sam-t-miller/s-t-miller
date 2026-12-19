@@ -712,10 +712,12 @@
     }
     .playing header { margin-bottom: .5rem; }
     .playing article {
+      position: relative;
       flex: 1;
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
+    .playing .flag-question { position: absolute; z-index: 2; top: .45rem; right: .7rem; padding: .25rem .45rem; border: 1px solid #b7896e; border-radius: 999px; background: #fffefa; font-size: 1.1rem; }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .playing article.president-names { grid-template-rows: minmax(0, 1fr) auto; }
     .president-names .question-copy {
