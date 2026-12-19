@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import OrderingBoard from '../ordering/OrderingBoard.svelte';
+  import { tick, untrack } from 'svelte';
+  import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
   import { createOrderingDrag } from '../ordering/ordering-drag.svelte';
   import { chooseTimelineEvents, type TimelineEvent } from './timeline';
@@ -10,8 +10,9 @@
     rank: number | null;
   }
 
-  function createRound(): RankedEvent[] {
-    const events = chooseTimelineEvents();
+  let { quizStep, events }: { quizStep?: OrderingQuizStep; events?: TimelineEvent[] } = $props();
+
+  function createRound(events = chooseTimelineEvents()): RankedEvent[] {
     const chronological = [...events].sort((a, b) => a.year - b.year);
     return events.map(event => ({
       ...event,
@@ -20,7 +21,7 @@
     }));
   }
 
-  let round = $state.raw(createRound());
+  let round = $state.raw(untrack(() => createRound(events)));
   const remaining = $derived(round.filter(event => event.rank === null));
   let score = $state<number | null>(null);
   const complete = $derived(score !== null);
@@ -107,10 +108,14 @@
   total={round.length}
   hasChoices={remaining.length > 0}
   {complete}
-  action={complete ? 'Play again' : 'Reveal the years'}
+  action={complete ? quizStep?.nextLabel ?? 'Play again' : 'Reveal the years'}
   onAction={async (event) => {
     if (!complete) {
       submit();
+      return;
+    }
+    if (quizStep) {
+      quizStep.onNext(score === round.length);
       return;
     }
     restart();
@@ -120,6 +125,7 @@
     }
   }}
   announcement={complete ? `Round complete. ${score} out of ${round.length} in the correct position.` : message}
+  counter={quizStep?.counter}
 >
   {#snippet ranks()}
     {#each round as _, index}

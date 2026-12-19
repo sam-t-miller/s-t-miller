@@ -1,3 +1,11 @@
+<script module lang="ts">
+  export interface OrderingQuizStep {
+    counter: string;
+    nextLabel: string;
+    onNext: (correct: boolean) => void;
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
@@ -45,7 +53,7 @@
 
     <section class="masthead" aria-labelledby="ordering-title">
       <img src={population ? populationPatch : newspaper} alt="" />
-      <h1 id="ordering-title"><span>{title}</span></h1>
+      <h1 id="ordering-title" tabindex="-1"><span>{title}</span></h1>
       <div class="progress">
         <span class="meter" aria-hidden="true">
           {#each Array(total) as _, index}

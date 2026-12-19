@@ -1,5 +1,7 @@
 import { chooseHistoryQuestions, historyId } from './history/questions';
+import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
 import { createCountryQuiz, finderId, type Region } from './country-regions';
+import { maoriAllWords, type MaoriDirection, type MaoriWord } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
@@ -11,6 +13,8 @@ export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
   | { readonly kind: 'country-finder'; readonly region: Region; readonly targets: string[] }
   | { readonly kind: 'population'; readonly countries: Country[] }
+  | { readonly kind: 'timeline'; readonly events: TimelineEvent[] }
+  | { readonly kind: 'maori'; readonly word: MaoriWord; readonly direction: MaoriDirection }
   | { readonly kind: 'history'; readonly year: number; readonly clues: HistoryQuestion['clues'] };
 
 interface QuestionPool {
@@ -23,6 +27,38 @@ export function chooseRandomQuizQuestions(
   random = Math.random,
   attempts: Attempts = {},
 ): RandomQuizQuestion[] {
+  return chooseFromPools(createPools(groupId, random, attempts), count, 1, random, attempts);
+}
+
+const dailyLength = 30;
+const dailyMinimum = 2;
+
+export function chooseDailyQuizQuestions(date = new Date()): RandomQuizQuestion[] {
+  // Use the browser's calendar day so the same quiz is available all day.
+  let seed = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  function random() {
+    // Mulberry32, a seeded PRNG for repeatable quiz selection.
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
+  }
+
+  const categoryCount = quizCategories.length + 5;
+  const generatedCount = dailyLength - (categoryCount - 1) * dailyMinimum;
+  const pools = createPools(undefined, random, {}, generatedCount);
+  pools.push(
+    { questions: Array.from({ length: generatedCount }, () => ({
+      kind: 'timeline', events: chooseTimelineEvents(random),
+    })) },
+    { questions: maoriAllWords.map(word => ({
+      kind: 'maori', word, direction: random() < 0.5 ? 'en-mi' : 'mi-en',
+    })) },
+  );
+  return chooseFromPools(pools, dailyLength, dailyMinimum, random, {});
+}
+
+function createPools(groupId: string | undefined, random: () => number, attempts: Attempts, populationCount = 1) {
   const pools: QuestionPool[] = quizCategories
     .filter(category => !groupId || category.metacategory.id === groupId)
     .map(category => ({
@@ -34,7 +70,9 @@ export function chooseRandomQuizQuestions(
     .filter(pool => pool.questions.length > 0);
 
   if (!groupId || groupId === 'geography') {
-    pools.push({ questions: [{ kind: 'population', countries: createPopulationRound(random) }] });
+    pools.push({ questions: Array.from({ length: populationCount }, () => ({
+      kind: 'population', countries: createPopulationRound(random),
+    })) });
     pools.push({
       questions: createCountryQuiz(random, attempts).map(({ region, targets }) => ({
         kind: 'country-finder' as const, region, targets,
@@ -48,14 +86,22 @@ export function chooseRandomQuizQuestions(
     });
   }
 
-  const eligiblePools = pools.filter(pool => pool.questions.length > 0);
+  return pools;
+}
 
+function chooseFromPools(
+  pools: QuestionPool[], count: number, minimum: number, random: () => number, attempts: Attempts,
+): RandomQuizQuestion[] {
+  const eligiblePools = pools.filter(pool => pool.questions.length > 0);
   const targetCount = Math.min(Math.max(0, count), eligiblePools.reduce((total, pool) => total + pool.questions.length, 0));
   if (targetCount === 0) return [];
 
   const selected: RandomQuizQuestion[] = [];
-  for (const pool of sample(eligiblePools, Math.min(targetCount, eligiblePools.length), random)) {
-    selected.push(takeRandomQuestion(pool, random, attempts));
+  for (let pass = 0; pass < minimum; pass++) {
+    const available = eligiblePools.filter(pool => pool.questions.length > 0);
+    for (const pool of sample(available, targetCount - selected.length, random)) {
+      selected.push(takeRandomQuestion(pool, random, attempts));
+    }
   }
 
   while (selected.length < targetCount) {
@@ -70,10 +116,12 @@ export function chooseRandomQuizQuestions(
 
 function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: Attempts): RandomQuizQuestion {
   const selected = sample(pool.questions, 1, random, question => {
-    if (question.kind === 'population') return 1;
     if (question.kind === 'typed') return questionWeight(attempts, question.question.id);
     if (question.kind === 'history') return questionWeight(attempts, historyId(question.year));
-    return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
+    if (question.kind === 'country-finder') {
+      return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
+    }
+    return 1;
   })[0];
   // A presidency can have several term questions. Remove the whole reverse
   // direction for that presidency, so a random round never reveals it later.
