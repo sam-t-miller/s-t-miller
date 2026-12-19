@@ -128,8 +128,8 @@ exclude the reverse of a question already drawn in the round.
   for shared surnames, including W or HW to distinguish the two Bushes.
 - **President to years** asks about one term at a time, with the president and
   three events always visible as clues. For example, Barack Obama’s first and
-  second terms are separate questions. Spin the half wheel and tap its center
-  to submit; after the answer, continue from the wheel panel.
+  second terms are separate questions. Spin the half wheel, then tap the seal
+  or a year on the rim to submit; after the answer, continue from the wheel panel.
 
 Each entry in `src/quiz/history/presidents.ts` covers one continuous period
 in office. Cleveland and Trump each have two entries with distinct clues.
