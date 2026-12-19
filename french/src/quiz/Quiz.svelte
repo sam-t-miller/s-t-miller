@@ -28,6 +28,7 @@
   import presidentsPatch from './patches/presidents.svg';
   import newspaperPatch from './patches/newspaper.svg';
   import { readFlags, toggleFlag } from './flag-storage';
+  import RevisionFlagButton from './RevisionFlagButton.svelte';
 
   const categoryArt: Record<string, string> = {
     'world-flags': flagsPatch,
@@ -268,7 +269,7 @@
 
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
     {#if playing && question}
-      <button class="flag-question" type="button" aria-pressed={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} aria-label={flagged.includes(question.id) ? 'Remove revision flag' : 'Flag for revision'}>⚑</button>
+      <RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} />
     {/if}
     {#if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
@@ -524,6 +525,7 @@
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }
   .breadcrumb-divider { margin-inline: .25rem; color: #85988c; font-weight: 400; }
   article {
+    position: relative;
     overflow: hidden;
     border-radius: 1.4rem;
     background: #fffefa;
@@ -717,7 +719,6 @@
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto auto;
     }
-    .playing .flag-question { position: absolute; z-index: 2; top: .45rem; right: .7rem; padding: .25rem .45rem; border: 1px solid #b7896e; border-radius: 999px; background: #fffefa; font-size: 1.1rem; }
     .playing article.presidents { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
     .playing article.president-names { grid-template-rows: minmax(0, 1fr) auto; }
     .president-names .question-copy {

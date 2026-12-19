@@ -22,6 +22,7 @@
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
   import { readFlags, toggleFlag } from './flag-storage';
+  import RevisionFlagButton from './RevisionFlagButton.svelte';
 
   let { groupId, practiceOnly = false }: { groupId?: string; practiceOnly?: boolean } = $props();
 
@@ -331,7 +332,7 @@
     </section>
   {:else if question.kind === 'typed'}
     <section class="typed-question" aria-labelledby="prompt">
-      <button type="button" aria-pressed={flagged.includes(question.question.id)} aria-label={flagged.includes(question.question.id) ? 'Remove revision flag' : 'Flag for revision'} onclick={() => flagged = toggleFlag(question.question.id)}>⚑</button>
+      <RevisionFlagButton flagged={flagged.includes(question.question.id)} onclick={() => flagged = toggleFlag(question.question.id)} />
       {#if showTermPrompt}
         {#key question.question.id}
           <PresidentialTermPrompt question={question.question} current={current + 1} total={questions.length} />
@@ -403,6 +404,7 @@
   .flag { box-sizing:border-box; height:14rem; padding:1.5rem; object-fit:contain; }
   form { margin-top:1.5rem; }
   .typed-question:has(.term-form) { background: transparent; box-shadow: none; padding-top: 0; }
+  .typed-question { position: relative; }
   .term-form { margin-top: .8rem; }
   .term-form .quiz-submit { background: #202e48; }
   .term-form .quiz-submit:hover { background: #344865; }
