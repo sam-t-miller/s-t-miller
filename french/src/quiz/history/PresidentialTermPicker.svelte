@@ -156,9 +156,11 @@
     seek(keys[event.key]);
   }
 
-  function chooseTerm() {
-    selection = [activeIndex, activeIndex];
-    onChoose?.(activeIndex);
+  function chooseTerm(index = activeIndex) {
+    cancelCoast();
+    position = index;
+    selection = [index, index];
+    onChoose?.(index);
   }
 </script>
 
@@ -182,7 +184,7 @@
       <button type="button" class="arrow" aria-label="Earlier term" disabled={activeIndex === min} onclick={() => seek(activeIndex - 1)}>←</button>
       <div>
         <strong>{activeTerm.label}</strong>
-        <small id={hintId}>{revealedRange ? 'Your answer is marked on the wheel' : 'Drag the rim, then tap the center'}</small>
+        <small id={hintId}>{revealedRange ? 'Your answer is marked on the wheel' : 'Drag the rim; tap the seal or a year to answer'}</small>
       </div>
       <button type="button" class="arrow" aria-label="Later term" disabled={activeIndex === max} onclick={() => seek(activeIndex + 1)}>→</button>
     </div>
@@ -214,7 +216,9 @@
         </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
-            <span>{term.startYear}</span>
+            <button type="button" aria-label={`Choose ${term.label}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => event.stopPropagation()}>
+              <span>{term.startYear}</span>
+            </button>
           </div>
         {/each}
       </div>
@@ -290,9 +294,20 @@
     color: #fff0cf;
     font: bold clamp(.78rem, 3.7vw, 1.05rem)/1 'Bradley Hand', 'Comic Sans MS', Georgia, serif;
   }
+  .mark button {
+    position: relative;
+    min-height: 2rem;
+    margin-top: .35rem;
+    padding: .2rem .25rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    pointer-events: auto;
+  }
   .dragging .mark, .coasting .mark { transition: none; }
   .off-rim { visibility: hidden; }
-  .mark span { display: inline-block; padding-top: 1rem; transform: rotate(-3deg); }
+  .mark span { display: inline-block; transform: rotate(-3deg); }
   .mark::before { content: ''; position: absolute; left: 50%; top: 4px; height: 8px; border-left: 1px solid #e2c785; transform: rotate(5deg); }
   .current { color: #ffce93; }
   .current::before { border-width: 3px; }
@@ -342,7 +357,7 @@
     .ballot { padding-block: .18rem .25rem; }
     .dial { min-height: 8rem; }
     .arrow { min-height: 2.25rem; }
-    .mark span { padding-top: .8rem; font-size: .75rem; }
+    .mark button { margin-top: .2rem; font-size: .75rem; }
   }
   @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
 </style>
