@@ -235,6 +235,8 @@
       {/if}
     </div>
   </div>
+  <!-- Only the interactive slider gets a tab stop. After reveal, focus goes to the seal. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     class="dial"
     class:dragging
@@ -272,7 +274,7 @@
         {/if}
       </button>
       {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
-        <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
+        <div class="mark" aria-hidden={!!answer} class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
           <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => chooseTerm(event, term.index)}>
             <span>{term.startYear}</span>
           </button>
@@ -352,9 +354,9 @@
 
   .dial {
     position: relative;
-    --diameter: min(100cqw - 1.2rem, 100cqh / .56, var(--wheel-limit, clamp(15rem, 58dvh, 30rem)));
+    --diameter: min(100cqw - 1.2rem, var(--wheel-limit, min(30rem, 58dvh)));
     --rim-top: max(0px, 100% - var(--diameter) * .62);
-    container-type: size;
+    container-type: inline-size;
     flex: 1;
     min-height: min(18.6rem, 36dvh);
     margin-inline: -.6rem;
@@ -368,7 +370,7 @@
   .dial.dragging { cursor: grabbing; }
   .answered .dial { cursor: default; touch-action: manipulation; }
   .answered .rim { background-color: var(--rim-ink); box-shadow: inset 0 0 0 3px var(--rim-ink), inset 0 0 0 4px #dabb7e; }
-  .answered .pointer { background: var(--result); }
+  .answered .pointer { background: #ffdd91; }
   .answered .mark button { opacity: 1; pointer-events: none; }
   .answered .current span { color: var(--rim-ink); background: var(--paper); padding: .22rem .35rem; border-radius: .3rem .15rem; }
   .rim {
