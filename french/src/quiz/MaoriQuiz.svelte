@@ -149,7 +149,7 @@
           </details>
         </div>
         <div class="actions">
-          {#each ['en-mi','mi-en'] as direction}
+          {#each ['mi-en','en-mi'] as direction}
             {@const d = direction as MaoriDirection}
             <button disabled={!canOpen} class:passed={passed(group.id,d)} onclick={() => start(group,d,chapter.title)}>{label(d)} {passed(group.id,d) ? '✓' : ''}</button>
           {/each}
@@ -159,7 +159,7 @@
     {@const groupsPassed = chapter.groups.every(group => passed(group.id, 'en-mi') && passed(group.id, 'mi-en'))}
     <article class="group final">
       <div><p class="eyebrow">Chapter assessment · 100 words each direction</p><h2>Chapter final</h2><p>Both directions need a perfect score to unlock the next chapter.</p></div>
-      <div class="actions">{#each ['en-mi','mi-en'] as direction}{@const d = direction as MaoriDirection}<button disabled={!groupsPassed} class:passed={passed(`${chapter.id}:final`,d)} onclick={() => startFinal(chapterIndex,d)}>{label(d)} {passed(`${chapter.id}:final`,d) ? '✓' : ''}</button>{/each}</div>
+      <div class="actions">{#each ['mi-en','en-mi'] as direction}{@const d = direction as MaoriDirection}<button disabled={!groupsPassed} class:passed={passed(`${chapter.id}:final`,d)} onclick={() => startFinal(chapterIndex,d)}>{label(d)} {passed(`${chapter.id}:final`,d) ? '✓' : ''}</button>{/each}</div>
     </article>
   {:else}
     <p class="eyebrow">Typed answers · macrons count</p><h1>Choose a chapter</h1>
