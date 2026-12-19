@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { headlines } from '../src/quiz/history/headlines';
+import { initialHistoryYear } from '../src/quiz/history/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -8,10 +9,11 @@ test.describe('event summaries', () => {
 
   test('tapping or using the keyboard opens one year-free summary at a time', async ({ page }) => {
     await page.goto('./history.html');
-    const input = page.getByRole('textbox');
+    const balloon = page.getByRole('slider', { name: 'Balloon year' });
+    const jump = page.getByRole('combobox', { name: 'Jump to year' });
     const buttons = page.getByRole('listitem').getByRole('button');
     const popup = page.locator(':popover-open');
-    await input.fill('18');
+    await jump.selectOption('1800');
     await expect(popup).toHaveCount(0);
     await expect(buttons).toHaveCount(3);
 
@@ -30,19 +32,18 @@ test.describe('event summaries', () => {
     await expect(popup).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(popup).toHaveCount(0);
-    await expect(input).toHaveValue('18');
+    await expect(balloon).toHaveAttribute('aria-valuenow', '1800');
     await buttons.first().tap();
-    await input.tap();
+    await balloon.tap({ position: { x: 135, y: 80 } });
     await expect(popup).toHaveCount(0);
 
-    await input.fill('');
-    await input.press('Enter');
+    await page.getByRole('button', { name: 'Reveal year' }).click();
     const next = page.getByRole('button', { name: 'Next question' });
     await buttons.last().tap();
     await expect(popup).toHaveCount(1);
     await next.press('Enter');
     await expect(popup).toHaveCount(0);
-    await expect(input).toBeFocused();
+    await expect(balloon).toBeFocused();
   });
 });
 
@@ -58,12 +59,13 @@ for (const width of [320, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
     }
 
-    const input = page.getByRole('textbox');
+    const balloon = page.getByRole('slider', { name: 'Balloon year' });
+    const jump = page.getByRole('combobox', { name: 'Jump to year' });
     const feedback = page.getByRole('status');
     const seen = new Set<number>();
     for (let i = 0; i < 10; i++) {
       await expect(page.getByText(`Question ${i + 1} of 10`)).toBeVisible();
-      await expect(input).toHaveValue('');
+      await expect(balloon).toHaveAttribute('aria-valuenow', String(initialHistoryYear));
       const items = page.getByRole('listitem');
       await expect(items).toHaveCount(3);
       const clues = await items.getByRole('button').allInnerTexts();
@@ -75,18 +77,14 @@ for (const width of [320, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
       if (i === 0) {
-        await input.fill('19');
-        await input.press('Enter');
-        await expect(feedback).toBeEmpty();
-        await input.fill(String(year === 1800 ? 1801 : year - 1));
-        await input.press('Enter');
+        await jump.selectOption(String(year === 1800 ? 1801 : year - 1));
+        await page.getByRole('button', { name: 'Check year' }).click();
         await expect(feedback).toContainText('1 year off');
       } else if (i === 1) {
-        await expect(input).toHaveValue('');
-        await input.press('Enter');
+        await page.getByRole('button', { name: 'Reveal year' }).click();
       } else {
-        await input.fill(String(year));
-        await input.press('Enter');
+        await jump.selectOption(String(year));
+        await page.getByRole('button', { name: 'Check year' }).click();
         await expect(feedback).toContainText('Spot on!');
       }
       await expect(feedback).toContainText(String(year));
@@ -96,10 +94,36 @@ for (const width of [320, 1280]) {
     }
     await expect(page.getByText('You got 8 out of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Play again' }).click();
-    await expect(input).toBeFocused();
-    await expect(input).toHaveValue('');
+    await expect(balloon).toBeFocused();
+    await expect(balloon).toHaveAttribute('aria-valuenow', String(initialHistoryYear));
     await expect(page.getByText('Question 1 of 10')).toBeVisible();
     await page.getByRole('link', { name: 'Quizzes' }).click();
     await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
   });
 }
+
+test('the balloon flies with a touch drag and supports one-year adjustment', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./history.html');
+  const balloon = page.getByRole('slider', { name: 'Balloon year' });
+  const rect = (await balloon.boundingBox())!;
+  const touch = await context.newCDPSession(page);
+  const x = Math.round(rect.x + rect.width * .61);
+  const y = Math.round(rect.y + rect.height / 2);
+  const canopy = balloon.locator('.balloon');
+  const { x: startX } = (await canopy.boundingBox())!;
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 45, y }] });
+  await expect.poll(async () => (await canopy.boundingBox())!.x).toBeGreaterThan(startX + 30);
+  await expect(balloon).toHaveAttribute('aria-valuenow', String(initialHistoryYear));
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 45, y: y - 25 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const flownYear = Number(await balloon.getAttribute('aria-valuenow'));
+  expect(flownYear).toBeGreaterThan(initialHistoryYear);
+  await balloon.press('ArrowDown');
+  await expect(balloon).toHaveAttribute('aria-valuenow', String(flownYear - 1));
+  await balloon.press('Home');
+  await expect(balloon).toHaveAttribute('aria-valuenow', '1800');
+  await balloon.press('End');
+  await expect(balloon).toHaveAttribute('aria-valuenow', '2026');
+});
