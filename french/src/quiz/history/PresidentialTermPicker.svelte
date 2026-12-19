@@ -83,12 +83,12 @@
     return Math.atan2(fromCenter, Math.max(1, rect.bottom - event.clientY)) * 180 / Math.PI;
   }
 
-  function grab(event: PointerEvent, captureTarget = dial) {
+  function grab(event: PointerEvent, capture = true) {
     if (!event.isPrimary || event.button !== 0) return;
     cancelCoast();
     const angle = angleAt(event);
-    gesture = { id: event.pointerId, angle, moved: false, seekOnTap: captureTarget === dial, samples: [{ time: event.timeStamp, angle }] };
-    captureTarget?.setPointerCapture(event.pointerId);
+    gesture = { id: event.pointerId, angle, moved: false, seekOnTap: capture, samples: [{ time: event.timeStamp, angle }] };
+    if (capture) dial?.setPointerCapture(event.pointerId);
   }
 
   function spin(event: PointerEvent) {
@@ -210,14 +210,14 @@
       onlostpointercapture={release}
     >
       <div class="rim">
-        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()} onpointerdown={event => { grab(event, event.currentTarget); event.stopPropagation(); }}>
+        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()} onpointerdown={event => { grab(event, false); event.stopPropagation(); }}>
           <img class="scene" src={scene.image} alt="" draggable="false" />
           <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
           <span class="seal-action">{revealedRange ? 'Selected' : 'Tap to answer'}</span>
         </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
-            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => { grab(event, event.currentTarget); event.stopPropagation(); }}>
+            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => { grab(event, false); event.stopPropagation(); }}>
               <span>{term.startYear}</span>
             </button>
           </div>
