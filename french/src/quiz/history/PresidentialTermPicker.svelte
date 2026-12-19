@@ -31,7 +31,7 @@
   let coasting = $state(false);
   let coastFrame = 0;
   let gesture: {
-    id: number; angle: number; moved: boolean;
+    id: number; angle: number; moved: boolean; seekOnTap: boolean;
     samples: { time: number; angle: number }[];
   } | undefined;
 
@@ -83,13 +83,12 @@
     return Math.atan2(fromCenter, Math.max(1, rect.bottom - event.clientY)) * 180 / Math.PI;
   }
 
-  function grab(event: PointerEvent) {
+  function grab(event: PointerEvent, captureTarget = dial) {
     if (!event.isPrimary || event.button !== 0) return;
-    if ((event.target as Element).closest('.seal')) return;
     cancelCoast();
     const angle = angleAt(event);
-    gesture = { id: event.pointerId, angle, moved: false, samples: [{ time: event.timeStamp, angle }] };
-    dial?.setPointerCapture(event.pointerId);
+    gesture = { id: event.pointerId, angle, moved: false, seekOnTap: captureTarget === dial, samples: [{ time: event.timeStamp, angle }] };
+    captureTarget?.setPointerCapture(event.pointerId);
   }
 
   function spin(event: PointerEvent) {
@@ -97,6 +96,7 @@
     const angle = angleAt(event);
     const delta = angle - gesture.angle;
     if (!gesture.moved && Math.abs(delta) < 2.5) return;
+    if (!gesture.moved) dial?.setPointerCapture(event.pointerId);
     gesture.moved = dragging = true;
     gesture.angle = angle;
     gesture.samples.push({ time: event.timeStamp, angle });
@@ -108,10 +108,11 @@
 
   function release(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return;
-    const { angle, moved, samples } = gesture;
+    const { angle, moved, samples, seekOnTap } = gesture;
     gesture = undefined;
     dragging = false;
     if (event.type !== 'pointerup' || !moved) {
+      if (event.type === 'pointerup' && !seekOnTap) return;
       seek(Math.round(position + (event.type === 'pointerup' ? angle / step : 0)));
       return;
     }
@@ -209,14 +210,14 @@
       onlostpointercapture={release}
     >
       <div class="rim">
-        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()}>
+        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()} onpointerdown={event => { grab(event, event.currentTarget); event.stopPropagation(); }}>
           <img class="scene" src={scene.image} alt="" draggable="false" />
           <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
           <span class="seal-action">{revealedRange ? 'Selected' : 'Tap to answer'}</span>
         </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
-            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => event.stopPropagation()}>
+            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => { grab(event, event.currentTarget); event.stopPropagation(); }}>
               <span>{term.startYear}</span>
             </button>
           </div>
@@ -270,7 +271,7 @@
     min-height: 11rem;
     margin-inline: auto;
     overflow: hidden;
-    touch-action: pinch-zoom;
+    touch-action: none;
     user-select: none;
     cursor: grab;
   }
@@ -297,7 +298,8 @@
   }
   .mark button {
     position: relative;
-    min-height: 2rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     margin-top: .35rem;
     padding: .2rem .25rem;
     border: 0;
