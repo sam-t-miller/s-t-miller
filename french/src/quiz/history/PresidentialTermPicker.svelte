@@ -209,14 +209,14 @@
       onlostpointercapture={release}
     >
       <div class="rim">
-        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={chooseTerm}>
+        <button class="seal" type="button" aria-label={revealedRange ? `Selected ${activeTerm.label}` : `Choose ${activeTerm.label}`} disabled={Boolean(revealedRange)} onclick={() => chooseTerm()}>
           <img class="scene" src={scene.image} alt="" draggable="false" />
           <span class="scene-caption">{scene.label} · {activeTerm.startYear}</span>
           <span class="seal-action">{revealedRange ? 'Selected' : 'Tap to answer'}</span>
         </button>
         {#each presidentialTerms.slice(min, max + 1) as term (term.index)}
           <div class="mark" class:current={term.index === activeIndex} style:--angle={`${(term.index - position) * step}deg`} class:off-rim={Math.abs((term.index - position) * step) > 105}>
-            <button type="button" aria-label={`Choose ${term.label}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => event.stopPropagation()}>
+            <button type="button" aria-label={`Choose term ${term.label} by tapping ${term.startYear}`} disabled={Boolean(revealedRange)} onclick={event => { event.stopPropagation(); chooseTerm(term.index); }} onpointerdown={event => event.stopPropagation()}>
               <span>{term.startYear}</span>
             </button>
           </div>

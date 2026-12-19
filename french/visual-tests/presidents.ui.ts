@@ -54,6 +54,15 @@ for (const width of [320, 1280]) {
   });
 }
 
+test('tap a year on the wheel to submit the presidential term', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Presidents', exact: true }).click();
+  await page.getByRole('button', { name: 'President to years' }).click();
+  await page.getByRole('button', { name: 'Choose term 1789–1793 by tapping 1789' }).click();
+  await expect(page.getByRole('status')).toContainText('Right on the mark 1789–1793');
+});
+
 test('History random includes playable Presidents questions', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
