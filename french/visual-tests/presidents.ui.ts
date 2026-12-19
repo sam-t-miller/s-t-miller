@@ -13,15 +13,13 @@ for (const width of [320, 1280]) {
     await tile.click();
     await expect(page.getByRole('heading', { name: 'US presidents' })).toBeFocused();
     await page.getByRole('button', { name: 'Dates to president' }).click();
-    const input = page.getByRole('textbox');
     const feedback = page.getByRole('status');
+    const input = page.getByRole('textbox');
     await expect(page.getByText('30 Apr 1789 – 4 Mar 1797')).toBeVisible();
-    await input.fill('Washington');
-    await input.press('Enter');
+    await page.getByRole('button', { name: /George Washington/ }).click();
     await expect(feedback).toContainText('Correct! The answer is George Washington.');
     await page.getByRole('button', { name: 'Next question' }).click();
-    await input.fill('Adams');
-    await input.press('Enter');
+    await page.locator('fieldset[aria-labelledby="ballot-heading"] button').filter({ hasNotText: 'John Adams' }).first().click();
     await expect(feedback).toContainText('Not quite. The correct answer is John Adams.');
 
     await page.getByRole('link', { name: 'History quiz home' }).click();
