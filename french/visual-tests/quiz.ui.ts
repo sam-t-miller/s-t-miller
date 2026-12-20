@@ -326,3 +326,62 @@ test('New Zealand shows a new dot, reveals misses and keeps Hard on replay', asy
   await answer.press('Enter');
   await expect(feedback).toHaveText('The answer is Kumeū-Huapai.');
 });
+
+test('the tenth correct answer in a quiz shows one passive toast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
+  await page.goto('./');
+
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('quiz-activity', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('days', 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+      transaction.objectStore('days').put({
+        date: '2026-12-20',
+        dailyComplete: false,
+        correct: {
+          'world-flags': { direct: 4, random: 0, daily: 0 },
+          'world-capitals': { direct: 3, random: 1, daily: 1 },
+        },
+      });
+    });
+    db.close();
+  });
+
+  await page.getByRole('button', { name: 'Capitals' }).click();
+  const toast = page.getByTestId('quiz-goal-toast');
+  for (let correct = 6; correct <= 11; correct++) {
+    const prompt = await page.locator('#prompt').innerText();
+    const question = worldCapitalQuestions.find(entry => entry.clues[0].text === prompt)!;
+    const answer = page.getByRole('textbox', { name: 'Your answer' });
+    await answer.fill(question.answer.accepted[0]);
+    await answer.press('Enter');
+    await expect(page.getByRole('status')).toContainText('Correct!');
+    if (correct === 10) {
+      const message = toast.getByText('10 correct today');
+      await expect(message).toBeVisible();
+      await expect(toast).toContainText('Capitals');
+      expect(await message.evaluate(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return !!hit?.closest('[data-testid="quiz-goal-toast"]');
+      })).toBe(false);
+      await expect(message).toBeHidden();
+    } else {
+      await expect(toast).toBeEmpty();
+    }
+    await page.getByRole('button', { name: 'Next question' }).click();
+  }
+
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Capitals', exact: true }).click();
+  await expect(activity.getByText('Direct 9 · Random 1 · Daily 1')).toBeVisible();
+});

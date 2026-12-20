@@ -1,6 +1,4 @@
-import { mount } from 'svelte';
+import { mountQuiz } from './mount-quiz';
 import Quiz from './Quiz.svelte';
 
-mount(Quiz, {
-  target: document.getElementById('app')!,
-});
+mountQuiz(Quiz);

@@ -1,9 +1,10 @@
-import { emptyCounts, localDate, type ActivityDay, type AnswerSource, type QuizId } from './activity';
+import { correctCount, dailyGoal, emptyCounts, localDate, type ActivityDay, type AnswerSource, type QuizId } from './activity';
 
 const storeName = 'days';
 let database: Promise<IDBDatabase> | undefined;
 let channel: BroadcastChannel | undefined;
 const listeners = new Set<() => void>();
+const goalListeners = new Set<(quiz: QuizId) => void>();
 const inMemory = new Map<string, ActivityDay>();
 let unavailable = false;
 
@@ -49,6 +50,13 @@ export function subscribeToActivity(listener: () => void) {
   };
 }
 
+export function subscribeToQuizGoal(listener: (quiz: QuizId) => void) {
+  goalListeners.add(listener);
+  return () => {
+    goalListeners.delete(listener);
+  };
+}
+
 export async function readActivity() {
   if (!unavailable) {
     try {
@@ -66,41 +74,42 @@ export async function readActivity() {
   return { days: new Map(inMemory), unavailable: true };
 }
 
-async function updateDay(date: string, change: (day: ActivityDay) => void) {
+async function updateDay(date: string, change: (day: ActivityDay) => boolean) {
   const emptyDay = (): ActivityDay => ({ date, correct: {}, dailyComplete: false });
 
   if (!unavailable) {
-    let saved = false;
+    let reachedGoal: boolean | undefined;
     try {
       const db = await openDatabase();
-      await new Promise<void>((resolve, reject) => {
+      reachedGoal = await new Promise<boolean>((resolve, reject) => {
         // Read and write inside the same transaction so concurrent tabs do not lose answers.
         const transaction = db.transaction(storeName, 'readwrite');
-        transaction.oncomplete = () => resolve();
+        let goalMet = false;
+        transaction.oncomplete = () => resolve(goalMet);
         transaction.onabort = () => reject(transaction.error);
         const store = transaction.objectStore(storeName);
         const request = store.get(date);
         request.onsuccess = () => {
           const day: ActivityDay = request.result ?? emptyDay();
-          change(day);
+          goalMet = change(day);
           store.put(day);
         };
       });
-      saved = true;
     } catch {
       unavailable = true;
     }
-    if (saved) {
+    if (reachedGoal !== undefined) {
       updatesChannel()?.postMessage(date);
       notify();
-      return;
+      return reachedGoal;
     }
   }
 
   const day = inMemory.get(date) ?? emptyDay();
-  change(day);
+  const reachedGoal = change(day);
   inMemory.set(date, day);
   notify();
+  return reachedGoal;
 }
 
 export function recordQuizActivity(
@@ -109,11 +118,17 @@ export function recordQuizActivity(
   { correct = true, dailyComplete = false } = {},
 ) {
   if (!correct && !dailyComplete) return;
-  void updateDay(localDate(), day => {
+  const date = localDate();
+  void updateDay(date, day => {
     if (correct) {
       const counts = day.correct[quiz] ??= { ...emptyCounts };
       counts[source]++;
     }
     if (dailyComplete) day.dailyComplete = true;
+    return correct && correctCount(day, quiz) === dailyGoal;
+  }).then(reachedGoal => {
+    if (reachedGoal && localDate() === date) {
+      for (const listener of goalListeners) listener(quiz);
+    }
   });
 }

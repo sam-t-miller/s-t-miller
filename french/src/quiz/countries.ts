@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mountQuiz } from './mount-quiz';
 import CountryGuesser from './CountryGuesser.svelte';
 
-mount(CountryGuesser, { target: document.getElementById('app')! });
+mountQuiz(CountryGuesser);
