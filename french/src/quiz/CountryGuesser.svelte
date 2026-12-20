@@ -62,9 +62,13 @@
   function guess(code: string | null, x: number, y: number) {
     if (finished) return;
     const target = targets[found.length];
-    if (quizStep) quizStep.onAttempt(target, code === target);
-    else progress.record(finderId(target), code === target);
-    if (code !== target) {
+    const correct = code === target;
+    if (quizStep) quizStep.onAttempt(target, correct);
+    else {
+      progress.record(finderId(target), correct);
+      if (correct) recordQuizActivity('country-finder', 'direct');
+    }
+    if (!correct) {
       miss = { code, x, y };
       quizStep?.onAnswer(false);
       return;
@@ -72,10 +76,7 @@
     found.push(code);
     if (found.length === targets.length) {
       if (quizStep) quizStep.onAnswer(true);
-      else {
-        score++;
-        recordQuizActivity('country-finder', 'direct');
-      }
+      else score++;
     }
   }
 
@@ -130,7 +131,7 @@
     {/if}
   </header>
   <section class="intro">
-    <h1 id="prompt" tabindex="-1">{gameComplete ? 'All done!' : 'Find the countries'}</h1>
+    <h1 id="prompt" tabindex="-1">{gameComplete ? 'All done!' : 'Country finder'}</h1>
     <p class="prompt" aria-live="polite">
       {#if gameComplete}
         You finished {quiz.length} {quiz.length === 1 ? 'region' : 'regions'}.

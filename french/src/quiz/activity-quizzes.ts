@@ -11,7 +11,7 @@ import maori from './landscape.svg';
 
 export const activityQuizzes = {
   'world-flags': { label: 'Flags', art: flags, color: '#f6dfd2' },
-  'world-countries': { label: 'Find countries', art: map, color: '#e2eadb' },
+  'world-countries': { label: 'Guess the country', art: map, color: '#e2eadb' },
   'world-capitals': { label: 'Capitals', art: capitals, color: '#eee8c8' },
   'new-zealand': { label: 'New Zealand', art: newZealand, color: '#dbe9ef' },
   'country-finder': { label: 'Country finder', art: countries, color: '#dcebea' },

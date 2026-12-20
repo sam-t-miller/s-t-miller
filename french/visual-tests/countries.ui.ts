@@ -104,7 +104,7 @@ for (const width of [320, 1280]) {
     }
     await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
     await page.getByRole('button', { name: 'Next question', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Find the countries' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Country finder' })).toBeFocused();
     await expect(page.getByText('Question 2 of 2', { exact: true })).toBeVisible();
     await expect(page.locator('.region')).toHaveText(standaloneRegion);
     await expect(requestedCountry).toContainText('New Zealand');
@@ -156,3 +156,36 @@ for (const { code, offset, underneath } of [
     await expect(page.locator('.miss-mark')).toHaveCount(offset < 22 ? 0 : 1);
   });
 }
+
+test('Country finder records 18 correct country taps and shows the toast on the tenth', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0.999; });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.getByRole('link', { name: 'Country finder' }).click();
+  const toast = page.getByTestId('quiz-goal-toast');
+
+  let correct = 0;
+  while (correct < 18) {
+    const pending = await page.locator('.chip').allTextContents();
+    for (const chip of pending) {
+      await page.getByRole('button', { name: chip.replace('○ ', ''), exact: true }).press('Enter');
+      correct++;
+      if (correct === 10) {
+        await expect(toast).toContainText('Country finder');
+        await expect(toast).toContainText('10 correct today');
+        await expect(toast.getByText('10 correct today')).toBeHidden();
+      }
+      if (correct === 18) break;
+    }
+    if (correct < 18) await page.getByRole('button', { name: 'Next question', exact: true }).click();
+  }
+
+  // A later miss must leave all the correct taps in the current group credited.
+  await page.getByRole('button', { name: /Ocean/ }).press('Space');
+  await expect(page.locator('.miss-mark')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to quizzes' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Country finder', exact: true }).click();
+  await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
+});

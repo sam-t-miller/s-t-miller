@@ -66,7 +66,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   await expect(grid.locator(':scope > li')).toHaveCount(7);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guess the country' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await expect(headlines).toHaveAttribute('href', '/quiz/history.html');
   await expect(headlines.locator('img')).toBeVisible();
@@ -239,7 +239,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Find countries' }).click();
+  await page.getByRole('button', { name: 'Guess the country' }).click();
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();
@@ -384,4 +384,37 @@ test('the tenth correct answer in a quiz shows one passive toast', async ({ page
   const activity = page.getByRole('dialog', { name: 'Activity' });
   await activity.getByRole('button', { name: 'Capitals', exact: true }).click();
   await expect(activity.getByText('Direct 9 · Random 1 · Daily 1')).toBeVisible();
+});
+
+test('Flags keeps 18 first-try answers and shows the toast on the tenth', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Flags', exact: true }).click();
+
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const feedback = page.locator('#feedback');
+  const toast = page.getByTestId('quiz-goal-toast');
+
+  for (let round = 0; round < 2; round++) {
+    for (const [index, question] of worldFlagQuestions.slice(0, 10).entries()) {
+      if (index < 9) await answer.fill(question.answer.accepted[0]);
+      await answer.press('Enter');
+      if (index < 9) await expect(feedback).toContainText('Correct!');
+      if (round === 1 && index === 0) {
+        await expect(toast).toContainText('Flags');
+        await expect(toast).toContainText('10 correct today');
+      }
+      const advance = index === 9 ? 'See your score' : 'Next question';
+      await page.getByRole('button', { name: advance }).click();
+    }
+    await expect(page.getByRole('heading', { name: 'Your score: 9 out of 10' })).toBeVisible();
+    if (round === 0) await page.getByRole('button', { name: 'Play again' }).click();
+  }
+
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Flags', exact: true }).click();
+  await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
 });

@@ -69,7 +69,11 @@
     activityRecorded = true;
     const quiz = question.kind === 'typed' ? question.question.category.id : activityQuizIds[question.kind];
     const dailyComplete = daily && current + 1 === dailyLength;
-    recordQuizActivity(quiz, daily ? 'daily' : 'random', { correct, dailyComplete });
+    // Country finder credits each target in recordCountryAttempt.
+    recordQuizActivity(quiz, daily ? 'daily' : 'random', {
+      correct: correct && question.kind !== 'country-finder',
+      dailyComplete,
+    });
   }
   let input = $state<HTMLInputElement>();
 
@@ -203,7 +207,9 @@
   }
 
   function recordCountryAttempt(target: string, correct: boolean) {
-    if (phase !== 'retry') progress.record(finderId(target), correct);
+    if (phase !== 'first') return;
+    progress.record(finderId(target), correct);
+    if (correct) recordQuizActivity('country-finder', daily ? 'daily' : 'random');
   }
 
   function answerText() {
