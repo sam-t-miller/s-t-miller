@@ -1,4 +1,4 @@
-import { chooseHistoryQuestions, historyId } from './history/questions';
+import { chooseHistoryQuestions, historyId, type HistoryQuestion } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
 import { createCountryQuiz, finderId, type Region } from './country-regions';
 import { maoriAllWords, type MaoriDirection, type MaoriWord } from './maori-course';
@@ -7,15 +7,13 @@ import { createRound as createPopulationRound, type Country } from './population
 import { sample } from './sample';
 import { allQuizQuestions, quizCategories, type Question } from './questions';
 
-type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
-
 export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
   | { readonly kind: 'country-finder'; readonly region: Region; readonly targets: string[] }
   | { readonly kind: 'population'; readonly countries: Country[] }
   | { readonly kind: 'timeline'; readonly events: TimelineEvent[] }
   | { readonly kind: 'maori'; readonly word: MaoriWord; readonly direction: MaoriDirection }
-  | { readonly kind: 'history'; readonly year: number; readonly clues: HistoryQuestion['clues'] };
+  | ({ readonly kind: 'history' } & Readonly<HistoryQuestion>);
 
 interface QuestionPool {
   questions: RandomQuizQuestion[];

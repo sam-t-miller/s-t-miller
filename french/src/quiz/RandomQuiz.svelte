@@ -2,10 +2,9 @@
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
-  import BalloonYearPicker from './history/BalloonYearPicker.svelte';
-  import { initialHistoryYear } from './history/questions';
+  import HistoryQuiz from './history/HistoryQuiz.svelte';
   import { logger } from '../shared/logger';
-  import { gradeQuestion, gradeTypedAnswer } from './grade';
+  import { gradeQuestion } from './grade';
   import { countryNames, finderId } from './country-regions';
   import { createQuizProgress } from './progress-storage';
   import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
@@ -58,9 +57,6 @@
   let attempted = false;
   let input = $state<HTMLInputElement>();
   let found = $state<string[]>([]);
-  let year = $state(initialHistoryYear);
-  let balloon = $state<HTMLDivElement>();
-  let nextHistory = $state<HTMLButtonElement>();
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
 
   onMount(() => { if (daily) void focusDailyPrompt(); });
@@ -82,7 +78,6 @@
     result = undefined;
     attempted = false;
     found = [];
-    year = initialHistoryYear;
     miss = null;
   }
 
@@ -129,13 +124,13 @@
     }
     await tick();
     const next = round[current];
-    if (next.kind === 'typed' && next.question.termRange) document.getElementById('prompt')?.focus();
+    if (next.kind === 'history' || (next.kind === 'typed' && next.question.termRange)) document.getElementById('prompt')?.focus();
     else input?.focus();
   }
 
   function submitTypedAnswer(event: SubmitEvent) {
     event.preventDefault();
-    if (question.kind !== 'typed' && question.kind !== 'history') return;
+    if (question.kind !== 'typed') return;
     if (result) {
       void advance();
       return;
@@ -144,23 +139,18 @@
       result = 'revealed';
       if (!attempted && phase !== 'retry') {
         attempted = true;
-        progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, false);
+        progress.record(question.question.id, false);
       }
       return;
     }
 
-    const correct = question.kind === 'history'
-      ? gradeTypedAnswer({ kind: 'typed', accepted: [String(question.year)] }, response)
-      : gradeQuestion(question.question, termSelection ?? response);
+    const correct = gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
     if (!attempted && phase !== 'retry') {
       attempted = true;
-      progress.record(question.kind === 'history' ? historyId(question.year) : question.question.id, correct);
+      progress.record(question.question.id, correct);
     }
-    logger.info('quiz', 'graded', {
-      questionId: question.kind === 'history' ? `history-${question.year}` : question.question.id,
-      correct,
-    });
+    logger.info('quiz', 'graded', { questionId: question.question.id, correct });
   }
 
   function submitMaoriAnswer(event: SubmitEvent) {
@@ -186,15 +176,10 @@
     logger.info('quiz', 'graded', { questionId: question.question.id, correct });
   }
 
-  async function submitHistoryAnswer(event: SubmitEvent) {
-    const wasRevealed = Boolean(result);
-    if (!wasRevealed) {
-      response = event.submitter?.getAttribute('value') === 'reveal' ? '' : String(year);
-    }
-    submitTypedAnswer(event);
-    await tick();
-    if (wasRevealed) balloon?.focus();
-    else nextHistory?.focus();
+  function recordHistoryAnswer({ year, guess, correct }: { year: number; guess: number | undefined; correct: boolean }) {
+    const questionId = historyId(year);
+    if (phase !== 'retry') progress.record(questionId, correct);
+    if (guess !== undefined) logger.info('quiz', 'graded', { questionId, correct });
   }
 
   function guessCountry(code: string | null, x: number, y: number) {
@@ -238,7 +223,6 @@
   }
 
   function answerText() {
-    if (question.kind === 'history') return String(question.year);
     return question.kind === 'typed' ? question.question.answer.accepted[0] : '';
   }
 </script>
@@ -248,12 +232,14 @@
   <meta name="theme-color" content="#f6f5ef" />
 </svelte:head>
 
-{#if playing && (question.kind === 'population' || question.kind === 'timeline')}
+{#if playing && (question.kind === 'population' || question.kind === 'timeline' || question.kind === 'history')}
   {#key question}
     {#if question.kind === 'population'}
       <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onNext: advance }} />
-    {:else}
+    {:else if question.kind === 'timeline'}
       <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onNext: advance }} />
+    {:else}
+      <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance }} />
     {/if}
   {/key}
 {:else}
@@ -360,41 +346,6 @@
       {:else}
         <p class="taps-left">{question.targets.length - found.length} {question.targets.length - found.length === 1 ? 'tap' : 'taps'} left</p>
       {/if}
-    </section>
-  {:else if question.kind === 'history'}
-    <section class="history-question" aria-labelledby="prompt">
-      <p class="progress">History · Headlines</p>
-      <h1 id="prompt" tabindex="-1">What year was it?</h1>
-      <ol class="headlines" aria-label="Headlines from the same year">
-          {#each question.clues as clue, index (clue.title)}
-          <li>
-            <button class="headline" type="button" popovertarget={`summary-${index}`}>
-              <span aria-hidden="true">{index + 1}</span>{clue.title}
-            </button>
-            <div popover="auto" id={`summary-${index}`}>{clue.summary}</div>
-          </li>
-        {/each}
-      </ol>
-      <form onsubmit={submitHistoryAnswer}>
-        {#if !result}
-          <BalloonYearPicker bind:year bind:surface={balloon} />
-        {/if}
-        <p role="status" id="feedback">
-          {#if result === 'correct'}Spot on! It was <strong>{question.year}</strong>.
-          {:else if result === 'incorrect'}It was <strong>{question.year}</strong>. Your guess of {response} was {Math.abs(Number(response) - question.year)} {Math.abs(Number(response) - question.year) === 1 ? 'year' : 'years'} off.
-          {:else if result === 'revealed'}It was <strong>{question.year}</strong>.{/if}
-        </p>
-        {#if result}
-          <button class="quiz-button quiz-submit" type="submit" bind:this={nextHistory}>
-            {nextLabel}
-          </button>
-        {:else}
-          <div class="year-actions">
-            <button class="quiz-button" type="submit" value="reveal">Reveal year</button>
-            <button class="quiz-button" type="submit">Check year</button>
-          </div>
-        {/if}
-      </form>
     </section>
   {:else if question.kind === 'maori'}
     {@const { word, direction } = question}
@@ -530,12 +481,6 @@
   .chip { min-height:2.5rem; padding:.55rem 1rem; border:2px solid #30271e; border-radius:999px; background:#fffdf5; font-size:1rem; box-shadow:2px 3px #30271e20; }
   .chip.done { background:#63ae80; }
   .taps-left { min-height:1.4rem; margin:.65rem 0 0; text-align:center; }
-  .year-actions { display:flex; flex-wrap:wrap; gap:.55rem; justify-content:center; }
-  .headlines { display:grid; gap:.8rem; padding:0; list-style:none; }
-  .headlines li { position:relative; font:1.1rem/1.4 Georgia,serif; }
-  .headline { display:flex; align-items:flex-start; gap:.7rem; width:100%; border:0; padding:0; color:inherit; background:transparent; text-align:left; font:inherit; cursor:pointer; }
-  .headline span { display:grid; flex:none; width:1.65rem; height:1.65rem; place-items:center; border-radius:50%; color:#fffefa; background:#765d35; font:600 .8rem system-ui,sans-serif; }
-  .headlines [popover] { max-width:min(24rem,calc(100vw - 3rem)); padding:.85rem 1rem; border:1px solid #b9aa8d; border-radius:.7rem; color:#30271e; background:#fffdf5; box-shadow:0 8px 24px #30271e22; font:1rem/1.45 Georgia,serif; }
   .retry { display:block; margin:2rem auto; padding:.8rem 1rem; }
   @media (max-width:520px) {
     .random-round { width:calc(100% - 1rem); padding-top:.5rem; }

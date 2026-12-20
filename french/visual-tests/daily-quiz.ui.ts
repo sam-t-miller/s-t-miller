@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { countryNames } from '../src/quiz/country-regions';
+import { historyId } from '../src/quiz/history/questions';
 import { maoriAnswerOptions } from '../src/quiz/maori-course';
 import { progressKey } from '../src/quiz/progress';
 import { chooseDailyQuizQuestions, type RandomQuizQuestion } from '../src/quiz/random-questions';
@@ -26,6 +27,10 @@ async function answer(page: Page, question: RandomQuizQuestion, miss = false) {
     return;
   }
   if (question.kind === 'history' || (question.kind === 'typed' && question.question.termRange)) {
+    if (question.kind === 'history' && miss) {
+      await page.getByRole('button', { name: 'Reveal year' }).click();
+      return;
+    }
     const slider = page.getByRole('slider');
     const target = question.kind === 'history' ? question.year : question.question.termRange![0];
     const step = question.kind === 'history' ? 10 : 6;
@@ -53,7 +58,9 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   const questions = chooseDailyQuizQuestions(date);
   const missedTyped = questions.find(question => question.kind === 'typed' && !question.question.presidentMode);
   const missedPopulation = questions.find(question => question.kind === 'population');
-  const missed = questions.filter(question => question === missedTyped || question === missedPopulation);
+  const missedHistory = questions.find(question => question.kind === 'history');
+  const missed = questions.filter(question =>
+    question === missedTyped || question === missedPopulation || question === missedHistory);
   await page.clock.setFixedTime(date);
   await page.goto('./');
   await page.getByRole('button', { name: /Daily quiz/ }).click();
@@ -64,17 +71,21 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
     await page.getByRole('button', { name: index === 29 ? 'Finish first pass' : 'Next question', exact: true }).click();
   }
 
-  await expect(page.getByRole('heading', { name: 'First pass: 28 out of 30' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'First pass: 27 out of 30' })).toBeFocused();
   await page.getByRole('button', { name: 'Retry missed questions' }).click();
   for (const [index, question] of missed.entries()) {
-    await expect(page.getByText(`Retry ${index + 1} of 2`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Retry ${index + 1} of 3`, { exact: true })).toBeVisible();
+    if (question.kind === 'history') {
+      await expect(page.getByRole('heading', { name: 'What year was it?' })).toBeFocused();
+    }
     await answer(page, question, question === missedPopulation);
-    await page.getByRole('button', { name: index === 1 ? 'See your score' : 'Next question', exact: true }).click();
+    await page.getByRole('button', { name: index === missed.length - 1 ? 'See your score' : 'Next question', exact: true }).click();
   }
 
   await expect(page.getByRole('heading', { name: 'Daily quiz complete' })).toBeFocused();
-  await expect(page.getByText('28 out of 30', { exact: true })).toBeVisible();
+  await expect(page.getByText('27 out of 30', { exact: true })).toBeVisible();
   await expect(page.getByText('29 out of 30', { exact: true })).toBeVisible();
   const progress = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), progressKey);
   if (missedTyped?.kind === 'typed') expect(progress[missedTyped.question.id]).toEqual([false]);
+  if (missedHistory) expect(progress[historyId(missedHistory.year)]).toEqual([false]);
 });

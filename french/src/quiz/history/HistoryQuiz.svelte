@@ -1,17 +1,29 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import { createQuizProgress } from '../progress-storage';
   import BalloonYearPicker from './BalloonYearPicker.svelte';
-  import { chooseHistoryQuestions, historyId, initialHistoryYear } from './questions';
+  import { chooseHistoryQuestions, historyId, initialHistoryYear, type HistoryQuestion } from './questions';
   import paper from './paper.svg';
 
+  interface HistoryQuizStep {
+    question: HistoryQuestion;
+    counter: string;
+    nextLabel: string;
+    onAnswer: (answer: { year: number; guess: number | undefined; correct: boolean }) => void;
+    onNext: (correct: boolean) => void;
+  }
+
+  let { quizStep }: { quizStep?: HistoryQuizStep } = $props();
+
   const progress = createQuizProgress();
-  let questions = $state(chooseHistoryQuestions(Math.random, progress.read()));
+  let questions = $state.raw(untrack(() => quizStep ? [] : chooseHistoryQuestions(Math.random, progress.read())));
   let current = $state(0);
-  let question = $derived(questions[current]);
+  let question = $derived(quizStep?.question ?? questions[current]);
+  let counter = $derived(quizStep?.counter ?? (question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'));
+  let nextLabel = $derived(quizStep?.nextLabel ?? (current === questions.length - 1 ? 'See your score' : 'Next question'));
   let score = $state(0);
-  let guess = $state('');
+  let guess = $state<number>();
   let year = $state(initialHistoryYear);
   let revealed = $state(false);
   let surface = $state<HTMLDivElement>();
@@ -40,21 +52,34 @@
     };
   });
 
-  async function reveal(value: string) {
+  async function reveal(value?: number) {
     if (revealed) return;
     guess = value;
-    const correct = guess === String(question.year);
-    progress.record(historyId(question.year), correct);
-    if (correct) score++;
+    const correct = guess === question.year;
     revealed = true;
+    if (quizStep) {
+      quizStep.onAnswer({ year: question.year, guess, correct });
+    } else {
+      progress.record(historyId(question.year), correct);
+      if (correct) score++;
+    }
     await tick();
     next?.focus();
   }
 
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    void reveal(event.submitter?.getAttribute('value') === 'reveal' ? undefined : year);
+  }
+
   async function advance() {
+    if (quizStep) {
+      quizStep.onNext(guess === question.year);
+      return;
+    }
     current++;
     revealed = false;
-    guess = '';
+    guess = undefined;
     year = initialHistoryYear;
     await tick();
     if (question) surface?.focus();
@@ -70,7 +95,7 @@
   }
 </script>
 
-<main style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined} style:--visible-top={`${viewportTop}px`}>
+<main class="headlines-quiz" style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined} style:--visible-top={`${viewportTop}px`}>
   <nav aria-label="Quiz navigation">
     <a href="/quiz/"><span aria-hidden="true">←</span> Quizzes</a>
     <HomeLink />
@@ -78,11 +103,11 @@
   <article>
     <header>
       <span>History / Headlines</span>
-      <span>{question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'}</span>
+      <span>{counter}</span>
     </header>
     <div class="masthead">
       <img src={paper} alt="" />
-      <h1>{question ? 'What year was it?' : 'That’s a wrap!'}</h1>
+      <h1 id="prompt" tabindex="-1">{question ? 'What year was it?' : 'That’s a wrap!'}</h1>
     </div>
     {#if question}
       <ol id="headlines" aria-label="Headlines from the same year">
@@ -103,24 +128,27 @@
       <div class="answer">
         <p role="status" id="feedback">
           {#if revealed}
-            {@const distance = Math.abs(Number(guess) - question.year)}
-            {#if !guess}
+            {#if guess === undefined}
               It was <strong>{question.year}</strong>.
-            {:else if distance === 0}
+            {:else if guess === question.year}
               Spot on! It was <strong>{question.year}</strong>.
             {:else}
+              {@const distance = Math.abs(guess - question.year)}
               It was <strong>{question.year}</strong>. Your guess of {guess} was {distance} {distance === 1 ? 'year' : 'years'} off.
             {/if}
           {/if}
         </p>
         {#if revealed}
           <button bind:this={next} onclick={advance} aria-describedby="feedback">
-            {current === questions.length - 1 ? 'See your score' : 'Next question'} →
+            {nextLabel} <span aria-hidden="true">→</span>
           </button>
         {:else}
-          <form onsubmit={event => { event.preventDefault(); reveal(String(year)); }}>
+          <form onsubmit={submit}>
             <BalloonYearPicker bind:year bind:surface />
-            <button type="submit">Check year</button>
+            <div class="year-actions">
+              <button type="submit">Check year</button>
+              {#if quizStep}<button class="reveal" type="submit" value="reveal">Reveal year</button>{/if}
+            </div>
           </form>
         {/if}
       </div>
@@ -140,7 +168,7 @@
 </main>
 
 <style>
-  :global(body) {
+  :global(body:has(.headlines-quiz)) {
     margin: 0;
     background: radial-gradient(#b6a17242 .8px, transparent 1px) 0 0 / 18px 18px, #f7eddc;
     color: #253d38;
@@ -244,7 +272,7 @@
   li:last-child span { background: #bfe0cf; }
   section, .answer { text-align: center; margin-top: 1.4rem; }
   form { display: grid; gap: .6rem; }
-  form > button { justify-self: center; }
+  .year-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
   button:not(.headline) {
     border: 2px solid #253d38;
     border-radius: 10px 7px 11px 8px;
@@ -262,7 +290,9 @@
   }
   @media (hover: hover) and (pointer: fine) {
     button:not(.headline):hover { background: #183f34; }
+    button.reveal:not(.headline):hover { background: #fff1d4; }
   }
+  button.reveal { background: #fffdf4; color: #253d38; }
   button:not(.headline):active { box-shadow: none; transform: translateY(2px); }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
   p { margin: 0; font-size: 1.04rem; }
@@ -280,7 +310,7 @@
     form { gap: .6rem; }
   }
   @media (max-width: 40rem), (pointer: coarse) {
-    :global(html:has(main)), :global(body:has(main)) {
+    :global(html:has(.headlines-quiz)), :global(body:has(.headlines-quiz)) {
       overflow: hidden;
       overscroll-behavior: none;
     }
