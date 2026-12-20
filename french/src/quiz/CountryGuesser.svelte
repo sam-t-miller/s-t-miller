@@ -1,21 +1,33 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { createQuizProgress } from './progress-storage';
-  import { countryNames, createCountryQuiz, finderId } from './country-regions';
+  import { countryNames, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
+
+  interface CountryFinderStep {
+    question: CountryFinderQuestion;
+    counter: string;
+    nextLabel: string;
+    onAttempt: (target: string, correct: boolean) => void;
+    onNext: (correct: boolean) => void;
+  }
+
+  let { quizStep }: { quizStep?: CountryFinderStep } = $props();
 
   const colors = [
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
   const progress = createQuizProgress();
-  let quiz = $state.raw(createCountryQuiz(Math.random, progress.read()));
+  let quiz = $state.raw(untrack(() => quizStep ? [] : createCountryQuiz(Math.random, progress.read())));
   let atlasPromise = $state(loadCountryAtlas());
   let index = $state(0);
-  let region = $derived(quiz[index]?.region);
-  let targets = $derived(quiz[index]?.targets ?? []);
+  const question = $derived(quizStep?.question ?? quiz[index]);
+  const region = $derived(question?.region);
+  const targets = $derived(question?.targets ?? []);
   let found = $state<string[]>([]);
   let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
   let finished = $derived(miss !== null || found.length === targets.length);
@@ -32,6 +44,10 @@
   }
 
   function continueGame() {
+    if (quizStep) {
+      quizStep.onNext(miss === null);
+      return;
+    }
     if (index === quiz.length - 1) {
       gameComplete = true;
       return;
@@ -44,13 +60,14 @@
   function guess(code: string | null, x: number, y: number) {
     if (finished) return;
     const target = targets[found.length];
-    progress.record(finderId(target), code === target);
+    if (quizStep) quizStep.onAttempt(target, code === target);
+    else progress.record(finderId(target), code === target);
     if (code !== target) {
       miss = { code, x, y };
       return;
     }
     found.push(code);
-    if (found.length === targets.length) score++;
+    if (!quizStep && found.length === targets.length) score++;
   }
 
   function handleMapTap(event: MouseEvent, code: string | null, target?: { code: string; d: string; area: number }) {
@@ -78,12 +95,14 @@
 </script>
 
 <svelte:head>
-  <title>Find the Countries · Quizzes</title>
-  <meta name="theme-color" content="#fbf7ee" />
+  {#if !quizStep}
+    <title>Find the Countries · Quizzes</title>
+    <meta name="theme-color" content="#fbf7ee" />
+  {/if}
 </svelte:head>
 
 {#if !region}
-  <main class="game">
+  <main class="country-finder-game">
     <section class="intro">
       <h1>All countries mastered!</h1>
       <p>You found every country five times in a row.</p>
@@ -91,14 +110,18 @@
     </section>
   </main>
 {:else}
-<main class="game">
+<main class="country-finder-game">
   <header>
     <HomeLink />
     <span class="region" aria-live="polite">{region.name}</span>
-    <div class="score" aria-label="Question {index + 1} of {quiz.length}">{index + 1}<small> / {quiz.length}</small></div>
+    {#if quizStep}
+      <span class="counter">{quizStep.counter}</span>
+    {:else}
+      <div class="score" aria-label="Question {index + 1} of {quiz.length}">{index + 1}<small> / {quiz.length}</small></div>
+    {/if}
   </header>
   <section class="intro">
-    <h1>{gameComplete ? 'All done!' : 'Find the countries'}</h1>
+    <h1 id="prompt" tabindex="-1">{gameComplete ? 'All done!' : 'Find the countries'}</h1>
     <p class="prompt" aria-live="polite">
       {#if gameComplete}
         You finished {quiz.length} {quiz.length === 1 ? 'region' : 'regions'}.
@@ -162,7 +185,7 @@
       </div>
       {#if finished}
         <button class="quiz-button quiz-submit" onclick={continueGame}>
-          {index + 1 < quiz.length ? 'Next question' : 'See your score'}
+          {quizStep?.nextLabel ?? (index + 1 < quiz.length ? 'Next question' : 'See your score')}
         </button>
       {:else}
         {@const remaining = targets.length - found.length}
@@ -180,14 +203,15 @@
 {/if}
 
 <style>
-  :global(*) { box-sizing: border-box; }
-  :global(body) { margin: 0; min-height: 100vh; color: #30271e; background: #fbf7ee; background-image: radial-gradient(#9a82641c .7px, transparent .7px); background-size: 5px 5px; font-family: Georgia, 'Times New Roman', serif; }
-  .game { width: min(100% - 1.5rem, 52rem); min-height: 100svh; margin: auto; padding: 1rem 0 1.5rem; display: flex; flex-direction: column; }
+  .country-finder-game, .country-finder-game * { box-sizing: border-box; }
+  :global(body:has(.country-finder-game)) { margin: 0; min-height: 100vh; color: #30271e; background: #fbf7ee; background-image: radial-gradient(#9a82641c .7px, transparent .7px); background-size: 5px 5px; font-family: Georgia, 'Times New Roman', serif; }
+  .country-finder-game { width: min(100% - 1.5rem, 52rem); min-height: 100svh; margin: auto; padding: 1rem 0 1.5rem; display: flex; flex-direction: column; }
   header { display:flex; justify-content:space-between; align-items:center; min-height:3.5rem; }
-  :global(header .home-link) { color:inherit; }
+  header :global(.home-link) { color:inherit; }
   .region { width:60%; text-align:center; text-wrap:balance; color:#8b6243; font:700 .95rem system-ui,sans-serif; }
   .score { border:2px solid #30271e; border-radius:50%; width:3.2rem; height:3.2rem; display:flex; align-items:baseline; justify-content:center; padding-top:.8rem; gap:.15rem; font-size:1.05rem; box-shadow:3px 4px #30271e2b; }
   .score small { font-size:.8rem; }
+  .counter { flex: none; font: 700 .8rem system-ui, sans-serif; }
   .intro { text-align:center; padding:.5rem 0 .8rem; }
   h1 { margin:0; font-size:clamp(2rem,7vw,3.3rem); letter-spacing:-.04em; }
   .prompt { margin:.45rem 0 0; font-size:clamp(1rem,3vw,1.25rem); }
@@ -209,5 +233,5 @@
   footer { margin-top:auto; padding-top:.8rem; display:flex; justify-content:space-between; gap:1rem; font: .8rem system-ui,sans-serif; color:#766b5c; }
   footer a { color:inherit; }
   .retry { margin:3rem auto; padding:1rem; }
-  @media (max-width:520px) { .game { width:calc(100% - 1rem); padding-top:.4rem; } .map { border-width:4px; border-radius:1rem; } footer span { text-align:right; } }
+  @media (max-width:520px) { .country-finder-game { width:calc(100% - 1rem); padding-top:.4rem; } .map { border-width:4px; border-radius:1rem; } footer span { text-align:right; } }
 </style>
