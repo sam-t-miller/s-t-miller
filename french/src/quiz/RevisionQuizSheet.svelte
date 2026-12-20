@@ -79,7 +79,7 @@
     color: #173c33;
     overscroll-behavior: contain;
   }
-  dialog::backdrop { background: #30261910; }
+  dialog::backdrop { background: transparent; }
   .sheet-heading {
     display: flex;
     align-items: center;

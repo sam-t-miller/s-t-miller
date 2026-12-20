@@ -73,7 +73,7 @@
   let practiceOnly = $state(false);
   const flaggedIds = $derived(new Set(flagged));
   let quizOptions = $state<{ categoryId: string; animate: boolean }>();
-  let tilePress: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | undefined;
+  let tilePress = $state.raw<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> }>();
   let suppressTileClick = false;
 
   onDestroy(cancelTilePress);
@@ -276,6 +276,8 @@
 {:else}
 <main
   class:quiz-home={!started && !setup}
+  class:holding-tile={Boolean(tilePress)}
+  class:quiz-options-open={Boolean(quizOptions)}
   class:presidents-menu={setup === 'presidents'}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
@@ -521,6 +523,20 @@
   }
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
+  }
+  .quiz-home::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: #302619;
+    opacity: 0;
+  }
+  .quiz-home.holding-tile::after, .quiz-home.quiz-options-open::after { opacity: .08; }
+  @media (prefers-reduced-motion: no-preference) {
+    .quiz-home::after { transition: opacity 130ms ease-out; }
+    .quiz-home.quiz-options-open::after { transition: none; }
   }
   main.presidents-menu {
     width: min(100% - clamp(1.5rem, 6vw, 3rem), 36rem);
