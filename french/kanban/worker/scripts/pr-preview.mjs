@@ -63,7 +63,7 @@ async function updateComment(number, content, { updateOnly = false } = {}) {
     const comments = await github(`issues/${number}/comments?per_page=100&page=${page}`);
     const existing = comments.find((comment) =>
       comment.user?.login === "github-actions[bot]" && comment.body?.startsWith(marker));
-    const body = `${marker}\n${content}`;
+    const body = `${marker}\n${content}\n\nLast updated: ${new Date().toISOString()}`;
     if (existing) {
       await github(`issues/comments/${existing.id}`, { method: "PATCH", body: { body } });
       return;
