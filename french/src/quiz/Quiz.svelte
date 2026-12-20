@@ -574,6 +574,7 @@
   }
   .question-meta { display: flex; align-items: center; justify-content: space-between; min-height: 2rem; gap: .5rem; }
   .quiz-tile, .quiz-tile img, .header-random { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+  .quiz-tile, .header-random { -webkit-tap-highlight-color: transparent; }
   .quiz-tile img { pointer-events: none; }
   .daily-button {
     width: 100%;
@@ -731,8 +732,6 @@
   .term-form .quiz-submit { background: #202e48; }
   .term-form .quiz-submit:hover { background: #344865; }
   button.quiz-submit svg { flex: 0 0 1.35rem; width: 1.35rem; height: 1.35rem; }
-  button:enabled:hover { background: #0e4135; }
-  button:disabled { background: #566e65; cursor: default; }
   .quiz-tile:focus-visible, .header-random:focus-visible {
     outline: 3px solid #27776b;
     outline-offset: 3px;
@@ -740,7 +739,6 @@
   @media (hover: hover) {
     .quiz-tile:hover { translate: 0 -3px; }
     .quiz-tile:hover .tile-art { box-shadow: 0 6px 0 var(--tile-edge); }
-    button.quiz-tile:enabled:hover { background: transparent; }
     button.header-random:enabled:hover { background: #f1d292; }
   }
   @media (min-width: 44rem) {

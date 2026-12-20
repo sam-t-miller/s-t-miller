@@ -110,6 +110,17 @@ test.describe('revision controls on a phone', () => {
     await capitalsTile.scrollIntoViewIfNeeded();
     const tile = (await capitalsTile.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
+    // iOS can keep a touched button hovered even on a touch-only device.
+    await touch.send('DOM.enable');
+    await touch.send('CSS.enable');
+    const { root } = await touch.send('DOM.getDocument');
+    const { nodeId } = await touch.send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.tile-world-capitals',
+    });
+    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    await expect(capitalsTile).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
