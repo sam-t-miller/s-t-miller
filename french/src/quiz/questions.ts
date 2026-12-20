@@ -149,10 +149,10 @@ export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind,
 );
 
 export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand, presidents] as const;
-export const quizGroups = [...new Map(quizCategories.map(category => [
-  category.metacategory.id,
-  category.metacategory,
-])).values()];
+export const quizGroups = [
+  ...new Map(quizCategories.map(category => [category.metacategory.id, category.metacategory])).values(),
+  { id: 'languages', name: 'Languages' },
+];
 export const allQuizQuestions: readonly Question[] = [
   ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions, ...presidentQuestions,
 ];

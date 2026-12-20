@@ -22,7 +22,8 @@ Choose **Daily quiz** for 30 shuffled questions with at least two from each
 category. The selection follows the browser's local date and includes previously
 mastered questions. After the first pass, you can retry each missed question once
 or skip to the results. The results show your first-pass score and your score
-with retries, both out of 30.
+with retries, both out of 30. Daily quiz, Random all and Languages → Random draw
+Māori words from the groups you have unlocked in this browser.
 
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.

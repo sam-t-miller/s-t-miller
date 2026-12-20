@@ -1,7 +1,7 @@
 import { chooseHistoryQuestions, historyId } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
 import { createCountryQuiz, finderId, type Region } from './country-regions';
-import { maoriAllWords, type MaoriDirection, type MaoriWord } from './maori-course';
+import { unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
@@ -27,15 +27,20 @@ export function chooseRandomQuizQuestions(
   random = Math.random,
   attempts: Attempts = {},
   flaggedIds?: ReadonlySet<string>,
+  maoriPasses: MaoriPasses = {},
 ): RandomQuizQuestion[] {
-  return chooseFromPools(createPools(groupId, random, attempts, 1, flaggedIds), count, 1, random, attempts);
+  const pools = createPools(groupId, random, attempts, 1, flaggedIds);
+  if ((!groupId || groupId === 'languages') && !flaggedIds) {
+    pools.push(createMaoriPool(random, maoriPasses));
+  }
+  return chooseFromPools(pools, count, 1, random, attempts);
 }
 
 const dailyLength = 30;
 const dailyMinimum = 2;
 
-export function chooseDailyQuizQuestions(date = new Date()): RandomQuizQuestion[] {
-  // Use the browser's calendar day so the same quiz is available all day.
+export function chooseDailyQuizQuestions(date = new Date(), maoriPasses: MaoriPasses = {}): RandomQuizQuestion[] {
+  // Keep the round repeatable for the browser's calendar day and unlocked vocabulary.
   let seed = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
   function random() {
     // Mulberry32, a seeded PRNG for repeatable quiz selection.
@@ -52,11 +57,15 @@ export function chooseDailyQuizQuestions(date = new Date()): RandomQuizQuestion[
     { questions: Array.from({ length: generatedCount }, () => ({
       kind: 'timeline', events: chooseTimelineEvents(random),
     })) },
-    { questions: maoriAllWords.map(word => ({
-      kind: 'maori', word, direction: random() < 0.5 ? 'en-mi' : 'mi-en',
-    })) },
+    createMaoriPool(random, maoriPasses),
   );
   return chooseFromPools(pools, dailyLength, dailyMinimum, random, {});
+}
+
+function createMaoriPool(random: () => number, passed: MaoriPasses): QuestionPool {
+  return { questions: unlockedMaoriWords(passed).map(word => ({
+    kind: 'maori', word, direction: random() < 0.5 ? 'en-mi' : 'mi-en',
+  })) };
 }
 
 function createPools(

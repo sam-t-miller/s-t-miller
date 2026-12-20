@@ -1,45 +1,27 @@
 <script lang="ts">
   import HomeLink from '../shared/HomeLink.svelte';
   import {
-    gradeMaoriAnswer, isMacronNearMiss, maoriAnswerOptions, maoriChapters, maoriStorageKey,
-    type MaoriDirection, type MaoriGroup, type MaoriWord,
+    gradeMaoriAnswer, isMacronNearMiss, isMaoriGroupUnlocked, maoriAnswerOptions, maoriChapters,
+    maoriStorageKey, passedMaoriDirection, readMaoriProgress,
+    type MaoriDirection, type MaoriGroup, type MaoriProgress, type MaoriWord,
   } from './maori-course';
 
   const translations = new Intl.ListFormat('en', { type: 'disjunction' });
-  type Saved = { version: 1; passed: Record<string, boolean> };
   type Session = { title: string; groupId: string; direction: MaoriDirection; words: MaoriWord[]; index: number; score: number; answered: boolean; correct?: boolean; response: string };
-  let saved = $state<Saved>({ version: 1, passed: {} });
-  let storageWarning = $state(false);
+  const initialProgress = readMaoriProgress();
+  let saved = $state<MaoriProgress>(initialProgress ?? { version: 1, passed: {} });
+  let storageWarning = $state(!initialProgress);
   let selectedChapter = $state<string>();
   let selectedGroup = $state<MaoriGroup>();
   let session = $state<Session>();
   let input = $state<HTMLInputElement>();
   let failed = $state(false);
 
-  try {
-    const raw = localStorage.getItem(maoriStorageKey);
-    if (raw) {
-      const data: unknown = JSON.parse(raw);
-      if (data && typeof data === 'object' && 'version' in data && data.version === 1 && 'passed' in data && data.passed && typeof data.passed === 'object') saved = data as Saved;
-    }
-  } catch { storageWarning = true; }
-
   function persist() {
     try { localStorage.setItem(maoriStorageKey, JSON.stringify(saved)); }
     catch { storageWarning = true; }
   }
-  function passed(id: string, direction: MaoriDirection) { return saved.passed[`${id}:${direction}`] === true; }
-  function unlocked(chapterIndex: number, groupIndex: number) {
-    if (chapterIndex === 0 && groupIndex === 0) return true;
-    const chapter = maoriChapters[chapterIndex];
-    if (groupIndex > 0) {
-      const previous = chapter.groups[groupIndex - 1];
-      return passed(previous.id, 'en-mi') && passed(previous.id, 'mi-en');
-    }
-    const previous = maoriChapters[chapterIndex - 1];
-    return previous.groups.every(group => passed(group.id, 'en-mi') && passed(group.id, 'mi-en'))
-      && passed(`${previous.id}:final`, 'en-mi') && passed(`${previous.id}:final`, 'mi-en');
-  }
+  function passed(id: string, direction: MaoriDirection) { return passedMaoriDirection(saved.passed, id, direction); }
   function start(group: MaoriGroup, direction: MaoriDirection, chapterTitle: string) {
     selectedGroup = group;
     failed = false;
@@ -129,7 +111,7 @@
     <h1>{chapter.title}</h1>
     {#if failed}<p class="notice">A chapter pass needs every answer correct. Practise the missed words and try that direction again.</p>{/if}
     {#each chapter.groups as group, groupIndex (group.id)}
-      {@const canOpen = unlocked(chapterIndex, groupIndex)}
+      {@const canOpen = isMaoriGroupUnlocked(saved.passed, chapterIndex, groupIndex)}
       <article class="group">
         <div><p class="eyebrow">Group {groupIndex + 1} · {group.words.length} words</p><h2>{group.title}</h2><p>{group.lesson}</p>
           <details>
@@ -164,7 +146,7 @@
     <p class="eyebrow">Typed answers · macrons count</p><h1>Choose a chapter</h1>
     {#if storageWarning}<p class="notice">Progress could not be saved. You can keep learning during this visit.</p>{/if}
     {#each maoriChapters as chapter, index (chapter.id)}
-      {@const canOpen = unlocked(index, 0)}
+      {@const canOpen = isMaoriGroupUnlocked(saved.passed, index, 0)}
       <button class="chapter" disabled={!canOpen} onclick={() => { selectedChapter = chapter.id; failed = false; }}><span><strong>Chapter {index + 1}</strong><small>{chapter.title}</small></span><span>{canOpen ? 'Open →' : 'Locked'}</span></button>
     {/each}
   {/if}
