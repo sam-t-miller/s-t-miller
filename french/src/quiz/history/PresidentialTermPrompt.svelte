@@ -1,8 +1,14 @@
 <script lang="ts">
+  import RevisionFlagButton from '../RevisionFlagButton.svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import type { Question } from '../questions';
 
-  let { question, counter }: { question: Question; counter: string } = $props();
+  let { question, counter, flagged = false, onToggleFlag }: {
+    question: Question;
+    counter: string;
+    flagged?: boolean;
+    onToggleFlag?: () => void;
+  } = $props();
   const [president, term] = $derived(question.clues[0].text.split(' · '));
 </script>
 
@@ -15,6 +21,7 @@
       Presidents
     </a>
     <span>{counter}</span>
+    {#if onToggleFlag}<RevisionFlagButton {flagged} onclick={onToggleFlag} />{/if}
     <HomeLink />
   </header>
   <div id="prompt" tabindex="-1">

@@ -23,16 +23,19 @@
   import { gradeMaoriAnswer, maoriAnswerOptions } from './maori-course';
   import landscape from './landscape.svg';
   import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
+  import { readFlags, toggleFlag } from './flag-storage';
+  import RevisionFlagButton from './RevisionFlagButton.svelte';
 
-  let { groupId, daily = false }: { groupId?: string; daily?: boolean } = $props();
+  let { groupId, daily = false, practiceOnly = false }: { groupId?: string; daily?: boolean; practiceOnly?: boolean } = $props();
 
   const colors = [
     '#f2cf79', '#c6a7d4', '#f59985', '#a7c5fc', '#ffc9a2',
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
   const progress = createQuizProgress();
+  let flagged = $state(readFlags());
   function createRound() {
-    return daily ? chooseDailyQuizQuestions() : chooseRandomQuizQuestions(10, groupId, Math.random, progress.read());
+    return daily ? chooseDailyQuizQuestions() : chooseRandomQuizQuestions(10, groupId, Math.random, practiceOnly ? {} : progress.read(), practiceOnly ? new Set(flagged) : undefined);
   }
   const initialQuestions = untrack(createRound);
   let questions = $state.raw(initialQuestions);
@@ -259,7 +262,14 @@
     <header>
       <a class="back" href="/quiz/">← Quizzes</a>
       <HomeLink />
-      {#if playing}<span class="counter">{counter}</span>{/if}
+      {#if playing}
+        <div class="question-meta">
+          <span class="counter">{counter}</span>
+          {#if question.kind === 'typed'}
+            <RevisionFlagButton flagged={flagged.includes(question.question.id)} onclick={() => flagged = toggleFlag(question.question.id)} />
+          {/if}
+        </div>
+      {/if}
     </header>
   {/if}
 
@@ -419,7 +429,8 @@
     <section class="typed-question" aria-labelledby="prompt">
       {#if showTermPrompt}
         {#key question.question.id}
-          <PresidentialTermPrompt question={question.question} {counter} />
+          <PresidentialTermPrompt question={question.question} {counter}
+            flagged={flagged.includes(question.question.id)} onToggleFlag={() => flagged = toggleFlag(question.question.id)} />
         {/key}
       {:else}
         <p class="progress">{question.question.category.metacategory.name} · {question.question.category.name}</p>
@@ -495,6 +506,7 @@
   .flag { box-sizing:border-box; height:14rem; padding:1.5rem; object-fit:contain; }
   form { margin-top:1.5rem; }
   .typed-question:has(.term-form) { background: transparent; box-shadow: none; padding-top: 0; }
+  .question-meta { display: flex; align-items: center; gap: .35rem; }
   .term-form { margin-top: .8rem; }
   .term-form .quiz-submit { background: #202e48; }
   .term-form .quiz-submit:hover { background: #344865; }
