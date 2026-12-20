@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { countryNames } from '../src/quiz/country-regions';
 import { historyId } from '../src/quiz/history/questions';
-import { maoriAnswerOptions } from '../src/quiz/maori-course';
+import { maoriAnswerOptions, maoriStorageKey } from '../src/quiz/maori-course';
 import { progressKey } from '../src/quiz/progress';
-import { chooseDailyQuizQuestions, type RandomQuizQuestion } from '../src/quiz/random-questions';
+import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from '../src/quiz/random-questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -88,4 +88,26 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   const progress = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), progressKey);
   if (missedTyped?.kind === 'typed') expect(progress[missedTyped.question.id]).toEqual([false]);
   if (missedHistory) expect(progress[historyId(missedHistory.year)]).toEqual([false]);
+});
+
+test('Languages Random reads saved Māori passes and scores unlocked words', async ({ page }) => {
+  const passed = { '1.1:en-mi': true, '1.1:mi-en': true };
+  const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.999, {}, undefined, passed)
+    .filter(question => question.kind === 'maori');
+  await page.addInitScript(({ key, passed }) => {
+    Math.random = () => 0.999;
+    localStorage.setItem(key, JSON.stringify({ version: 1, passed }));
+  }, { key: maoriStorageKey, passed });
+  await page.goto('./');
+  await page.getByRole('region', { name: 'Languages' }).getByRole('button', { name: 'Random', exact: true }).click();
+
+  for (const [index, question] of questions.entries()) {
+    const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
+    await expect(page.locator('#prompt span')).toHaveText(prompt);
+    await answer(page, question, index > 0);
+    if (index === 0) await expect(page.getByRole('status')).toContainText('Correct!');
+    await page.getByRole('button', { name: index === 9 ? 'See your score' : 'Next question' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Your score: 1 out of 10' })).toBeVisible();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).passed, maoriStorageKey)).toEqual(passed);
 });

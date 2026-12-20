@@ -378,14 +378,17 @@
                     <span class="tile-label">Timeline</span>
                   </a>
                 </li>
+              {:else if group.id === 'languages'}
+                <li>
+                  <a class="quiz-tile tile-maori" class:tile-highlighted={highlightedQuiz === 'maori'} href="/quiz/maori.html" {...quizTrigger('maori', () => {})}>
+                    <span class="tile-art"><img src={landscape} alt="" /></span>
+                    <span class="tile-label">Māori</span>
+                  </a>
+                </li>
               {/if}
             </ul>
           </section>
         {/each}
-        <section class="category-group" aria-labelledby="group-languages">
-          <div class="category-heading"><h2 id="group-languages">Languages</h2></div>
-          <ul class="quiz-tiles"><li><a class="quiz-tile tile-maori" class:tile-highlighted={highlightedQuiz === 'maori'} href="/quiz/maori.html" {...quizTrigger('maori', () => {})}><span class="tile-art"><img src={landscape} alt="" /></span><span class="tile-label">Māori</span></a></li></ul>
-        </section>
       </section>
     {:else if !questions.length}
       <section class="results">
