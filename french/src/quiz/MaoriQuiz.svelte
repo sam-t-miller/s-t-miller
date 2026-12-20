@@ -86,15 +86,14 @@
     <article>
       <p class="eyebrow">{session.title}</p>
       <h1 id="prompt">
-        Translate into {toMaori ? 'Māori' : 'English'}
         <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
       </h1>
       {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <p class="count">Question {session.index + 1} of {session.words.length} · {session.score} correct</p>
       <form onsubmit={check}>
-        <label for="answer">Type one translation</label>
         <input
           id="answer"
+          aria-label="Translation"
           bind:this={input}
           bind:value={session.response}
           aria-describedby={word.context ? 'prompt translation-context' : 'prompt'}
