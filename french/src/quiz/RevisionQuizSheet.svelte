@@ -1,10 +1,11 @@
 <script lang="ts">
   import RevisionFlagIcon from './RevisionFlagIcon.svelte';
 
-  let { title, art, savedCount, animate, onChoose, onClose }: {
+  let { title, art, savedCount, canFlag = true, animate, onChoose, onClose }: {
     title: string;
-    art: string;
+    art?: string;
     savedCount: number;
+    canFlag?: boolean;
     animate: boolean;
     onChoose: (practice: boolean) => void;
     onClose: () => void;
@@ -26,7 +27,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class:animate aria-label="Choose quiz mode"
+<dialog bind:this={dialog} class:animate class:informational={!canFlag} aria-label={canFlag ? 'Choose quiz mode' : `${title} information`}
   oncancel={event => {
     event.preventDefault();
     dismiss();
@@ -40,7 +41,7 @@
   }}
   oncontextmenu={event => event.preventDefault()}>
   <div class="sheet-heading">
-    <img src={art} alt="" draggable="false" />
+    {#if art}<img src={art} alt="" draggable="false" />{/if}
     <h2>{title}</h2>
     <button class="close" type="button" aria-label="Close quiz options" onclick={dismiss}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -48,7 +49,8 @@
       </svg>
     </button>
   </div>
-  <div class="choices">
+  {#if canFlag}
+    <div class="choices">
     <button class="choice" type="button" onclick={() => choose(false)}>
       <svg width="21" height="21" viewBox="0 0 24 24" fill="#d0e0cd" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
         <path d="M7 4.8c0-.7.7-1.1 1.3-.7l11 7.2c.5.3.5 1.1 0 1.4l-11 7.2c-.6.4-1.3 0-1.3-.7Z" />
@@ -60,7 +62,10 @@
       <span>Practise flagged</span>
       <small>{savedCount === 0 ? 'No saved questions' : savedCount === 1 ? '1 saved' : `${savedCount} saved`}</small>
     </button>
-  </div>
+    </div>
+  {:else}
+    <p class="unsupported-message">Questions in this quiz can’t be flagged for practice.</p>
+  {/if}
 </dialog>
 
 <style>
@@ -85,6 +90,16 @@
     align-items: center;
     gap: .65rem;
     padding: 0 .1rem .55rem;
+  }
+  dialog.informational { padding-block: .7rem .8rem; }
+  .informational .sheet-heading { padding-bottom: .3rem; }
+  .unsupported-message {
+    margin: .1rem .1rem 0;
+    padding-top: .6rem;
+    border-top: 1px solid #e1d7c5;
+    color: #536c60;
+    font-size: .95rem;
+    line-height: 1.4;
   }
   .sheet-heading img {
     display: block;

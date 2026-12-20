@@ -96,6 +96,28 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
 test.describe('revision controls on a phone', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
 
+  test('long-pressing an unflaggeable activity opens a compact explanation', async ({ page }) => {
+    await page.goto('./');
+    const tile = page.getByRole('link', { name: 'Country finder' });
+    await tile.scrollIntoViewIfNeeded();
+    const bounds = (await tile.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const touchPoints = [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }];
+    const sheet = page.getByRole('dialog', { name: 'Country finder information' });
+
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    await expect(sheet).toBeVisible({ timeout: 1500 });
+    await expect(sheet.getByText('Questions in this quiz can’t be flagged for practice.')).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Start quiz' })).toHaveCount(0);
+    expect((await sheet.boundingBox())!.height).toBeLessThan(160);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.touchscreen.tap(10, 10);
+    await expect(sheet).toBeHidden();
+
+    await tile.tap();
+    await expect(page).toHaveURL(/\/quiz\/countries\.html$/);
+  });
+
   test('opens the revision sheet before lifting a held finger', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');

@@ -154,7 +154,7 @@
     event.stopImmediatePropagation();
   }
 
-  function quizTrigger(categoryId: string) {
+  function quizTrigger(categoryId: string, onClick: () => void = () => selectTileAction(categoryId, false)) {
     return {
       'aria-haspopup': 'dialog' as const,
       oncontextmenu: (event: MouseEvent) => event.preventDefault(),
@@ -184,7 +184,7 @@
         cancelTilePress();
         quizOptions = { categoryId, animate: false };
       },
-      onclick: () => selectTileAction(categoryId, false),
+      onclick: onClick,
     };
   }
 
@@ -354,26 +354,26 @@
               {/each}
               {#if group.id === 'geography'}
                 <li>
-                  <a class="quiz-tile tile-country-finder" href="/quiz/countries.html">
+                  <a class="quiz-tile tile-country-finder" class:tile-highlighted={highlightedQuiz === 'country-finder'} href="/quiz/countries.html" {...quizTrigger('country-finder', () => {})}>
                     <span class="tile-art"><img src={countriesPatch} alt="" /></span>
                     <span class="tile-label">Country finder</span>
                   </a>
                 </li>
                 <li>
-                  <a class="quiz-tile tile-population" href="/quiz/population.html">
+                  <a class="quiz-tile tile-population" class:tile-highlighted={highlightedQuiz === 'population'} href="/quiz/population.html" {...quizTrigger('population', () => {})}>
                     <span class="tile-art"><img src={populationPatch} alt="" /></span>
                     <span class="tile-label">Population</span>
                   </a>
                 </li>
               {:else if group.id === 'history'}
                 <li>
-                  <a class="quiz-tile tile-history-headlines" href="/quiz/history.html">
+                  <a class="quiz-tile tile-history-headlines" class:tile-highlighted={highlightedQuiz === 'headlines'} href="/quiz/history.html" {...quizTrigger('headlines', () => {})}>
                     <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
                     <span class="tile-label">Headlines</span>
                   </a>
                 </li>
                 <li>
-                  <a class="quiz-tile tile-history-timeline" href="/quiz/timeline.html">
+                  <a class="quiz-tile tile-history-timeline" class:tile-highlighted={highlightedQuiz === 'timeline'} href="/quiz/timeline.html" {...quizTrigger('timeline', () => {})}>
                     <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
                     <span class="tile-label">Timeline</span>
                   </a>
@@ -384,7 +384,7 @@
         {/each}
         <section class="category-group" aria-labelledby="group-languages">
           <div class="category-heading"><h2 id="group-languages">Languages</h2></div>
-          <ul class="quiz-tiles"><li><a class="quiz-tile tile-maori" href="/quiz/maori.html"><span class="tile-art"><img src={landscape} alt="" /></span><span class="tile-label">Māori</span></a></li></ul>
+          <ul class="quiz-tiles"><li><a class="quiz-tile tile-maori" class:tile-highlighted={highlightedQuiz === 'maori'} href="/quiz/maori.html" {...quizTrigger('maori', () => {})}><span class="tile-art"><img src={landscape} alt="" /></span><span class="tile-label">Māori</span></a></li></ul>
         </section>
       </section>
     {:else if !questions.length}
@@ -497,12 +497,13 @@
   </article>
   {#if quizOptions}
     {@const { categoryId, animate } = quizOptions}
+    {@const canFlag = quizCategories.some(category => category.id === categoryId) || categoryId.startsWith('random:')}
     {@const isRandom = categoryId.startsWith('random:')}
     {@const groupId = isRandom ? categoryId.slice(7) : ''}
-    {@const title = isRandom ? groupId ? `${quizGroups.find(group => group.id === groupId)?.name} random` : 'Random all' : categoryLabels[categoryId]}
+    {@const title = isRandom ? groupId ? `${quizGroups.find(group => group.id === groupId)?.name} random` : 'Random all' : categoryLabels[categoryId] ?? ({ 'country-finder': 'Country finder', population: 'Population', headlines: 'Headlines', timeline: 'Timeline', maori: 'Māori' }[categoryId] ?? 'Quiz')}
     {@const savedCount = allQuizQuestions.filter(question => flaggedIds.has(question.id) &&
       (isRandom ? !groupId || question.category.metacategory.id === groupId : question.category.id === categoryId)).length}
-    <RevisionQuizSheet {title} {animate} art={isRandom ? randomPatch : categoryArt[categoryId]} {savedCount}
+    <RevisionQuizSheet {title} {animate} art={isRandom ? randomPatch : categoryArt[categoryId]} {savedCount} {canFlag}
       onChoose={practice => selectTileAction(categoryId, practice)} onClose={() => quizOptions = undefined} />
   {/if}
 </main>
