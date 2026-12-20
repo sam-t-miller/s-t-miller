@@ -96,7 +96,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
 test.describe('revision controls on a phone', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
 
-  test('holds open one compact sheet and practise the saved questions', async ({ page }) => {
+  test('opens the revision sheet before lifting a held finger', async ({ page }) => {
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
     const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
@@ -111,14 +111,26 @@ test.describe('revision controls on a phone', () => {
     const tile = (await capitalsTile.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
     const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
+    const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: touchPoints[0].x, y: touchPoints[0].y - 30 }],
+    });
+    await page.waitForTimeout(550);
+    await expect(sheet).toBeHidden();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await capitalsTile.scrollIntoViewIfNeeded();
+
+    const heldTile = (await capitalsTile.boundingBox())!;
+    touchPoints[0] = { x: heldTile.x + heldTile.width / 2, y: heldTile.y + heldTile.height / 2 };
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
     expect(await capitalsTile.evaluate(button => button.dispatchEvent(new MouseEvent('contextmenu', {
       bubbles: true, cancelable: true,
     })))).toBe(false);
-    await page.waitForTimeout(550);
+    await expect(sheet).toBeVisible({ timeout: 1500 });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-    const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
     await expect(sheet).toBeVisible();
     expect((await sheet.boundingBox())!.height).toBeLessThan(240);
     const practice = sheet.getByRole('button', { name: 'Practise flagged 1 saved', exact: true });

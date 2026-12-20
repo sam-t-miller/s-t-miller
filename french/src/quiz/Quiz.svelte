@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
@@ -73,8 +73,10 @@
   let practiceOnly = $state(false);
   const flaggedIds = $derived(new Set(flagged));
   let quizOptions = $state<{ categoryId: string; animate: boolean }>();
-  let tilePress: { id: number; x: number; y: number; start: number } | undefined;
+  let tilePress: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | undefined;
   let suppressTileClick = false;
+
+  onDestroy(cancelTilePress);
 
   $effect(() => {
     const viewport = window.visualViewport;
@@ -133,41 +135,55 @@
     randomSession = true;
   }
 
+  function cancelTilePress() {
+    if (tilePress) clearTimeout(tilePress.timer);
+    tilePress = undefined;
+  }
+
+  function cancelPointerPress(event: PointerEvent) {
+    if (tilePress?.id === event.pointerId) cancelTilePress();
+  }
+
+  function suppressReleaseClick(event: MouseEvent) {
+    // The release can click through to the newly opened sheet on touch browsers.
+    const isPointerClick = event.detail > 0 || (event instanceof PointerEvent && event.pointerType !== '');
+    if (!suppressTileClick || !isPointerClick) return;
+    suppressTileClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   function quizTrigger(categoryId: string) {
     return {
       'aria-haspopup': 'dialog' as const,
       oncontextmenu: (event: MouseEvent) => event.preventDefault(),
       onpointerdown: (event: PointerEvent) => {
         if (!event.isPrimary || event.button !== 0) return;
-        suppressTileClick = false;
-        tilePress = { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp };
+        cancelTilePress();
+        const timer = setTimeout(() => {
+          tilePress = undefined;
+          suppressTileClick = true;
+          quizOptions = { categoryId, animate: true };
+        }, 500);
+        tilePress = { id: event.pointerId, x: event.clientX, y: event.clientY, timer };
       },
       onpointermove: (event: PointerEvent) => {
         if (tilePress?.id !== event.pointerId) return;
         if (Math.hypot(event.clientX - tilePress.x, event.clientY - tilePress.y) > 10) {
-          tilePress = undefined;
+          cancelTilePress();
           suppressTileClick = true;
         }
       },
-      onpointerleave: () => { tilePress = undefined; },
-      onpointercancel: () => { tilePress = undefined; },
-      onpointerup: (event: PointerEvent) => {
-        if (tilePress?.id !== event.pointerId) return;
-        const held = event.timeStamp - tilePress.start >= 500;
-        tilePress = undefined;
-        if (!held) return;
-        suppressTileClick = true;
-        quizOptions = { categoryId, animate: true };
-      },
+      onpointerleave: cancelPointerPress,
+      onpointercancel: cancelPointerPress,
+      onpointerup: cancelPointerPress,
       onkeydown: (event: KeyboardEvent) => {
         if (event.key !== 'ArrowDown' && !(event.shiftKey && event.key === 'F10')) return;
         event.preventDefault();
+        cancelTilePress();
         quizOptions = { categoryId, animate: false };
       },
-      onclick: (event: MouseEvent) => {
-        if (event.detail && suppressTileClick) return;
-        selectTileAction(categoryId, false);
-      },
+      onclick: () => selectTileAction(categoryId, false),
     };
   }
 
@@ -251,6 +267,9 @@
     startQuiz(selectedQuiz, selectedOption);
   }
 </script>
+
+<svelte:window onblur={cancelTilePress} onclickcapture={suppressReleaseClick}
+  onpointerdowncapture={event => { if (event.isPrimary) suppressTileClick = false; }} />
 
 {#if randomSession || dailySession}
   <RandomQuiz groupId={randomGroupId} daily={dailySession} practiceOnly={practiceOnly} />
