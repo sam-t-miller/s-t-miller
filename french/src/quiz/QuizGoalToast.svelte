@@ -10,8 +10,23 @@
   const exitMs = 160;
   const pending: QuizId[] = [];
   let active = $state<QuizId>();
+  let viewportTop = $state(0);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // The phone keyboard can move the visible area below the fixed layout origin.
+  $effect(() => {
+    const viewport = window.visualViewport;
+    if (!active || !viewport) return;
+    const syncTop = () => { viewportTop = Math.max(0, viewport.offsetTop); };
+    syncTop();
+    viewport.addEventListener('resize', syncTop);
+    viewport.addEventListener('scroll', syncTop);
+    return () => {
+      viewport.removeEventListener('resize', syncTop);
+      viewport.removeEventListener('scroll', syncTop);
+    };
+  });
 
   function showNext() {
     active = pending.shift();
@@ -38,7 +53,7 @@
   });
 </script>
 
-<div class="layer" data-testid="quiz-goal-toast" aria-live="polite" aria-atomic="true">
+<div class="layer" style:--visible-top={`${viewportTop}px`} data-testid="quiz-goal-toast" aria-live="polite" aria-atomic="true">
   {#if active}
     {@const quiz = activityQuizzes[active]}
     <div class="toast" in:fly={{ y: reducedMotion.matches ? 0 : -10, duration: reducedMotion.matches ? 0 : 250, easing: quintOut }}
@@ -56,7 +71,9 @@
   .layer {
     position: fixed;
     z-index: 20;
-    inset: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) auto max(.75rem, env(safe-area-inset-left));
+    top: calc(var(--visible-top) + max(.75rem, env(safe-area-inset-top)));
+    right: max(.75rem, env(safe-area-inset-right));
+    left: max(.75rem, env(safe-area-inset-left));
     display: grid;
     justify-items: center;
     pointer-events: none;

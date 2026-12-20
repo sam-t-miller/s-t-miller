@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { worldCapitalQuestions, worldFlagQuestions } from '../src/quiz/questions';
+import { worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -418,4 +418,48 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
   const activity = page.getByRole('dialog', { name: 'Activity' });
   await activity.getByRole('button', { name: 'Flags', exact: true }).click();
   await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
+});
+
+test('Guess the country keeps the tenth-answer toast in view as the phone keyboard moves', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Guess the country', exact: true }).click();
+
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const toast = page.getByTestId('quiz-goal-toast');
+  const setKeyboardOffset = (top: number) => page.evaluate(offset => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: offset ? 410 : innerHeight },
+      offsetTop: { configurable: true, value: offset },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.dispatchEvent(new Event('scroll'));
+  }, top);
+
+  await answer.focus();
+  await setKeyboardOffset(180);
+  for (const [index, question] of worldCountryQuestions.slice(0, 10).entries()) {
+    await answer.fill(question.answer.accepted[0]);
+    await answer.press('Enter');
+    await expect(page.locator('#feedback')).toContainText('Correct!');
+    if (index < 9) {
+      await expect(toast).toBeEmpty();
+      await answer.press('Enter');
+    }
+  }
+
+  await expect(toast).toContainText('Guess the country');
+  await expect(toast).toContainText('10 correct today');
+  await expect(toast).toHaveCSS('top', '192px');
+  await setKeyboardOffset(0);
+  await expect(toast).toHaveCSS('top', '12px');
+  await page.getByRole('button', { name: 'See your score' }).click();
+  await expect(page.getByRole('heading', { name: 'Your score: 10 out of 10' })).toBeVisible();
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Guess the country', exact: true }).click();
+  await expect(activity.getByText('Direct 10 · Random 0 · Daily 0')).toBeVisible();
 });
