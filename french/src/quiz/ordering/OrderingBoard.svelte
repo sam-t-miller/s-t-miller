@@ -2,6 +2,7 @@
   export interface OrderingQuizStep {
     counter: string;
     nextLabel: string;
+    onAnswer: (correct: boolean) => void;
     onNext: (correct: boolean) => void;
   }
 </script>

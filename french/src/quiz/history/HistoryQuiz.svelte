@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordQuizActivity } from '../activity-storage';
   import { tick, untrack } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import { createQuizProgress } from '../progress-storage';
@@ -61,7 +62,10 @@
       quizStep.onAnswer({ year: question.year, guess, correct });
     } else {
       progress.record(historyId(question.year), correct);
-      if (correct) score++;
+      if (correct) {
+        score++;
+        recordQuizActivity('headlines', 'direct');
+      }
     }
     await tick();
     next?.focus();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordQuizActivity } from './activity-storage';
   import HomeLink from '../shared/HomeLink.svelte';
   import {
     gradeMaoriAnswer, isMacronNearMiss, isMaoriGroupUnlocked, maoriAnswerOptions, maoriChapters,
@@ -52,6 +53,7 @@
     }
     const current = session.words[session.index];
     const correct = gradeMaoriAnswer(current, session.direction, session.response);
+    if (correct) recordQuizActivity('maori', 'direct');
     session = { ...session, answered: true, correct, score: session.score + Number(correct) };
   }
   function back() { session = undefined; selectedGroup = undefined; selectedChapter = undefined; }

@@ -98,6 +98,19 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   if (missedTyped?.kind === 'typed') expect(progress[missedTyped.question.id]).toEqual([false]);
   if (missedHistory) expect(progress[historyId(missedHistory.year)]).toEqual([false]);
   if (missedCountry) expect(progress[finderId(missedCountry.targets[0])]).toEqual([false]);
+
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Daily quiz Complete' })).toBeVisible();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await expect(activity.getByRole('button', { name: /26 correct, goal met/ })).toBeVisible();
+  await activity.getByRole('button', { name: 'Māori', exact: true }).click();
+  const maoriCount = questions.filter(question => question.kind === 'maori').length;
+  await expect(activity.getByText(`Direct 0 · Random 0 · Daily ${maoriCount}`)).toBeVisible();
+  await activity.getByRole('button', { name: 'Daily quiz', exact: true }).click();
+  await expect(activity.getByRole('button', { name: /Daily quiz complete/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Activity' })).toBeFocused();
 });
 
 test('Languages Random reads saved Māori passes and scores unlocked words', async ({ page }) => {
@@ -120,4 +133,10 @@ test('Languages Random reads saved Māori passes and scores unlocked words', asy
   }
   await expect(page.getByRole('heading', { name: 'Your score: 1 out of 10' })).toBeVisible();
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).passed, maoriStorageKey)).toEqual(passed);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Māori', exact: true }).click();
+  await expect(activity.getByText('Direct 0 · Random 1 · Daily 0')).toBeVisible();
+  await expect(activity.getByRole('button', { name: 'Random', exact: true })).toHaveCount(0);
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordQuizActivity } from './activity-storage';
   import { untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -12,6 +13,7 @@
     counter: string;
     nextLabel: string;
     onAttempt: (target: string, correct: boolean) => void;
+    onAnswer: (correct: boolean) => void;
     onNext: (correct: boolean) => void;
   }
 
@@ -64,10 +66,17 @@
     else progress.record(finderId(target), code === target);
     if (code !== target) {
       miss = { code, x, y };
+      quizStep?.onAnswer(false);
       return;
     }
     found.push(code);
-    if (!quizStep && found.length === targets.length) score++;
+    if (found.length === targets.length) {
+      if (quizStep) quizStep.onAnswer(true);
+      else {
+        score++;
+        recordQuizActivity('country-finder', 'direct');
+      }
+    }
   }
 
   function handleMapTap(event: MouseEvent, code: string | null, target?: { code: string; d: string; area: number }) {

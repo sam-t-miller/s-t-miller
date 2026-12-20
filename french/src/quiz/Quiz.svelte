@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { readActivity, recordQuizActivity, subscribeToActivity } from './activity-storage';
+  import { currentStreak, localDate, type ActivityDay, type QuizId } from './activity';
+  import { activityQuizzes } from './activity-quizzes';
+  import QuizActivity from './QuizActivity.svelte';
+  import StreakFlame from './StreakFlame.svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
@@ -11,40 +16,55 @@
   import { newZealandDifficulties } from './new-zealand/difficulty';
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
-  import nzPatch from './patches/new-zealand.svg';
   import landscape from './landscape.svg';
   import randomPatch from './patches/random.svg';
-  import flagsPatch from './patches/flags.svg';
-  import countriesPatch from './patches/countries.svg';
-  import populationPatch from './patches/population.svg';
-  import mapPatch from './patches/map.svg';
-  import capitalsPatch from './patches/capitals.svg';
   import PresidentialTermPrompt from './history/PresidentialTermPrompt.svelte';
   import PresidentPrompt from './history/PresidentPrompt.svelte';
   import PresidentNamePicker from './history/PresidentNamePicker.svelte';
   import PresidentsMenu from './history/PresidentsMenu.svelte';
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
-  import presidentsPatch from './patches/presidents.svg';
-  import newspaperPatch from './patches/newspaper.svg';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
   import RevisionQuizSheet from './RevisionQuizSheet.svelte';
 
-  const categoryArt: Record<string, string> = {
-    'world-flags': flagsPatch,
-    'world-countries': mapPatch,
-    'world-capitals': capitalsPatch,
-    'new-zealand': nzPatch,
-    presidents: presidentsPatch,
-  };
-  const categoryLabels: Record<string, string> = {
-    'world-flags': 'Flags',
-    'world-countries': 'Find countries',
-    'world-capitals': 'Capitals',
-    'new-zealand': 'New Zealand',
-    presidents: 'Presidents',
-  };
+  let activity = $state.raw<ReadonlyMap<string, ActivityDay>>(new Map());
+  let today = $state(localDate());
+  let activityUnavailable = $state(false);
+  const dailyComplete = $derived(Boolean(activity.get(today)?.dailyComplete));
+
+  onMount(() => {
+    let active = true;
+    let latestRead = 0;
+    let midnight: ReturnType<typeof setTimeout>;
+
+    async function refresh() {
+      const read = ++latestRead;
+      today = localDate();
+      clearTimeout(midnight);
+      const now = new Date();
+      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      midnight = setTimeout(refresh, nextDay.getTime() - now.getTime());
+      const result = await readActivity();
+      if (!active || read !== latestRead) return;
+      activity = result.days;
+      activityUnavailable = result.unavailable;
+    }
+
+    const unsubscribe = subscribeToActivity(refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    void refresh();
+    return () => {
+      active = false;
+      clearTimeout(midnight);
+      unsubscribe();
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  });
 
   const progress = createQuizProgress();
   let selectedQuiz = 'random';
@@ -228,6 +248,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
+      if (correct) recordQuizActivity(question.category.id, 'direct');
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -245,6 +266,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
+      if (correct) recordQuizActivity(question.category.id, 'direct');
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -258,6 +280,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
+      if (correct) recordQuizActivity(question.category.id, 'direct');
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -330,9 +353,14 @@
     {:else if !started}
       <section class="setup" aria-labelledby="setup-heading">
         <p class="progress">Geography quiz</p>
-        <h1 id="setup-heading">Choose a quiz</h1>
+        <div class="setup-heading">
+          <h1 id="setup-heading">Choose a quiz</h1>
+          <QuizActivity days={activity} {today} unavailable={activityUnavailable} />
+        </div>
         <button class="quiz-button daily-button" type="button" onclick={() => dailySession = true}>
-          Daily quiz <span>30 questions</span>
+          Daily quiz
+          {#if dailyComplete}<span class="daily-stamp">Complete</span>
+          {:else}<span>30 questions</span>{/if}
         </button>
         {#each quizGroups as group (group.id)}
           <section class="category-group" aria-labelledby={`group-${group.id}`}>
@@ -347,42 +375,48 @@
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
                 <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id} type="button" {...quizTrigger(category.id)}>
-                    <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
-                    <span class="tile-label">{categoryLabels[category.id]}</span>
+                    <span class="tile-art"><img src={activityQuizzes[category.id].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, category.id)} badge />
+                    <span class="tile-label">{activityQuizzes[category.id].label}</span>
                   </button>
                 </li>
               {/each}
               {#if group.id === 'geography'}
                 <li>
                   <a class="quiz-tile tile-country-finder" class:tile-highlighted={highlightedQuiz === 'country-finder'} href="/quiz/countries.html" {...quizTrigger('country-finder', () => {})}>
-                    <span class="tile-art"><img src={countriesPatch} alt="" /></span>
-                    <span class="tile-label">Country finder</span>
+                    <span class="tile-art"><img src={activityQuizzes['country-finder'].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, 'country-finder')} badge />
+                    <span class="tile-label">{activityQuizzes['country-finder'].label}</span>
                   </a>
                 </li>
                 <li>
                   <a class="quiz-tile tile-population" class:tile-highlighted={highlightedQuiz === 'population'} href="/quiz/population.html" {...quizTrigger('population', () => {})}>
-                    <span class="tile-art"><img src={populationPatch} alt="" /></span>
-                    <span class="tile-label">Population</span>
+                    <span class="tile-art"><img src={activityQuizzes['population'].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, 'population')} badge />
+                    <span class="tile-label">{activityQuizzes['population'].label}</span>
                   </a>
                 </li>
               {:else if group.id === 'history'}
                 <li>
                   <a class="quiz-tile tile-history-headlines" class:tile-highlighted={highlightedQuiz === 'headlines'} href="/quiz/history.html" {...quizTrigger('headlines', () => {})}>
-                    <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
-                    <span class="tile-label">Headlines</span>
+                    <span class="tile-art"><img src={activityQuizzes['headlines'].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, 'headlines')} badge />
+                    <span class="tile-label">{activityQuizzes['headlines'].label}</span>
                   </a>
                 </li>
                 <li>
                   <a class="quiz-tile tile-history-timeline" class:tile-highlighted={highlightedQuiz === 'timeline'} href="/quiz/timeline.html" {...quizTrigger('timeline', () => {})}>
-                    <span class="tile-art"><img src={newspaperPatch} alt="" /></span>
-                    <span class="tile-label">Timeline</span>
+                    <span class="tile-art"><img src={activityQuizzes['timeline'].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, 'timeline')} badge />
+                    <span class="tile-label">{activityQuizzes['timeline'].label}</span>
                   </a>
                 </li>
               {:else if group.id === 'languages'}
                 <li>
                   <a class="quiz-tile tile-maori" class:tile-highlighted={highlightedQuiz === 'maori'} href="/quiz/maori.html" {...quizTrigger('maori', () => {})}>
-                    <span class="tile-art"><img src={landscape} alt="" /></span>
-                    <span class="tile-label">Māori</span>
+                    <span class="tile-art"><img src={activityQuizzes['maori'].art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, 'maori')} badge />
+                    <span class="tile-label">{activityQuizzes['maori'].label}</span>
                   </a>
                 </li>
               {/if}
@@ -503,10 +537,10 @@
     {@const canFlag = quizCategories.some(category => category.id === categoryId) || categoryId.startsWith('random:')}
     {@const isRandom = categoryId.startsWith('random:')}
     {@const groupId = isRandom ? categoryId.slice(7) : ''}
-    {@const title = isRandom ? groupId ? `${quizGroups.find(group => group.id === groupId)?.name} random` : 'Random all' : categoryLabels[categoryId] ?? ({ 'country-finder': 'Country finder', population: 'Population', headlines: 'Headlines', timeline: 'Timeline', maori: 'Māori' }[categoryId] ?? 'Quiz')}
+    {@const title = isRandom ? groupId ? `${quizGroups.find(group => group.id === groupId)?.name} random` : 'Random all' : activityQuizzes[categoryId as QuizId]?.label ?? 'Quiz'}
     {@const savedCount = allQuizQuestions.filter(question => flaggedIds.has(question.id) &&
       (isRandom ? !groupId || question.category.metacategory.id === groupId : question.category.id === categoryId)).length}
-    <RevisionQuizSheet {title} {animate} art={isRandom ? randomPatch : categoryArt[categoryId]} {savedCount} {canFlag}
+    <RevisionQuizSheet {title} {animate} art={isRandom ? randomPatch : activityQuizzes[categoryId as QuizId]?.art} {savedCount} {canFlag}
       onChoose={practice => selectTileAction(categoryId, practice)} onClose={() => quizOptions = undefined} />
   {/if}
 </main>
@@ -627,7 +661,19 @@
     cursor: pointer;
   }
   .difficulty-options .difficulty-button:enabled:hover { background: #c8dfe9; }
-  #setup-heading { margin-bottom: 2.1rem; }
+  .setup-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .65rem 0 1.35rem; }
+  #setup-heading { margin: 0; }
+  .daily-button .daily-stamp {
+    border: 1.5px solid #f6d899;
+    border-radius: .3rem;
+    padding: .16rem .42rem;
+    color: #ffe3ad;
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    transform: rotate(-5deg);
+  }
   .category-group + .category-group { margin-top: 2.8rem; }
   .category-heading {
     display: flex;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordQuizActivity } from './activity-storage';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -20,7 +21,8 @@
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
   import landscape from './landscape.svg';
-  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
+  import type { QuizId } from './activity';
+  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, dailyLength, type RandomQuizQuestion } from './random-questions';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
 
@@ -52,6 +54,23 @@
   let termSelection = $state<PresidentialTermRange>();
   let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
   let attempted = false;
+  let activityRecorded = false;
+
+  const activityQuizIds = {
+    history: 'headlines',
+    'country-finder': 'country-finder',
+    population: 'population',
+    timeline: 'timeline',
+    maori: 'maori',
+  } satisfies Record<Exclude<RandomQuizQuestion['kind'], 'typed'>, QuizId>;
+
+  function recordActivity(correct: boolean) {
+    if (phase !== 'first' || activityRecorded) return;
+    activityRecorded = true;
+    const quiz = question.kind === 'typed' ? question.question.category.id : activityQuizIds[question.kind];
+    const dailyComplete = daily && current + 1 === dailyLength;
+    recordQuizActivity(quiz, daily ? 'daily' : 'random', { correct, dailyComplete });
+  }
   let input = $state<HTMLInputElement>();
 
   onMount(() => { if (daily) void focusDailyPrompt(); });
@@ -72,6 +91,7 @@
     termSelection = undefined;
     result = undefined;
     attempted = false;
+    activityRecorded = false;
   }
 
   async function focusDailyPrompt() {
@@ -132,6 +152,7 @@
     }
     if (!termSelection && !response.trim()) {
       result = 'revealed';
+      recordActivity(false);
       if (!attempted && phase !== 'retry') {
         attempted = true;
         progress.record(question.question.id, false);
@@ -141,6 +162,7 @@
 
     const correct = gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
+    recordActivity(correct);
     if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.question.id, correct);
@@ -157,6 +179,7 @@
     }
     result = !response.trim() ? 'revealed'
       : gradeMaoriAnswer(question.word, question.direction, response) ? 'correct' : 'incorrect';
+    recordActivity(result === 'correct');
   }
 
   function selectPresidentialTerm(term: number) {
@@ -164,6 +187,7 @@
     termSelection = [term, term];
     const correct = gradeQuestion(question.question, termSelection);
     result = correct ? 'correct' : 'incorrect';
+    recordActivity(correct);
     if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.question.id, correct);
@@ -172,6 +196,7 @@
   }
 
   function recordHistoryAnswer({ year, guess, correct }: { year: number; guess: number | undefined; correct: boolean }) {
+    recordActivity(correct);
     const questionId = historyId(year);
     if (phase !== 'retry') progress.record(questionId, correct);
     if (guess !== undefined) logger.info('quiz', 'graded', { questionId, correct });
@@ -194,13 +219,13 @@
 {#if playing && (question.kind === 'population' || question.kind === 'timeline' || question.kind === 'history' || question.kind === 'country-finder')}
   {#key question}
     {#if question.kind === 'population'}
-      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onNext: advance }} />
+      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onAnswer: recordActivity, onNext: advance }} />
     {:else if question.kind === 'timeline'}
-      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onNext: advance }} />
+      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onAnswer: recordActivity, onNext: advance }} />
     {:else if question.kind === 'history'}
       <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance }} />
     {:else}
-      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onNext: advance }} />
+      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: recordActivity, onNext: advance }} />
     {/if}
   {/key}
 {:else}
