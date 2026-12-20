@@ -41,7 +41,7 @@ export function chooseRandomQuizQuestions(
   return chooseFromPools(pools, count, 1, random, attempts);
 }
 
-const dailyLength = 30;
+export const dailyLength = 30;
 const dailyMinimum = 2;
 
 export function chooseDailyQuizQuestions(date = new Date(), maoriPasses: MaoriPasses = {}): RandomQuizQuestion[] {

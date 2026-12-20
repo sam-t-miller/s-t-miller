@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mountQuiz } from './mount-quiz';
 import MaoriQuiz from './MaoriQuiz.svelte';
 
-mount(MaoriQuiz, { target: document.getElementById('app')! });
+mountQuiz(MaoriQuiz);

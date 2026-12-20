@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { worldCapitalQuestions, worldFlagQuestions } from '../src/quiz/questions';
+import { worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -66,7 +66,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   await expect(grid.locator(':scope > li')).toHaveCount(7);
   await expect(countryFinder).toHaveAttribute('href', '/quiz/countries.html');
   await expect(countryFinder.locator('img')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Find countries' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guess the country' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await expect(headlines).toHaveAttribute('href', '/quiz/history.html');
   await expect(headlines.locator('img')).toBeVisible();
@@ -239,7 +239,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Find countries' }).click();
+  await page.getByRole('button', { name: 'Guess the country' }).click();
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();
@@ -325,4 +325,141 @@ test('New Zealand shows a new dot, reveals misses and keeps Hard on replay', asy
   await expect(answer).toHaveValue('');
   await answer.press('Enter');
   await expect(feedback).toHaveText('The answer is Kumeū-Huapai.');
+});
+
+test('the tenth correct answer in a quiz shows one passive toast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
+  await page.goto('./');
+
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('quiz-activity', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('days', 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+      transaction.objectStore('days').put({
+        date: '2026-12-20',
+        dailyComplete: false,
+        correct: {
+          'world-flags': { direct: 4, random: 0, daily: 0 },
+          'world-capitals': { direct: 3, random: 1, daily: 1 },
+        },
+      });
+    });
+    db.close();
+  });
+
+  await page.getByRole('button', { name: 'Capitals' }).click();
+  const toast = page.getByTestId('quiz-goal-toast');
+  for (let correct = 6; correct <= 11; correct++) {
+    const prompt = await page.locator('#prompt').innerText();
+    const question = worldCapitalQuestions.find(entry => entry.clues[0].text === prompt)!;
+    const answer = page.getByRole('textbox', { name: 'Your answer' });
+    await answer.fill(question.answer.accepted[0]);
+    await answer.press('Enter');
+    await expect(page.getByRole('status')).toContainText('Correct!');
+    if (correct === 10) {
+      const message = toast.getByText('10 correct today');
+      await expect(message).toBeVisible();
+      await expect(toast).toContainText('Capitals');
+      expect(await message.evaluate(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return !!hit?.closest('[data-testid="quiz-goal-toast"]');
+      })).toBe(false);
+      await expect(message).toBeHidden();
+    } else {
+      await expect(toast).toBeEmpty();
+    }
+    await page.getByRole('button', { name: 'Next question' }).click();
+  }
+
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Capitals', exact: true }).click();
+  await expect(activity.getByText('Direct 9 · Random 1 · Daily 1')).toBeVisible();
+});
+
+test('Flags keeps 18 first-try answers and shows the toast on the tenth', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Flags', exact: true }).click();
+
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const feedback = page.locator('#feedback');
+  const toast = page.getByTestId('quiz-goal-toast');
+
+  for (let round = 0; round < 2; round++) {
+    for (const [index, question] of worldFlagQuestions.slice(0, 10).entries()) {
+      if (index < 9) await answer.fill(question.answer.accepted[0]);
+      await answer.press('Enter');
+      if (index < 9) await expect(feedback).toContainText('Correct!');
+      if (round === 1 && index === 0) {
+        await expect(toast).toContainText('Flags');
+        await expect(toast).toContainText('10 correct today');
+      }
+      const advance = index === 9 ? 'See your score' : 'Next question';
+      await page.getByRole('button', { name: advance }).click();
+    }
+    await expect(page.getByRole('heading', { name: 'Your score: 9 out of 10' })).toBeVisible();
+    if (round === 0) await page.getByRole('button', { name: 'Play again' }).click();
+  }
+
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Flags', exact: true }).click();
+  await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
+});
+
+test('Guess the country keeps the tenth-answer toast in view as the phone keyboard moves', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Guess the country', exact: true }).click();
+
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const toast = page.getByTestId('quiz-goal-toast');
+  const setKeyboardOffset = (top: number) => page.evaluate(offset => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: offset ? 410 : innerHeight },
+      offsetTop: { configurable: true, value: offset },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.dispatchEvent(new Event('scroll'));
+  }, top);
+
+  await answer.focus();
+  await setKeyboardOffset(180);
+  for (const [index, question] of worldCountryQuestions.slice(0, 10).entries()) {
+    await answer.fill(question.answer.accepted[0]);
+    await answer.press('Enter');
+    await expect(page.locator('#feedback')).toContainText('Correct!');
+    if (index < 9) {
+      await expect(toast).toBeEmpty();
+      await answer.press('Enter');
+    }
+  }
+
+  await expect(toast).toContainText('Guess the country');
+  await expect(toast).toContainText('10 correct today');
+  await expect(toast).toHaveCSS('top', '192px');
+  await setKeyboardOffset(0);
+  await expect(toast).toHaveCSS('top', '12px');
+  await page.getByRole('button', { name: 'See your score' }).click();
+  await expect(page.getByRole('heading', { name: 'Your score: 10 out of 10' })).toBeVisible();
+  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.getByRole('button', { name: 'Guess the country', exact: true }).click();
+  await expect(activity.getByText('Direct 10 · Random 0 · Daily 0')).toBeVisible();
 });

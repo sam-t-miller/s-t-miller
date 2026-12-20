@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mountQuiz } from './mount-quiz';
 import PopulationGame from './population/PopulationGame.svelte';
 
-mount(PopulationGame, { target: document.getElementById('app')! });
+mountQuiz(PopulationGame);

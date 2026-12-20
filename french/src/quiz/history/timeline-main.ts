@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mountQuiz } from '../mount-quiz';
 import TimelineQuiz from './TimelineQuiz.svelte';
 
-mount(TimelineQuiz, { target: document.getElementById('app')! });
+mountQuiz(TimelineQuiz);

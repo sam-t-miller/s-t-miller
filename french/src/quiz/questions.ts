@@ -1,3 +1,4 @@
+import type { QuizId } from './activity';
 import { questionWeight, type Attempts } from './progress';
 import { sample } from './sample';
 import { presidentQuestions, presidents, type PresidentMode, type PresidentialTermRange } from './history/president-questions';
@@ -7,7 +8,7 @@ import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zeal
 import { lakes, mountains, parks, passes, ranges, towns } from './new-zealand/places';
 
 export interface Category {
-  readonly id: string;
+  readonly id: QuizId;
   readonly name: string;
   readonly metacategory: { readonly id: string; readonly name: string };
 }

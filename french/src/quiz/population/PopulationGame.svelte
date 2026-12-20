@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordQuizActivity } from '../activity-storage';
   import { tick, untrack } from 'svelte';
   import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
@@ -36,6 +37,8 @@
     if (complete || remaining.length) return;
     cancelDrag();
     score = scoreRound(round);
+    if (quizStep) quizStep.onAnswer(score === round.length);
+    else if (score === round.length) recordQuizActivity('population', 'direct');
   }
 
   function continueQuiz() {
