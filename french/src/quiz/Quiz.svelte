@@ -73,7 +73,8 @@
   let practiceOnly = $state(false);
   const flaggedIds = $derived(new Set(flagged));
   let quizOptions = $state<{ categoryId: string; animate: boolean }>();
-  let tilePress = $state.raw<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> }>();
+  let tilePress = $state.raw<{ categoryId: string; id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> }>();
+  const highlightedQuiz = $derived(tilePress?.categoryId ?? (quizOptions?.animate ? quizOptions.categoryId : undefined));
   let suppressTileClick = false;
 
   onDestroy(cancelTilePress);
@@ -165,7 +166,7 @@
           suppressTileClick = true;
           quizOptions = { categoryId, animate: true };
         }, 500);
-        tilePress = { id: event.pointerId, x: event.clientX, y: event.clientY, timer };
+        tilePress = { categoryId, id: event.pointerId, x: event.clientX, y: event.clientY, timer };
       },
       onpointermove: (event: PointerEvent) => {
         if (tilePress?.id !== event.pointerId) return;
@@ -276,8 +277,6 @@
 {:else}
 <main
   class:quiz-home={!started && !setup}
-  class:holding-tile={Boolean(tilePress)}
-  class:quiz-options-open={Boolean(quizOptions)}
   class:presidents-menu={setup === 'presidents'}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
@@ -306,7 +305,7 @@
         </span>
       </a>
       {#if !started && !setup}
-        <button class="header-random" type="button" {...quizTrigger('random:')}>
+        <button class="header-random" class:tile-highlighted={highlightedQuiz === 'random:'} type="button" {...quizTrigger('random:')}>
           <span aria-hidden="true">✳</span> Random all
         </button>
       {/if}
@@ -340,14 +339,14 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" {...quizTrigger(`random:${group.id}`)}>
+                <button class="quiz-tile tile-random" class:tile-highlighted={highlightedQuiz === `random:${group.id}`} type="button" {...quizTrigger(`random:${group.id}`)}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
-                <button class={`quiz-tile tile-${category.id}`} type="button" {...quizTrigger(category.id)}>
+                <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id} type="button" {...quizTrigger(category.id)}>
                     <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
                     <span class="tile-label">{categoryLabels[category.id]}</span>
                   </button>
@@ -524,20 +523,6 @@
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
   }
-  .quiz-home::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
-    background: #302619;
-    opacity: 0;
-  }
-  .quiz-home.holding-tile::after, .quiz-home.quiz-options-open::after { opacity: .08; }
-  @media (prefers-reduced-motion: no-preference) {
-    .quiz-home::after { transition: opacity 130ms ease-out; }
-    .quiz-home.quiz-options-open::after { transition: none; }
-  }
   main.presidents-menu {
     width: min(100% - clamp(1.5rem, 6vw, 3rem), 36rem);
     padding-top: clamp(.65rem, 3.5vh, 2.25rem);
@@ -592,6 +577,10 @@
   .quiz-tile, .quiz-tile img, .header-random { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
   .quiz-tile, .header-random { -webkit-tap-highlight-color: transparent; }
   .quiz-tile img { pointer-events: none; }
+  .quiz-tile.tile-highlighted .tile-art, .header-random.tile-highlighted { filter: brightness(.92); }
+  @media (prefers-reduced-motion: no-preference) {
+    button.quiz-tile .tile-art, .header-random { transition: filter 120ms ease-out; }
+  }
   .daily-button {
     width: 100%;
     margin-block: 0 1.25rem;

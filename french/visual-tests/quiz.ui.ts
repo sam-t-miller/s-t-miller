@@ -124,16 +124,20 @@ test.describe('revision controls on a phone', () => {
     await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
-    const pageTint = () => page.locator('main').evaluate(main => getComputedStyle(main, '::after').opacity);
+    const heldArtwork = capitalsTile.locator('.tile-art');
+    const otherArtwork = page.getByRole('button', { name: 'Flags', exact: true }).locator('.tile-art');
+    const pageOverlay = () => page.locator('main').evaluate(main => getComputedStyle(main, '::after').content);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-    expect(await pageTint()).toBe('0.08');
+    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
+    await expect(otherArtwork).toHaveCSS('filter', 'none');
+    expect(await pageOverlay()).toBe('none');
     await touch.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: touchPoints[0].x, y: touchPoints[0].y - 30 }],
     });
     await page.waitForTimeout(550);
     await expect(sheet).toBeHidden();
-    expect(await pageTint()).toBe('0');
+    await expect(heldArtwork).toHaveCSS('filter', 'none');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await capitalsTile.scrollIntoViewIfNeeded();
 
@@ -144,17 +148,19 @@ test.describe('revision controls on a phone', () => {
       bubbles: true, cancelable: true,
     })))).toBe(false);
     await expect(sheet).toBeVisible({ timeout: 1500 });
-    expect(await pageTint()).toBe('0.08');
+    expect(await pageOverlay()).toBe('none');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
     await expect(sheet).toBeVisible();
+    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
+    await expect(otherArtwork).toHaveCSS('filter', 'none');
     expect((await sheet.boundingBox())!.height).toBeLessThan(240);
     const practice = sheet.getByRole('button', { name: 'Practise flagged 1 saved', exact: true });
     await expect(practice).toBeEnabled();
 
     await page.touchscreen.tap(10, 10);
     await expect(sheet).toBeHidden();
-    expect(await pageTint()).toBe('0');
+    await expect(heldArtwork).toHaveCSS('filter', 'none');
     await capitalsTile.press('ArrowDown');
     await expect(sheet).toBeVisible();
     await practice.tap();
