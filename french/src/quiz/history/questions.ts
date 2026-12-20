@@ -7,6 +7,8 @@ export const initialHistoryYear = historyYears[Math.floor(historyYears.length / 
 
 export const historyId = (year: number) => `history-${year}`;
 
+export type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
+
 export function chooseHistoryQuestions(random = Math.random, attempts: Attempts = {}) {
   return sample(historyYears, 10, random, year => questionWeight(attempts, historyId(year))).map(year => ({
     year,

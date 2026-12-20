@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { countryNames, regions } from '../src/quiz/country-regions';
+import { countryNames, finderId, regions } from '../src/quiz/country-regions';
+import { progressKey } from '../src/quiz/progress';
+import { allQuizQuestions } from '../src/quiz/questions';
+import { chooseRandomQuizQuestions } from '../src/quiz/random-questions';
 
 test.use({ hasTouch: true, baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -66,6 +69,57 @@ test('a single miss ends a multi-country question and advances without retry', a
   await page.getByRole('button', { name: 'See your score', exact: true }).click();
   await expect(page.getByText('0 / 10 questions correct')).toBeVisible();
 });
+
+for (const width of [320, 1280]) {
+  test(`Geography Random uses the standalone Country Finder map at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const mastered = [
+      ...allQuizQuestions.filter(question => question.category.metacategory.id === 'geography').map(question => question.id),
+      ...Object.keys(countryNames).filter(code => code !== 'NZ').map(finderId),
+    ];
+    const attempts = Object.fromEntries(mastered.map(id => [id, Array(5).fill(true)]));
+    const ranking = chooseRandomQuizQuestions(10, 'geography', () => 0, attempts)
+      .find(question => question.kind === 'population');
+    if (!ranking) throw new Error('The mixed round needs a population ranking');
+    await page.addInitScript(({ key, attempts }) => {
+      Math.random = () => 0;
+      localStorage.setItem(key, JSON.stringify(attempts));
+    }, { key: progressKey, attempts });
+
+    const map = page.locator('main .map');
+    const requestedCountry = page.locator('.chip');
+    await page.goto('countries.html');
+    await expect(requestedCountry).toContainText('New Zealand');
+    await expect(map.locator('svg')).toBeVisible();
+    const standaloneWidth = (await map.boundingBox())!.width;
+    const standaloneRegion = await page.locator('.region').innerText();
+
+    await page.goto('./');
+    await page.getByRole('region', { name: 'Geography' }).getByRole('button', { name: 'Random', exact: true }).click();
+    const tray = page.getByRole('group', { name: 'Countries', exact: true });
+    const ordered = [...ranking.countries].sort((a, b) => a.correctRank - b.correctRank);
+    for (const [index, country] of ordered.entries()) {
+      await tray.getByRole('button', { name: countryNames[country.code], exact: true }).press('Enter');
+      await page.locator(`[data-rank="${index + 1}"]`).press('Space');
+    }
+    await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Find the countries' })).toBeFocused();
+    await expect(page.getByText('Question 2 of 2', { exact: true })).toBeVisible();
+    await expect(page.locator('.region')).toHaveText(standaloneRegion);
+    await expect(requestedCountry).toContainText('New Zealand');
+    await expect(map.locator('svg')).toBeVisible();
+    expect((await map.boundingBox())!.width).toBe(standaloneWidth);
+
+    await page.getByRole('button', { name: /Ocean/ }).press('Space');
+    await expect(page.locator('.prompt')).toHaveText('Not quite. You needed New Zealand.');
+    await expect(page.locator('.miss-mark')).toHaveCount(1);
+    await page.getByRole('button', { name: 'See your score', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your score: 1 out of 2' })).toBeVisible();
+    const progress = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), progressKey);
+    expect(progress[finderId('NZ')]).toEqual([false]);
+  });
+}
 
 for (const { code, offset, underneath } of [
   { code: 'VA', offset: 12, underneath: 'IT' },

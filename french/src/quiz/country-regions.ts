@@ -59,6 +59,8 @@ export const regions = [
 
 export const finderId = (code: string) => `finder-${code}`;
 
+export type CountryFinderQuestion = ReturnType<typeof createCountryQuiz>[number];
+
 export function chooseTargets(
   region: Region, random = Math.random, attempts: Attempts = {}, used = new Set<string>(),
 ): string[] {

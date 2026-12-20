@@ -1,25 +1,30 @@
-import { chooseHistoryQuestions, historyId } from './history/questions';
+import { presidents, type PresidentMode } from './history/president-questions';
+import { chooseHistoryQuestions, historyId, type HistoryQuestion } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
-import { createCountryQuiz, finderId, type Region } from './country-regions';
+import { createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
 import { unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
-import { allQuizQuestions, quizCategories, type Question } from './questions';
-
-type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
+import { allQuizQuestions, quizCategories, type Category, type Question } from './questions';
 
 export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
-  | { readonly kind: 'country-finder'; readonly region: Region; readonly targets: string[] }
+  | ({ readonly kind: 'country-finder' } & Readonly<CountryFinderQuestion>)
   | { readonly kind: 'population'; readonly countries: Country[] }
   | { readonly kind: 'timeline'; readonly events: TimelineEvent[] }
   | { readonly kind: 'maori'; readonly word: MaoriWord; readonly direction: MaoriDirection }
-  | { readonly kind: 'history'; readonly year: number; readonly clues: HistoryQuestion['clues'] };
+  | ({ readonly kind: 'history' } & Readonly<HistoryQuestion>);
 
 interface QuestionPool {
   questions: RandomQuizQuestion[];
 }
+
+const typedPools = quizCategories.flatMap<{ category: Category; presidentMode?: PresidentMode }>(
+  category => category.id === presidents.id
+    ? [{ category, presidentMode: 'name' }, { category, presidentMode: 'years' }]
+    : [{ category }],
+);
 
 export function chooseRandomQuizQuestions(
   count = 10,
@@ -50,7 +55,7 @@ export function chooseDailyQuizQuestions(date = new Date(), maoriPasses: MaoriPa
     return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
   }
 
-  const categoryCount = quizCategories.length + 5;
+  const categoryCount = typedPools.length + 5;
   const generatedCount = dailyLength - (categoryCount - 1) * dailyMinimum;
   const pools = createPools(undefined, random, {}, generatedCount);
   pools.push(
@@ -75,11 +80,11 @@ function createPools(
   populationCount = 1,
   flaggedIds?: ReadonlySet<string>,
 ) {
-  const pools: QuestionPool[] = quizCategories
-    .filter(category => !groupId || category.metacategory.id === groupId)
-    .map(category => ({
+  const pools: QuestionPool[] = typedPools
+    .filter(({ category }) => !groupId || category.metacategory.id === groupId)
+    .map(({ category, presidentMode }) => ({
       questions: allQuizQuestions
-        .filter(question => question.category.id === category.id)
+        .filter(question => question.category.id === category.id && question.presidentMode === presidentMode)
         .filter(question => !flaggedIds || flaggedIds.has(question.id))
         .filter(question => questionWeight(attempts, question.id) > 0)
         .map(question => ({ kind: 'typed' as const, question })),
@@ -117,7 +122,7 @@ function chooseFromPools(
   for (let pass = 0; pass < minimum; pass++) {
     const available = eligiblePools.filter(pool => pool.questions.length > 0);
     for (const pool of sample(available, targetCount - selected.length, random)) {
-      selected.push(takeRandomQuestion(pool, random, attempts));
+      if (pool.questions.length) selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts));
     }
   }
 
@@ -125,13 +130,15 @@ function chooseFromPools(
     const available = eligiblePools.filter(pool => pool.questions.length > 0);
     if (!available.length) break;
     const pool = sample(available, 1, random)[0];
-    selected.push(takeRandomQuestion(pool, random, attempts));
+    selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts));
   }
 
   return sample(selected, selected.length, random);
 }
 
-function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: Attempts): RandomQuizQuestion {
+function takeRandomQuestion(
+  pool: QuestionPool, pools: QuestionPool[], random: () => number, attempts: Attempts,
+): RandomQuizQuestion {
   const selected = sample(pool.questions, 1, random, question => {
     if (question.kind === 'typed') return questionWeight(attempts, question.question.id);
     if (question.kind === 'history') return questionWeight(attempts, historyId(question.year));
@@ -140,17 +147,15 @@ function takeRandomQuestion(pool: QuestionPool, random: () => number, attempts: 
     }
     return 1;
   })[0];
-  // A presidency can have several term questions. Remove the whole reverse
-  // direction for that presidency, so a random round never reveals it later.
-  const reverseId = selected.kind === 'typed' ? selected.question.reverseId : undefined;
-  const presidentGroup = selected.kind === 'typed' && selected.question.presidentMode
-    ? selected.question.id.replace(/-(?:name|years-\d+)$/, '')
-    : undefined;
-  pool.questions = pool.questions.filter(item =>
-    item !== selected && !(item.kind === 'typed' && (
-      item.question.id === reverseId
-      || (presidentGroup && item.question.presidentMode && item.question.id.startsWith(`${presidentGroup}-`))
-    )),
-  );
+  pool.questions = pool.questions.filter(item => item !== selected);
+  if (selected.kind === 'typed' && selected.question.presidentMode) {
+    // Either direction gives away later questions about the same presidency.
+    const presidency = selected.question.id.replace(/-(?:name|years-\d+)$/, '');
+    for (const relatedPool of pools) {
+      relatedPool.questions = relatedPool.questions.filter(item =>
+        item.kind !== 'typed' || !item.question.presidentMode || !item.question.id.startsWith(`${presidency}-`),
+      );
+    }
+  }
   return selected;
 }

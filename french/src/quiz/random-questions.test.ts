@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from './random-questions';
+import { presidentQuestions, presidents } from './history/president-questions';
 import { maoriChapters } from './maori-course';
 import { quizCategories } from './questions';
 
@@ -63,16 +64,33 @@ test('History Random mixes Presidents and Headlines without repeating years', ()
   expect(presidents.length).toBeGreaterThan(0);
 });
 
-test.each([[undefined, true], ['geography', false]] as const)('Presidents eligibility in %s random', (group, included) => {
+test.each([[undefined, true], ['history', true], ['geography', false], ['languages', false]] as const)('Presidents eligibility in %s random', (group, included) => {
   const questions = chooseRandomQuizQuestions(10, group, () => 0);
-  expect(questions.some(question => question.kind === 'typed' && question.question.category.id === 'presidents')).toBe(included);
+  const directions = new Set(questions.flatMap(question =>
+    question.kind === 'typed' && question.question.presidentMode ? [question.question.presidentMode] : [],
+  ));
+  expect(directions).toEqual(new Set(included ? ['name', 'years'] : []));
+});
+
+test('skips a Presidents pool emptied by selecting its reverse direction earlier in the round', () => {
+  const [firstName, secondName] = presidentQuestions.filter(question => question.presidentMode === 'name');
+  const flagged = new Set([firstName.id, firstName.reverseId!, secondName.id]);
+  const mixed = chooseRandomQuizQuestions(10, 'history', () => 0, {}, flagged);
+  expect(mixed).toEqual([
+    { kind: 'typed', question: firstName },
+    { kind: 'typed', question: secondName },
+  ]);
 });
 
 test('each daily quiz has 30 shuffled questions with at least two per category', () => {
-  const categories = [...quizCategories.map(category => category.id), 'history', 'timeline', 'population', 'country-finder', 'maori'];
+  const categories = [
+    ...quizCategories.filter(category => category.id !== presidents.id).map(category => category.id),
+    'presidents-name', 'presidents-years', 'history', 'timeline', 'population', 'country-finder', 'maori',
+  ];
   for (let day = 1; day <= 31; day++) {
     const questions = chooseDailyQuizQuestions(new Date(2026, 11, day));
-    const ids = questions.map(question => question.kind === 'typed' ? question.question.category.id : question.kind);
+    const ids = questions.map(question => question.kind !== 'typed' ? question.kind
+      : question.question.presidentMode ? `presidents-${question.question.presidentMode}` : question.question.category.id);
     expect(questions).toHaveLength(30);
     for (const category of categories) expect(ids.filter(id => id === category).length).toBeGreaterThanOrEqual(2);
     expect(questions.every(question => question.kind !== 'maori' || firstGroup.words.includes(question.word))).toBe(true);

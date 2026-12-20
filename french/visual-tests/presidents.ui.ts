@@ -92,16 +92,36 @@ test('tap a year on the wheel to submit the presidential term', async ({ page })
   await expect(page.getByRole('status')).toContainText('Right on the mark 1789–1793');
 });
 
-test('History random includes playable Presidents questions', async ({ page }) => {
+test('History Random opens each Presidents direction and Headlines directly', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
   await page.getByRole('region', { name: 'History' }).getByRole('button', { name: 'Random' }).click();
+  await expect(page.getByRole('heading', { name: 'Who was the US president?' })).toBeVisible();
   await expect(page.getByText('History · Presidents')).toBeVisible();
-  await page.getByRole('textbox').fill('Washington');
+  await expect(page.getByText('Mark one candidate')).toHaveCount(0);
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Your answer' }).fill('Washington');
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('status')).toContainText('Correct!');
   await page.getByRole('button', { name: 'Next question' }).click();
-  await expect(page.getByText('History · Headlines')).toBeVisible();
+  const wheel = page.getByRole('slider', { name: 'Choose the term' });
+  await expect(page.getByText('Question 2 of 10')).toBeVisible();
+  await expect(wheel).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await wheel.locator('.seal').press('Enter');
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByText('History / Headlines')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Quiz navigation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What year was it?' })).toBeFocused();
+  await expect(page.getByRole('main')).toHaveCSS('position', 'fixed');
+  await expect(page.getByText('Question 3 of 10')).toBeVisible();
+  await page.getByRole('button', { name: 'Reveal year' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^It was \d{4}\.$/);
+  const next = page.getByRole('button', { name: 'Next question' });
+  await expect(next).toBeFocused();
+  await next.press('Enter');
+  await expect(page.getByText('Question 4 of 10')).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCSS('position', 'static');
 });
 
 
