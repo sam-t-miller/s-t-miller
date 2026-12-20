@@ -63,7 +63,18 @@ async function updateComment(number, content, { updateOnly = false } = {}) {
     const comments = await github(`issues/${number}/comments?per_page=100&page=${page}`);
     const existing = comments.find((comment) =>
       comment.user?.login === "github-actions[bot]" && comment.body?.startsWith(marker));
-    const body = `${marker}\n${content}\n\nLast updated: ${new Date().toISOString()}`;
+    const updatedAt = new Intl.DateTimeFormat("en-NZ", {
+      timeZone: "Pacific/Auckland",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "short",
+    }).format(new Date());
+    const body = `${marker}\n${content}\n\nLast updated: ${updatedAt}`;
     if (existing) {
       await github(`issues/comments/${existing.id}`, { method: "PATCH", body: { body } });
       return;
