@@ -1,44 +1,46 @@
 <script lang="ts">
+  import RevisionFlagIcon from './RevisionFlagIcon.svelte';
+
   let { flagged, onclick }: { flagged: boolean; onclick: () => void } = $props();
 </script>
 
 <button class="revision-flag" type="button" aria-pressed={flagged}
-  aria-label={flagged ? 'Remove revision flag' : 'Flag for revision'} {onclick}>
-  <svg viewBox="0 0 32 32" aria-hidden="true">
-    <path class="pole" d="M11.2 23.8c.2-5.6-.1-11.2.1-17" />
-    <path class="cloth" class:marked={flagged} d="M11.7 7.1c4.5-2.2 8.6 2.2 13 .1l-.3 8c-4.1 2.2-8.4-2-12.9.5z" />
-  </svg>
+  aria-label={flagged ? 'Remove revision flag' : 'Flag for revision'}
+  onpointerdown={event => {
+    if (event.pointerType !== 'mouse' && document.activeElement instanceof HTMLInputElement) {
+      event.preventDefault();
+    }
+  }}
+  {onclick}>
+  <RevisionFlagIcon filled={flagged} />
 </button>
 
 <style>
   .revision-flag {
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
     display: grid;
     place-items: center;
     flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: .48rem;
-    border: 2px solid #28251e;
-    border-radius: 48% 52% 49% 51% / 51% 48% 52% 49%;
-    background: #f8f3e7;
-    box-shadow: 2px 3px 0 #28251e30, inset 0 0 0 2px #fffaf0;
-    color: #28251e;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    margin-block: -.375rem;
+    margin-inline-end: -.5rem;
+    border: 0;
+    border-radius: .55rem;
+    background: transparent;
+    color: #536c60;
     cursor: pointer;
-    transform: rotate(-3deg);
   }
-  .revision-flag::after {
-    position: absolute;
-    inset: 3px -2px -2px 3px;
-    border: 1px solid #28251e;
-    border-radius: 51% 49% 53% 47% / 48% 52% 49% 51%;
-    content: '';
-    pointer-events: none;
+  .revision-flag[aria-pressed='true'] { color: #773b2d; }
+  .revision-flag:focus-visible { outline: 2px solid #27776b; outline-offset: -3px; }
+  @media (hover: hover) and (pointer: fine) {
+    .revision-flag:hover { background: #f1eee3; color: #173c33; }
+    .revision-flag[aria-pressed='true']:hover { color: #773b2d; }
   }
-  svg { width: 100%; height: 100%; overflow: visible; }
-  .pole, .cloth { fill: none; stroke: #28251e; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.1; }
-  .cloth { fill: #eee8d9; }
-  .cloth.marked { fill: #e85e55; }
-  .revision-flag:hover { transform: rotate(1deg) translateY(-1px); }
-  .revision-flag:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; }
-  @media (prefers-reduced-motion: no-preference) { .revision-flag { transition: transform 130ms ease; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .revision-flag { transition: transform 120ms cubic-bezier(.23, 1, .32, 1); }
+    .revision-flag:active { transform: scale(.95); }
+  }
 </style>

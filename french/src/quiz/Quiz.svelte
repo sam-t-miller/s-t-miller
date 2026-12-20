@@ -5,7 +5,7 @@
   import { logger } from '../shared/logger';
   import { createQuizProgress } from './progress-storage';
   import { gradeQuestion } from './grade';
-  import { chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
+  import { allQuizQuestions, chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
   import { newZealandDifficulties } from './new-zealand/difficulty';
@@ -29,6 +29,7 @@
   import newspaperPatch from './patches/newspaper.svg';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
+  import RevisionQuizSheet from './RevisionQuizSheet.svelte';
 
   const categoryArt: Record<string, string> = {
     'world-flags': flagsPatch,
@@ -70,10 +71,10 @@
   let viewportTop = $state(0);
   let flagged = $state(readFlags());
   let practiceOnly = $state(false);
-  let longPressCategory = $state<string | undefined>();
-  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  const flaggedIds = $derived(new Set(flagged));
+  let quizOptions = $state<{ categoryId: string; animate: boolean }>();
+  let tilePress: { id: number; x: number; y: number; start: number } | undefined;
   let suppressTileClick = false;
-  let suppressSheetDismiss = false;
 
   $effect(() => {
     const viewport = window.visualViewport;
@@ -82,16 +83,22 @@
     // Safari can pan the visible area as well as shrink it when the keyboard opens.
     const syncViewport = () => {
       if (viewport.scale !== 1) return;
-      viewportHeight = viewport.height;
-      viewportTop = viewport.offsetTop;
+      const typing = document.activeElement instanceof HTMLInputElement;
+      viewportHeight = typing ? viewport.height : undefined;
+      viewportTop = typing ? viewport.offsetTop : 0;
     };
 
+    const onFocusChange = () => queueMicrotask(syncViewport);
     syncViewport();
     viewport.addEventListener('resize', syncViewport);
     viewport.addEventListener('scroll', syncViewport);
+    document.addEventListener('focusin', onFocusChange);
+    document.addEventListener('focusout', onFocusChange);
     return () => {
       viewport.removeEventListener('resize', syncViewport);
       viewport.removeEventListener('scroll', syncViewport);
+      document.removeEventListener('focusin', onFocusChange);
+      document.removeEventListener('focusout', onFocusChange);
     };
   });
 
@@ -109,8 +116,8 @@
     selectedQuiz = categoryId;
     selectedOption = option;
     setup = undefined;
-    questions = chooseQuizQuestions(10, Math.random, categoryId, progress.read(), option,
-      practiceOnly ? new Set(flagged) : undefined);
+    questions = chooseQuizQuestions(10, Math.random, categoryId, practiceOnly ? {} : progress.read(), option,
+      practiceOnly ? flaggedIds : undefined);
     current = 0;
     score = 0;
     finished = questions.length === 0;
@@ -126,32 +133,54 @@
     randomSession = true;
   }
 
-  function startPractice(categoryId: string, option: QuizOption = 'all') {
-    practiceOnly = true;
-    startQuiz(categoryId, option);
-  }
-
-  function beginTilePress(categoryId: string) {
-    clearTimeout(pressTimer);
-    suppressTileClick = false;
-    pressTimer = setTimeout(() => {
-      longPressCategory = categoryId;
-      suppressTileClick = true;
-      suppressSheetDismiss = true;
-    }, 500);
-  }
-
-  function endTilePress() {
-    clearTimeout(pressTimer);
-    pressTimer = undefined;
+  function quizTrigger(categoryId: string) {
+    return {
+      'aria-haspopup': 'dialog' as const,
+      oncontextmenu: (event: MouseEvent) => event.preventDefault(),
+      onpointerdown: (event: PointerEvent) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressTileClick = false;
+        tilePress = { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp };
+      },
+      onpointermove: (event: PointerEvent) => {
+        if (tilePress?.id !== event.pointerId) return;
+        if (Math.hypot(event.clientX - tilePress.x, event.clientY - tilePress.y) > 10) {
+          tilePress = undefined;
+          suppressTileClick = true;
+        }
+      },
+      onpointerleave: () => { tilePress = undefined; },
+      onpointercancel: () => { tilePress = undefined; },
+      onpointerup: (event: PointerEvent) => {
+        if (tilePress?.id !== event.pointerId) return;
+        const held = event.timeStamp - tilePress.start >= 500;
+        tilePress = undefined;
+        if (!held) return;
+        suppressTileClick = true;
+        quizOptions = { categoryId, animate: true };
+      },
+      onkeydown: (event: KeyboardEvent) => {
+        if (event.key !== 'ArrowDown' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        quizOptions = { categoryId, animate: false };
+      },
+      onclick: (event: MouseEvent) => {
+        if (event.detail && suppressTileClick) return;
+        selectTileAction(categoryId, false);
+      },
+    };
   }
 
   function selectTileAction(categoryId: string, practice: boolean) {
-    longPressCategory = undefined;
-    suppressTileClick = false;
-    if (practice) startPractice(categoryId);
-    else if (categoryId.startsWith('random:')) startRandomQuiz(categoryId.slice(7));
-    else void chooseQuiz(categoryId);
+    quizOptions = undefined;
+    practiceOnly = practice;
+    if (categoryId.startsWith('random:')) {
+      startRandomQuiz(categoryId.slice(7) || undefined);
+    } else if (practice) {
+      startQuiz(categoryId);
+    } else {
+      void chooseQuiz(categoryId);
+    }
   }
 
   async function advanceQuestion() {
@@ -256,7 +285,7 @@
         </span>
       </a>
       {#if !started && !setup}
-        <button class="header-random" type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress('random:')} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(); }}>
+        <button class="header-random" type="button" {...quizTrigger('random:')}>
           <span aria-hidden="true">✳</span> Random all
         </button>
       {/if}
@@ -290,14 +319,14 @@
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
             <ul class="quiz-tiles">
               <li>
-                <button class="quiz-tile tile-random" type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress(`random:${group.id}`)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; startRandomQuiz(group.id); }}>
+                <button class="quiz-tile tile-random" type="button" {...quizTrigger(`random:${group.id}`)}>
                   <span class="tile-art"><img src={randomPatch} alt="" /></span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
                 <li>
-                <button class={`quiz-tile tile-${category.id}`} type="button" oncontextmenu={event => event.preventDefault()} onpointerdown={() => beginTilePress(category.id)} onpointerup={endTilePress} onpointerleave={endTilePress} onpointercancel={endTilePress} onclick={() => { if (suppressTileClick) return; void chooseQuiz(category.id); }}>
+                <button class={`quiz-tile tile-${category.id}`} type="button" {...quizTrigger(category.id)}>
                     <span class="tile-art"><img src={categoryArt[category.id]} alt="" /></span>
                     <span class="tile-label">{categoryLabels[category.id]}</span>
                   </button>
@@ -353,12 +382,16 @@
     {:else}
       {#if showTermPrompt}
         {#key question.id}
-          <PresidentialTermPrompt {question} counter={`Question ${current + 1} of ${questions.length}`} />
+          <PresidentialTermPrompt {question} counter={`Question ${current + 1} of ${questions.length}`}
+            flagged={flaggedIds.has(question.id)} onToggleFlag={() => flagged = toggleFlag(question.id)} />
         {/key}
       {:else if question.presidentMode}
         {#key question.id}
           <div class="question-copy">
-            <div class="question-meta"><p class="progress">Question {current + 1} of {questions.length}</p><RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} /></div>
+            <div class="question-meta">
+              <p class="progress">Question {current + 1} of {questions.length}</p>
+              <RevisionFlagButton flagged={flaggedIds.has(question.id)} onclick={() => flagged = toggleFlag(question.id)} />
+            </div>
             <PresidentPrompt {question} />
           </div>
         {/key}
@@ -375,7 +408,10 @@
           {/if}
         </div>
         <div class="question-copy">
-          <div class="question-meta"><p class="progress">Question {current + 1} of {questions.length}</p><RevisionFlagButton flagged={flagged.includes(question.id)} onclick={() => flagged = toggleFlag(question.id)} /></div>
+          <div class="question-meta">
+            <p class="progress">Question {current + 1} of {questions.length}</p>
+            <RevisionFlagButton flagged={flaggedIds.has(question.id)} onclick={() => flagged = toggleFlag(question.id)} />
+          </div>
           <h1 id="prompt">
             {#if question.nzPlaceType && question.nzPlaceIcon}
               <PlaceTypePrompt type={question.nzPlaceType} icon={question.nzPlaceIcon} />
@@ -439,16 +475,15 @@
       </form>
     {/if}
   </article>
-  {#if longPressCategory}
-    {@const categoryId = longPressCategory.startsWith('random:') ? longPressCategory.slice(7) : longPressCategory}
-    <div class="practice-backdrop">
-      <button class="practice-dismiss" aria-label="Close quiz options" onclick={() => { if (suppressSheetDismiss) { suppressSheetDismiss = false; return; } longPressCategory = undefined; }}></button>
-      <dialog class="practice-sheet" open aria-label="Choose quiz mode">
-        <div class="practice-sheet-heading"><h2>{categoryLabels[categoryId] ?? 'Random all'}</h2><button type="button" aria-label="Close" onclick={() => longPressCategory = undefined}>×</button></div>
-        <button class="practice-choice" type="button" onclick={() => selectTileAction(categoryId, false)}><span class="choice-icon">▶</span><span>Start quiz<small>All available questions</small></span></button>
-        <button class="practice-choice" type="button" disabled={!flagged.length} onclick={() => selectTileAction(categoryId, true)}><span class="choice-icon flagged-icon">⚑</span><span>Practise flagged<small>{flagged.length} saved questions</small></span></button>
-      </dialog>
-    </div>
+  {#if quizOptions}
+    {@const { categoryId, animate } = quizOptions}
+    {@const isRandom = categoryId.startsWith('random:')}
+    {@const groupId = isRandom ? categoryId.slice(7) : ''}
+    {@const title = isRandom ? groupId ? `${quizGroups.find(group => group.id === groupId)?.name} random` : 'Random all' : categoryLabels[categoryId]}
+    {@const savedCount = allQuizQuestions.filter(question => flaggedIds.has(question.id) &&
+      (isRandom ? !groupId || question.category.metacategory.id === groupId : question.category.id === categoryId)).length}
+    <RevisionQuizSheet {title} {animate} art={isRandom ? randomPatch : categoryArt[categoryId]} {savedCount}
+      onChoose={practice => selectTileAction(categoryId, practice)} onClose={() => quizOptions = undefined} />
   {/if}
 </main>
 {/if}
@@ -518,18 +553,7 @@
     box-shadow: 0 2px 0 #c39354;
     white-space: nowrap;
   }
-  .question-meta { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; margin-bottom: .45rem; }
-  .practice-backdrop { position: fixed; z-index: 20; inset: 0; display: flex; align-items: flex-end; background: #14281d24; }
-  .practice-dismiss { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; }
-  .practice-sheet { position: relative; inset: auto; width: 100%; max-width: none; max-height: 80vh; margin: 0; box-sizing: border-box; padding: 1.35rem 1rem max(1.4rem, env(safe-area-inset-bottom)); border: 0; border-radius: 1.4rem 1.4rem 0 0; background: #faf8f0; box-shadow: 0 -8px 32px #16271e24; }
-  .practice-sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 .2rem 1.1rem; }
-  .practice-sheet-heading h2 { font: 1.65rem Georgia, serif; }
-  .practice-sheet-heading button { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #e9eae1; font-size: 1.5rem; }
-  .practice-choice { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 4.1rem; margin-top: .6rem; padding: .65rem .8rem; border: 1px solid #263e311f; border-radius: .9rem; background: #fffefb; text-align: left; }
-  .practice-choice small { display: block; margin-top: .15rem; color: #5d6e64; font-weight: 500; }
-  .choice-icon { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: #e2eee4; color: #195444; }
-  .flagged-icon { background: #fbe1d5; color: #9b4539; }
-  .practice-choice:disabled { opacity: .48; }
+  .question-meta { display: flex; align-items: center; justify-content: space-between; min-height: 2rem; gap: .5rem; }
   .quiz-tile, .quiz-tile img, .header-random { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
   .quiz-tile img { pointer-events: none; }
   .daily-button {
@@ -723,7 +747,8 @@
     main.playing {
       position: fixed;
       inset: var(--visible-top) 0 auto;
-      height: var(--visible-height, 100dvh);
+      height: var(--visible-height, 100vh);
+      height: var(--visible-height, 100svh);
       box-sizing: border-box;
       padding: .5rem 0 max(.5rem, env(safe-area-inset-bottom));
       container-type: size;
@@ -759,7 +784,8 @@
     .presidents:has(.term-form) :global(.dial) { --wheel-limit: 66dvh; min-height: 0; }
     .visual-clue { min-height: 0; }
     .visual-clue img { height: 100%; object-fit: cover; }
-    .visual-clue .flag { object-fit: contain; padding: 1rem; }
+    .visual-clue:has(.flag) { position: relative; background: #f2f2ee; }
+    .visual-clue .flag { position: absolute; inset: 0; object-fit: contain; padding: 1rem; }
     .question-copy { padding: 1.25rem; }
     #prompt { margin: .5rem 0 0; overflow-wrap: anywhere; }
     form {

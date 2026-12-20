@@ -93,22 +93,71 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
   }
 });
 
-test('flag buttons use the sketched badge and quiz tiles open revision choices on a hold', async ({ page }) => {
-  await page.goto('./');
-  await page.getByRole('button', { name: 'Capitals' }).click();
-  const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
-  await expect(revisionFlag).toBeVisible();
-  await expect(revisionFlag.locator('svg path.cloth')).toBeVisible();
-  await expect(revisionFlag).toHaveCSS('border-radius', /%/);
-  await revisionFlag.click();
-  await expect(page.getByRole('button', { name: 'Remove revision flag' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: 'Geography quiz home' }).click();
+test.describe('revision controls on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
 
-  const capitalsTile = page.getByRole('button', { name: 'Capitals' });
-  await capitalsTile.dispatchEvent('pointerdown', { pointerType: 'touch' });
-  await page.waitForTimeout(550);
-  await capitalsTile.dispatchEvent('pointerup', { pointerType: 'touch' });
-  await expect(page.getByRole('dialog', { name: 'Choose quiz mode' }).getByRole('button', { name: /Practise flagged/ })).toBeVisible();
+  test('holds open one compact sheet and practise the saved questions', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Capitals' }).tap();
+    const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
+    await expect(revisionFlag.locator('..')).toContainText('Question 1 of 10');
+    const savedPrompt = await page.locator('#prompt').innerText();
+    await revisionFlag.tap();
+    await expect(page.getByRole('button', { name: 'Remove revision flag' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('link', { name: 'Geography quiz home' }).tap();
+
+    const capitalsTile = page.getByRole('button', { name: 'Capitals' });
+    await capitalsTile.scrollIntoViewIfNeeded();
+    const tile = (await capitalsTile.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    expect(await capitalsTile.evaluate(button => button.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true,
+    })))).toBe(false);
+    await page.waitForTimeout(550);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
+    await expect(sheet).toBeVisible();
+    expect((await sheet.boundingBox())!.height).toBeLessThan(240);
+    const practice = sheet.getByRole('button', { name: 'Practise flagged 1 saved', exact: true });
+    await expect(practice).toBeEnabled();
+
+    await page.touchscreen.tap(10, 10);
+    await expect(sheet).toBeHidden();
+    await capitalsTile.press('ArrowDown');
+    await expect(sheet).toBeVisible();
+    await practice.tap();
+    await expect(page.getByText('Question 1 of 1', { exact: true })).toBeVisible();
+    await expect(page.locator('#prompt')).toHaveText(savedPrompt);
+  });
+
+  test('reserves the country flag area while the image loads', async ({ page }) => {
+    let releaseImage!: () => void;
+    const pending = new Promise<void>(resolve => { releaseImage = resolve; });
+    await page.route('https://flagcdn.com/**', async route => {
+      await pending;
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"/>',
+      });
+    });
+
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Flags' }).tap();
+    const image = page.getByRole('img', { name: 'Country flag' });
+    let before;
+    try {
+      before = await image.boundingBox();
+      expect(before!.height).toBeGreaterThan(140);
+      expect(await image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(0);
+    } finally {
+      releaseImage();
+    }
+    await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(640);
+    expect(await image.boundingBox()).toEqual(before);
+  });
 });
 
 test('the flags category shows a flag and accepts a case-insensitive country name', async ({ page }) => {
