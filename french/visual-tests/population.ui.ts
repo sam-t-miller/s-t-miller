@@ -4,6 +4,7 @@ import { progressKey } from '../src/quiz/progress';
 import { allQuizQuestions } from '../src/quiz/questions';
 import { countryCodes } from '../src/quiz/flags';
 import { populations } from '../src/quiz/population/populations';
+import { chooseRandomQuizQuestions } from '../src/quiz/random-questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -138,8 +139,10 @@ for (const mode of ['Random all', 'Geography']) {
     }
 
     const count = mode === 'Geography' ? 1 : 10;
+    const randomQuestions = mode === 'Random all' ? chooseRandomQuizQuestions(count, undefined, () => 0) : [];
     let rankings = 0;
     for (let n = 1; n <= count; n++) {
+      const question = randomQuestions[n - 1];
       await expect(page.getByText(`Question ${n} of ${count}`, { exact: true })).toBeVisible();
       if (await page.getByRole('heading', { name: 'Rank by population' }).isVisible()) {
         rankings++;
@@ -159,6 +162,10 @@ for (const mode of ['Random all', 'Geography']) {
         await page.getByRole('button', { name: 'Reveal year' }).click();
       } else if (await page.getByRole('textbox').isVisible()) {
         await page.getByRole('textbox').press('Enter');
+      } else if (question?.kind === 'typed' && question.question.termRange) {
+        const wheel = page.getByRole('slider', { name: 'Choose the term' });
+        await wheel.press(question.question.termRange[0] === 0 ? 'End' : 'Home');
+        await wheel.locator('.seal').press('Enter');
       } else {
         await page.getByRole('button', { name: 'Ocean, an incorrect answer' }).press('Enter');
       }
