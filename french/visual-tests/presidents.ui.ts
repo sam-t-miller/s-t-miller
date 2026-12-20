@@ -141,10 +141,17 @@ test('History random keeps the presidential term wheel playable', async ({ page,
 
   await firstWheel.press('Home');
   const input = await context.newCDPSession(page);
+  const flick = (await firstWheel.boundingBox())!;
+  // The dial extends beyond the rotating year buttons. Start on that stationary edge
+  // so pointer capture does not depend on where a year is during the Home transition.
+  const startX = flick.x + flick.width - 4;
+  const endX = flick.x + 4;
+  const y = flick.y + flick.height * .35;
+  await expect.poll(() => firstWheel.evaluate((dial, point) =>
+    document.elementFromPoint(point.x, point.y) === dial, { x: startX, y },
+  )).toBe(true);
+  await page.mouse.move(startX, y);
   const time = Date.now() / 1000;
-  const startX = rim.x + rim.width * .88;
-  const endX = rim.x + rim.width * .12;
-  const y = rim.y + rim.height * .45;
   await input.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: startX, y, button: 'left', buttons: 1, clickCount: 1, timestamp: time });
   await input.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: endX, y, buttons: 1, timestamp: time + .016 });
   await input.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: endX, y, button: 'left', clickCount: 1, timestamp: time + .02 });
