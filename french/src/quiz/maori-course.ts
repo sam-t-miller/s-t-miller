@@ -72,8 +72,47 @@ export const maoriChapters: MaoriChapter[] = [
   ]},
 ];
 
-export const maoriAllWords = maoriChapters.flatMap(chapter => chapter.groups.flatMap(group => group.words));
+export type MaoriPasses = Readonly<Record<string, boolean>>;
+export type MaoriProgress = { version: 1; passed: MaoriPasses };
 export const maoriStorageKey = 'quiz.maori.progress.v1';
+
+export function readMaoriProgress(): MaoriProgress | undefined {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(maoriStorageKey) ?? 'null');
+    if (data && typeof data === 'object' && 'version' in data && data.version === 1
+      && 'passed' in data && data.passed && typeof data.passed === 'object' && !Array.isArray(data.passed)) {
+      return data as MaoriProgress;
+    }
+    return { version: 1, passed: {} };
+  } catch {
+    return undefined;
+  }
+}
+
+export function passedMaoriDirection(passed: MaoriPasses, id: string, direction: MaoriDirection): boolean {
+  return passed[`${id}:${direction}`] === true;
+}
+
+function passedBothDirections(passed: MaoriPasses, id: string): boolean {
+  return passedMaoriDirection(passed, id, 'en-mi') && passedMaoriDirection(passed, id, 'mi-en');
+}
+
+export function isMaoriGroupUnlocked(passed: MaoriPasses, chapterIndex: number, groupIndex: number): boolean {
+  const previousChapter = maoriChapters[chapterIndex - 1];
+  if (previousChapter && (
+    !previousChapter.groups.every(group => passedBothDirections(passed, group.id))
+    || !passedBothDirections(passed, `${previousChapter.id}:final`)
+  )) return false;
+
+  const previousGroup = maoriChapters[chapterIndex].groups[groupIndex - 1];
+  return !previousGroup || passedBothDirections(passed, previousGroup.id);
+}
+
+export function unlockedMaoriWords(passed: MaoriPasses): MaoriWord[] {
+  return maoriChapters.flatMap((chapter, chapterIndex) =>
+    chapter.groups.flatMap((group, groupIndex) =>
+      isMaoriGroupUnlocked(passed, chapterIndex, groupIndex) ? group.words : []));
+}
 
 export function normalizeMaoriAnswer(value: string): string {
   return value.normalize('NFC').replace(/[’‘ʼ]/gu, "'").trim().replace(/\s+/gu, ' ').replace(/^[.,!?;:¡¿«»“”"()[\]{}]+|[.,!?;:¡¿«»“”"()[\]{}]+$/gu, '').toLocaleLowerCase('mi');

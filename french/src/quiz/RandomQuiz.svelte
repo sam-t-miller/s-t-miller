@@ -20,7 +20,7 @@
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import PopulationGame from './population/PopulationGame.svelte';
   import TimelineQuiz from './history/TimelineQuiz.svelte';
-  import { gradeMaoriAnswer, maoriAnswerOptions } from './maori-course';
+  import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
   import landscape from './landscape.svg';
   import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from './random-questions';
   import { readFlags, toggleFlag } from './flag-storage';
@@ -35,7 +35,10 @@
   const progress = createQuizProgress();
   let flagged = $state(readFlags());
   function createRound() {
-    return daily ? chooseDailyQuizQuestions() : chooseRandomQuizQuestions(10, groupId, Math.random, practiceOnly ? {} : progress.read(), practiceOnly ? new Set(flagged) : undefined);
+    const maoriPasses = readMaoriProgress()?.passed;
+    if (daily) return chooseDailyQuizQuestions(new Date(), maoriPasses);
+    return chooseRandomQuizQuestions(10, groupId, Math.random, practiceOnly ? {} : progress.read(),
+      practiceOnly ? new Set(flagged) : undefined, maoriPasses);
   }
   const initialQuestions = untrack(createRound);
   let questions = $state.raw(initialQuestions);
