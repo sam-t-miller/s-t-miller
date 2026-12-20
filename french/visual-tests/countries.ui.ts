@@ -159,6 +159,7 @@ for (const { code, offset, underneath } of [
 
 test('Country finder records 18 correct country taps and shows the toast on the tenth', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0.999; });
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   await page.getByRole('link', { name: 'Country finder' }).click();

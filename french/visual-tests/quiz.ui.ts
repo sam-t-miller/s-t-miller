@@ -388,6 +388,7 @@ test('the tenth correct answer in a quiz shows one passive toast', async ({ page
 
 test('Flags keeps 18 first-try answers and shows the toast on the tenth', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   await page.getByRole('button', { name: 'Flags', exact: true }).click();

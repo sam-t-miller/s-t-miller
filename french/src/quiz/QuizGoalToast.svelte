@@ -69,7 +69,7 @@
     align-items: center;
     justify-content: center;
     gap: .65rem;
-    width: min(14.4rem, 100%);
+    width: min(15.625rem, 100%);
     padding: .44rem .94rem .44rem .5rem;
     border: 1px solid #c9d2c6;
     border-radius: 1rem;
