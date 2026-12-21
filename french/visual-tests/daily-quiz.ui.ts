@@ -32,7 +32,8 @@ async function answer(page: Page, question: RandomQuizQuestion, miss = false) {
   }
   if (question.kind === 'history' || (question.kind === 'typed' && question.question.termRange)) {
     if (question.kind === 'history' && miss) {
-      await page.getByRole('button', { name: 'Reveal year' }).click();
+      await page.getByRole('combobox', { name: 'Jump to year' }).selectOption(String(question.year === 1800 ? 1801 : question.year - 1));
+      await page.getByRole('button', { name: 'Check year' }).click();
       return;
     }
     const slider = page.getByRole('slider');

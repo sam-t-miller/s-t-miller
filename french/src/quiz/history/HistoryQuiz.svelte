@@ -53,9 +53,9 @@
     };
   });
 
-  async function reveal(value?: number) {
+  async function reveal() {
     if (revealed) return;
-    guess = value;
+    guess = year;
     const correct = guess === question.year;
     revealed = true;
     if (quizStep) {
@@ -73,7 +73,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void reveal(event.submitter?.getAttribute('value') === 'reveal' ? undefined : year);
+    void reveal();
   }
 
   async function advance() {
@@ -151,7 +151,6 @@
             <BalloonYearPicker bind:year bind:surface />
             <div class="year-actions">
               <button type="submit">Check year</button>
-              {#if quizStep}<button class="reveal" type="submit" value="reveal">Reveal year</button>{/if}
             </div>
           </form>
         {/if}
@@ -294,9 +293,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
     button:not(.headline):hover { background: #183f34; }
-    button.reveal:not(.headline):hover { background: #fff1d4; }
   }
-  button.reveal { background: #fffdf4; color: #253d38; }
   button:not(.headline):active { box-shadow: none; transform: translateY(2px); }
   :focus-visible { outline: 3px solid #ba512c; outline-offset: 3px; }
   p { margin: 0; font-size: 1.04rem; }
