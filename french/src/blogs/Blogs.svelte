@@ -3,7 +3,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
-  import { dateLabel, feedText, message, request, type Article, type Library } from './reader';
+  import { dateLabel, feedText, importFeed, message, ReaderError, request, type Article, type Library } from './reader';
 
   let library = $state<Library>({ feeds: [], articles: [] });
   let loaded = $state(false);
@@ -38,6 +38,7 @@
   let removing = $state(false);
   let url = $state('');
   let formError = $state('');
+  let challengedUrl = $state('');
   let scroll = 0;
 
   function choose(id: string) {
@@ -70,7 +71,7 @@
           while (due.length) {
             const feed = due.shift()!;
             try {
-              await request({ action: 'refresh', id: feed.id });
+              await importFeed({ action: 'refresh', id: feed.id });
             } catch {
               failures.push(feed.title);
             }
@@ -89,20 +90,21 @@
 
   function openForm(remove = false) {
     removing = remove;
-    formError = url = '';
+    formError = url = challengedUrl = '';
     dialog.showModal();
     tick().then(() => dialog.querySelector('input')?.focus());
   }
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(allowSyndication = false) {
     if (busy) return;
+    const feedUrl = url.trim();
+    if (!allowSyndication) challengedUrl = '';
     busy = true;
     formError = '';
     try {
-      const result = await request<{ id?: string }>(removing
-        ? { action: 'remove', id: feedId }
-        : { action: 'subscribe', url: url.trim() });
+      const result = removing
+        ? await request<{ id?: string }>({ action: 'remove', id: feedId })
+        : await importFeed({ action: 'subscribe', url: feedUrl, allow_syndication: allowSyndication });
       dialog.close();
       choose(result.id ?? '');
       error = '';
@@ -113,6 +115,7 @@
       }
     } catch (cause) {
       formError = message(cause);
+      if (cause instanceof ReaderError && cause.code === 'feed_challenge') challengedUrl = feedUrl;
     } finally {
       busy = false;
     }
@@ -306,15 +309,19 @@
 </main>
 
 <dialog bind:this={dialog} aria-labelledby="form-title" oncancel={event => { if (busy) event.preventDefault(); }}>
-  <form onsubmit={submit}>
+  <form onsubmit={event => { event.preventDefault(); void save(); }}>
     <h2 id="form-title">{removing ? 'Remove feed?' : 'Add a feed'}</h2>
     {#if removing}
       <p>Remove {selected?.title} and its saved articles from all your devices?</p>
     {:else}
       <label for="url">RSS or Atom feed URL</label>
-      <input id="url" type="url" required maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
+      <input id="url" type="url" required readonly={busy} maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
     {/if}
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+    {#if !removing && challengedUrl && url.trim() === challengedUrl}
+      <p id="syndication-help" class="feed-help">For public feeds, RSS2JSON can supply the feed when the publisher challenges direct requests. RSS2JSON will receive this feed URL.</p>
+      <button class="feed-alternative" type="button" disabled={busy} aria-describedby="syndication-help" onclick={() => save(true)}>Add via RSS2JSON</button>
+    {/if}
     <div class="actions">
       <button type="button" disabled={busy} onclick={() => dialog.close()}>Cancel</button>
       <button class="primary" disabled={busy}>{busy ? 'Saving…' : removing ? 'Remove' : 'Add feed'}</button>

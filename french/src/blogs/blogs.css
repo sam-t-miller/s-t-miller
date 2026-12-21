@@ -130,6 +130,8 @@ dialog::backdrop { background: #23241e66; }
 dialog h2 { font-size: 2rem; margin-bottom: 1.5rem; }
 label { font-size: .9rem; font-weight: 600; }
 input { display: block; width: 100%; border: 1px solid #b3ada2; border-radius: .5rem; padding: .65rem; margin: .45rem 0; }
+.feed-help { margin: .8rem 0 0; font-size: .9rem; color: var(--muted); }
+.feed-alternative { color: var(--accent); text-decoration: underline; }
 .actions { justify-content: end; margin-top: 1.5rem; }
 .error { padding: .8rem; margin: 1rem 0; color: #922d14; background: var(--soft); border-radius: .5rem; }
 

@@ -24,7 +24,11 @@ pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
-    Subscribe { url: String },
+    Subscribe {
+        url: String,
+        #[serde(default)]
+        allow_syndication: bool,
+    },
     Refresh { id: String },
     Remove { id: String },
     Read { id: String, read: bool },
@@ -52,6 +56,7 @@ struct Article {
 #[derive(Deserialize)]
 struct Address {
     url: String,
+    allow_syndication: i64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -70,7 +75,8 @@ fn missing() -> Result<Response> {
 impl Board {
     pub(super) async fn blogs_request(&self, req: &mut Request) -> Result<Response> {
         self.sql.exec("CREATE TABLE IF NOT EXISTS feeds (
-            id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, updated INTEGER NOT NULL
+            id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, updated INTEGER NOT NULL,
+            allow_syndication INTEGER NOT NULL DEFAULT 0
         )", None)?;
         self.sql.exec(
             "CREATE TABLE IF NOT EXISTS articles (
@@ -90,6 +96,19 @@ impl Board {
         #[derive(Deserialize)]
         struct Column {
             name: String,
+        }
+        let feed_columns: Vec<Column> = self
+            .sql
+            .exec("PRAGMA table_info(feeds)", None)?
+            .to_array()?;
+        if !feed_columns
+            .iter()
+            .any(|column| column.name == "allow_syndication")
+        {
+            self.sql.exec(
+                "ALTER TABLE feeds ADD COLUMN allow_syndication INTEGER NOT NULL DEFAULT 0",
+                None,
+            )?;
         }
         let columns: Vec<Column> = self
             .sql
@@ -139,6 +158,9 @@ impl Board {
             }
             return missing();
         }
+        if req.method() == Method::Post && path == "/kanban/api/blogs/syndicated" {
+            return self.import_syndicated(req).await;
+        }
         if path != PATH || req.method() != Method::Post {
             return missing();
         }
@@ -163,47 +185,108 @@ impl Board {
                 self.sql
                     .exec("DELETE FROM feeds WHERE id=?", Some(vec![id.into()]))?;
             }
-            Action::Subscribe { url } => {
+            Action::Subscribe {
+                url,
+                allow_syndication,
+            } => {
                 let Some(mut url) = Url::parse(url.trim()).ok().filter(feed::valid_url) else {
                     return api_error(400, "invalid_url", "Use a public HTTPS feed URL.");
                 };
                 url.set_fragment(None);
-                return self.import(new_id()?, url, true).await;
+                return self.import(new_id()?, url, true, allow_syndication).await;
             }
             Action::Refresh { id } => {
                 let mut rows: Vec<Address> = self
                     .sql
                     .exec(
-                        "SELECT url FROM feeds WHERE id=?",
+                        "SELECT url,allow_syndication FROM feeds WHERE id=?",
                         Some(vec![id.clone().into()]),
                     )?
                     .to_array()?;
-                let Some(url) = rows.pop().and_then(|row| Url::parse(&row.url).ok()) else {
+                let Some(address) = rows.pop() else {
                     return missing();
                 };
-                return self.import(id, url, false).await;
+                let Ok(url) = Url::parse(&address.url) else {
+                    return missing();
+                };
+                return self.import(id, url, false, address.allow_syndication != 0).await;
             }
         }
         no_store(Response::from_json(&serde_json::json!({ "ok": true }))?)
     }
 
-    async fn import(&self, id: String, url: Url, subscribe: bool) -> Result<Response> {
-        let feed = match feed::fetch(url.clone()).await {
+    async fn import_syndicated(&self, req: &mut Request) -> Result<Response> {
+        let Some(url) = req.headers().get("X-Feed-Url")?
+            .and_then(|value| Url::parse(&value).ok())
+            .filter(|url| feed::valid_url(url) && url.fragment().is_none())
+        else {
+            return api_error(400, "invalid_url", "Use a public HTTPS feed URL.");
+        };
+        let refresh_id = req.headers().get("X-Feed-Id")?;
+        let feed = match feed::read_feed(req.stream(), &url).await {
             Ok(feed) => feed,
             Err(message) => return api_error(422, "feed_error", message),
         };
+        let custom_url = !feed::public_endpoint(&url);
+        match refresh_id {
+            Some(id) => self.save_feed(id, url, false, false, feed),
+            None => self.save_feed(new_id()?, url, true, custom_url, feed),
+        }
+    }
+
+    async fn import(
+        &self,
+        id: String,
+        url: Url,
+        subscribe: bool,
+        allow_syndication: bool,
+    ) -> Result<Response> {
+        let feed = match feed::fetch(url.clone(), allow_syndication).await {
+            Ok(feed) => feed,
+            Err(error) => {
+                let (code, message) = match error {
+                    feed::FetchError::Challenge => (
+                        "feed_challenge",
+                        "The publisher requires browser verification for this feed.",
+                    ),
+                    feed::FetchError::Syndication => {
+                        // The browser can request the same Atom feed over CORS
+                        // when the service is unavailable from the Worker.
+                        let response = Response::from_json(&serde_json::json!({
+                            "error": "syndication_error",
+                            "message": "Couldn’t load this feed. Try again later.",
+                            "feed_url": url.as_str(),
+                        }))?;
+                        return no_store(response.with_status(422));
+                    }
+                    feed::FetchError::Publisher(message) => ("feed_error", message),
+                };
+                return api_error(422, code, message);
+            }
+        };
+        self.save_feed(id, url, subscribe, allow_syndication, feed)
+    }
+
+    fn save_feed(
+        &self,
+        id: String,
+        url: Url,
+        subscribe: bool,
+        allow_syndication: bool,
+        feed: feed::Feed,
+    ) -> Result<Response> {
         self.transaction_sync(move |reader| {
             // The subscription may have changed while the publisher was responding.
             if subscribe {
                 if reader.sql.exec(
-                    "INSERT OR IGNORE INTO feeds(id,url,title,updated) VALUES(?,?,?,?)",
-                    Some(vec![id.clone().into(), url.to_string().into(), feed.title.into(), now_ms().into()])
+                    "INSERT OR IGNORE INTO feeds(id,url,title,updated,allow_syndication) VALUES(?,?,?,?,?)",
+                    Some(vec![id.clone().into(), url.to_string().into(), feed.title.into(), now_ms().into(), i64::from(allow_syndication).into()])
                 )?.rows_written() == 0 {
                     return api_error(409, "duplicate", "You already follow this feed.");
                 }
             } else if reader.sql.exec(
-                "UPDATE feeds SET title=?,updated=? WHERE id=?",
-                Some(vec![feed.title.into(), now_ms().into(), id.clone().into()])
+                "UPDATE feeds SET title=?,updated=? WHERE id=? AND url=?",
+                Some(vec![feed.title.into(), now_ms().into(), id.clone().into(), url.to_string().into()])
             )?.rows_written() == 0 {
                 return missing();
             }

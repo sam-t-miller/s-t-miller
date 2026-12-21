@@ -3,6 +3,77 @@ import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
 
+test('one tap adds and refreshes a public feed when Worker syndication fails', async ({ page }) => {
+  const publisher = 'https://publisher.example/feed.xml';
+  const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };
+  const uploads: (string | undefined)[] = [];
+  const atom = '<feed><title>Daily publication</title></feed>';
+  await page.route('https://api.rss2json.com/**', async route => {
+    const request = route.request();
+    expect(new URL(request.url()).searchParams.get('rss_url')).toBe(publisher);
+    expect(request.headers().referer).toBeUndefined();
+    await route.fulfill({ contentType: 'application/atom+xml', body: atom });
+  });
+  await page.route('**/kanban/api/blogs**', async route => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: { feeds: uploads.length ? [feed] : [], articles: [] } });
+    }
+    if (req.url().endsWith('/syndicated')) {
+      expect(req.headers()['x-feed-url']).toBe(publisher);
+      expect(req.postData()).toBe(atom);
+      uploads.push(req.headers()['x-feed-id']);
+      return route.fulfill({ json: { id: feed.id } });
+    }
+    return route.fulfill({ status: 422, json: { error: 'syndication_error', feed_url: publisher } });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add your first feed' }).click();
+  await page.getByLabel('RSS or Atom feed URL').fill(publisher);
+  await page.getByRole('dialog').getByRole('button', { name: 'Add feed' }).click();
+  await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh feeds' }).click();
+  await expect.poll(() => uploads).toEqual([undefined, feed.id]);
+  await expect(page.getByRole('alert')).toBeHidden();
+});
+
+test('opt in to syndication for a custom URL after a browser challenge', async ({ page }) => {
+  const publisher = 'https://publisher.example/feed.xml?edition=daily';
+  const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };
+  const submitted: { url: string; allow_syndication: boolean }[] = [];
+  await page.route('**/kanban/api/blogs', async route => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: { feeds: submitted.length === 2 ? [feed] : [], articles: [] } });
+    }
+    const data = req.postDataJSON();
+    submitted.push({ url: data.url, allow_syndication: data.allow_syndication });
+    if (!data.allow_syndication) {
+      return route.fulfill({ status: 422, json: {
+        error: 'feed_challenge', message: 'The publisher requires browser verification for this feed.',
+      } });
+    }
+    return route.fulfill({ json: { id: feed.id } });
+  });
+
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add your first feed' }).click();
+  const field = page.getByLabel('RSS or Atom feed URL');
+  const alternative = page.getByRole('button', { name: 'Add via RSS2JSON' });
+  await field.fill(publisher);
+  await expect(alternative).toBeHidden();
+  await field.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('The publisher requires browser verification for this feed.');
+  await expect(alternative).toBeVisible();
+  await field.fill('https://another-publisher.example/feed.xml');
+  await expect(alternative).toBeHidden();
+  await field.fill(publisher);
+  expect(submitted).toEqual([{ url: publisher, allow_syndication: false }]);
+  await alternative.click();
+  await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
+  expect(submitted[1]).toEqual({ url: publisher, allow_syndication: true });
+});
+
 for (const width of [390, 1200]) {
   test('read, filter and manage a private feed at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

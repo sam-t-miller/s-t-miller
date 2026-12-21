@@ -2,12 +2,28 @@ import assert from 'node:assert/strict';
 
 export const reader = '/kanban/api/blogs';
 const rss = 'https://publisher.example/feed';
+const challengedRss = 'https://another-publisher.example/feed.xml?edition=daily';
+const publicRss = 'https://public.example/feed.xml';
 let offline = false;
 let unlocked = false;
+let syndicationOffline = false;
+let syndicationRequests = 0;
 
 export async function publisher(request) {
   assert.equal(request.headers.get('cookie'), null);
   assert.equal(request.headers.get('authorization'), null);
+  const url = new URL(request.url);
+  if (url.origin === 'https://api.rss2json.com') {
+    assert.equal(url.pathname, '/v1/api.json');
+    assert.ok([publicRss, challengedRss].includes(url.searchParams.get('rss_url')));
+    assert.equal(url.searchParams.get('format'), 'xml');
+    syndicationRequests++;
+    if (syndicationOffline) return new Response(null, { status: 503 });
+    return new Response(`<feed xmlns="http://www.w3.org/2005/Atom"><title>Edition</title>
+      <entry><id>story-1</id><title>Original story</title><link href="/stories/one"/>
+      <published>2026-12-01T08:00:00Z</published><content type="html">&lt;p&gt;From the original feed.&lt;/p&gt;</content>
+      </entry></feed>`);
+  }
   switch (request.url) {
     case rss:
       if (offline) return new Response(null, { status: 503 });
@@ -42,6 +58,11 @@ export async function publisher(request) {
       </feed>`);
     case 'https://publisher.example/redirect':
       return Response.redirect('https://127.0.0.1/private');
+    case 'https://publisher.example/denied':
+      return new Response(null, { status: 403 });
+    case publicRss:
+    case challengedRss:
+      return new Response('<html/>', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
     default:
       return new Response('<html/>');
   }
@@ -58,6 +79,13 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   }
   await subscribe('https://publisher.example/redirect', 422);
   await subscribe('https://publisher.example/', 422);
+  const denied = await subscribe('https://publisher.example/denied', 422);
+  assert.equal(denied.message, 'The publisher denied access to this feed.');
+  await write({ action: 'subscribe', url: 'https://publisher.example/denied', allow_syndication: true }, 422);
+  const challenge = await subscribe(challengedRss, 422);
+  assert.equal(challenge.error, 'feed_challenge');
+  assert.equal(syndicationRequests, 0);
+  assert.deepEqual(await list(), { feeds: [], articles: [] });
   const { id } = await subscribe(rss);
   await subscribe(rss + '#fragment', 409);
   await subscribe('https://publisher.example/atom');
@@ -96,6 +124,45 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   const changed = (await list()).articles.find(item => item.id === update.id);
   assert.equal(changed.paid, 0);
   assert.equal(changed.read, 1);
+
+  const { id: syndicated } = await write({ action: 'subscribe', url: challengedRss + '#feed', allow_syndication: true });
+  const imported = (await list()).articles.find(item => item.feed === syndicated);
+  assert.equal(imported.title, 'Original story');
+  assert.equal(imported.link, 'https://another-publisher.example/stories/one');
+  assert.equal(imported.preview, '<p>From the original feed.</p>');
+  await write({ action: 'read', id: imported.id, read: true });
+  await write({ action: 'refresh', id: syndicated });
+  assert.equal(syndicationRequests, 2);
+  syndicationOffline = true;
+  const unavailable = await write({ action: 'refresh', id: syndicated }, 422);
+  assert.equal(unavailable.error, 'syndication_error');
+  const saved = (await list()).articles.filter(item => item.feed === syndicated);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].read, 1);
+  const fallback = await subscribe(publicRss + '#fragment', 422);
+  assert.equal(fallback.error, 'syndication_error');
+  assert.equal(fallback.feed_url, publicRss);
+  const upload = (url, body, status, id) => requireStatus(status, reader + '/syndicated', {
+    method: 'POST', body, headers: {
+      ...ownerWrite('POST', {}).headers, 'Content-Type': 'application/atom+xml',
+      'X-Feed-Url': url, ...(id && { 'X-Feed-Id': id }),
+    },
+  });
+  const atom = '<feed><title>Public</title><entry><id>1</id><link href="/one"/></entry></feed>';
+  await upload('https://127.0.0.1/feed', atom, 400);
+  await upload(publicRss, '<html/>', 422);
+  const browserFeed = await upload(publicRss, atom, 200);
+  await upload(publicRss, atom, 409);
+  await upload(publicRss, atom, 404, syndicated);
+  await upload(publicRss, atom, 200, browserFeed.id);
+  const browserPosts = (await list()).articles.filter(item => item.feed === browserFeed.id);
+  assert.equal(browserPosts.length, 1);
+  assert.equal(browserPosts[0].link, 'https://public.example/one');
+  await write({ action: 'remove', id: browserFeed.id });
+  await upload(publicRss, atom, 404, browserFeed.id);
+  syndicationOffline = false;
+  await subscribe(publicRss);
+  console.log('PASS: browser challenges, opt-in syndication, refresh and retained read state.');
   console.log('PASS: paid previews, public articles, access metadata and unlocking on refresh.');
   console.log('PASS: owner RSS and Atom subscriptions, refresh, chronology, read status and removal.');
 }
