@@ -4,6 +4,7 @@
   import { activityQuizzes } from './activity-quizzes';
   import StreakFlame from './StreakFlame.svelte';
   import { dailyLength } from './random-questions';
+  import dailyPatch from './patches/daily.svg';
 
   let { days, today, unavailable }: {
     days: ReadonlyMap<string, ActivityDay>; today: string; unavailable: boolean;
@@ -53,7 +54,8 @@
   }
 
   function patchFor(date: string, index: number) {
-    if (filter !== 'all' && filter !== 'daily') return activityQuizzes[filter];
+    if (filter === 'daily') return { art: dailyPatch, color: '#f6e7bf' };
+    if (filter !== 'all') return activityQuizzes[filter];
     const available = quizIds.filter(id => correctCount(days.get(date), id) > 0);
     const patches = available.length ? available : quizIds;
     return activityQuizzes[patches[index % patches.length]];
@@ -154,7 +156,7 @@
     {/each}
   </div>
   <p class="goal">{filter === 'daily'
-    ? `Finish the ${dailyLength}-question first pass to earn a patch.`
+    ? `Finish the ${dailyLength}-question first pass to earn the Daily quiz badge.`
     : `Earn a patch on days with ${dailyGoal} or more correct answers.`}</p>
   <div class="details" aria-live="polite">
     <div class="heading">
@@ -164,8 +166,8 @@
     {#if filter !== 'daily'}
       <p>Direct {counts.direct} <span aria-hidden="true">·</span> Random {counts.random} <span aria-hidden="true">·</span> Daily {counts.daily}</p>
     {/if}
-    {#if day?.dailyComplete && filter !== 'daily'}
-      <p class="completed">Daily quiz complete</p>
+    {#if day?.dailyComplete}
+      <p class="daily-badge"><img src={dailyPatch} alt="" />Daily quiz complete</p>
     {/if}
     {#if filter === 'all' && selectedCount}
       <details>
@@ -244,7 +246,12 @@
   .details h3 { font: 700 .96rem system-ui, sans-serif; }
   .total { border-radius: .45rem; padding: .2rem .45rem; background: #edf2e9; font-size: .75rem; font-weight: 700; }
   .details p { margin: .35rem 0; }
-  .details .completed { font-weight: 700; color: #185445; }
+  .daily-badge {
+    display: inline-flex; align-items: center; gap: .45rem; min-height: 2.5rem;
+    border: 1px solid #d8c28e; border-radius: 1.5rem; padding: .3rem .8rem .3rem .35rem;
+    background: #fff8e7; color: #654a1e; font-weight: 750;
+  }
+  .daily-badge img { width: 1.8rem; height: 1.8rem; border-radius: 50%; }
   details { font-size: .82rem; }
   summary { cursor: pointer; width: fit-content; min-height: 36px; align-content: center; font-weight: 700; }
   ul { list-style: none; padding: 0; margin: 0; }
