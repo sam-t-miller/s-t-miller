@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recordQuizActivity } from './activity-storage';
+  import { submitQuizAnswer } from './quiz-submission';
   import { untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -66,7 +66,7 @@
     if (quizStep) quizStep.onAttempt(target, correct);
     else {
       progress.record(finderId(target), correct);
-      if (correct) recordQuizActivity('country-finder', 'direct');
+      submitQuizAnswer('direct', ['country-finder', correct]);
     }
     if (!correct) {
       miss = { code, x, y };

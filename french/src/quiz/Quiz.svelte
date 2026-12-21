@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { readActivity, recordQuizActivity, subscribeToActivity } from './activity-storage';
+  import { submitQuizAnswer } from './quiz-submission';
+  import { readActivity, subscribeToActivity } from './activity-storage';
   import { currentStreak, localDate, type ActivityDay, type QuizId } from './activity';
-  import { activityQuizzes } from './activity-quizzes';
+  import { activityQuizzes, standaloneQuizzes } from './activity-quizzes';
   import QuizActivity from './QuizActivity.svelte';
   import StreakFlame from './StreakFlame.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
@@ -36,6 +37,7 @@
   onMount(() => {
     let active = true;
     let latestRead = 0;
+    let visible = new AbortController();
     let midnight: ReturnType<typeof setTimeout>;
 
     async function refresh() {
@@ -44,25 +46,35 @@
       clearTimeout(midnight);
       const now = new Date();
       const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      midnight = setTimeout(refresh, nextDay.getTime() - now.getTime());
-      const result = await readActivity();
-      if (!active || read !== latestRead) return;
+      midnight = setTimeout(refreshWhenVisible, nextDay.getTime() - now.getTime());
+      const result = await readActivity(visible.signal);
+      if (!active || !result || read !== latestRead) return;
       activity = result.days;
       activityUnavailable = result.unavailable;
     }
 
-    const unsubscribe = subscribeToActivity(refresh);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    void refresh();
+    function refreshWhenVisible() {
+      if (document.visibilityState !== 'visible') {
+        visible.abort();
+        return;
+      }
+      if (visible.signal.aborted) visible = new AbortController();
+      void refresh();
+    }
+
+    const unsubscribe = subscribeToActivity(refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
+    window.addEventListener('pageshow', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    refreshWhenVisible();
     return () => {
       active = false;
+      visible.abort();
       clearTimeout(midnight);
       unsubscribe();
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refreshWhenVisible);
+      window.removeEventListener('pageshow', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   });
 
@@ -248,7 +260,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
-      if (correct) recordQuizActivity(question.category.id, 'direct');
+      submitQuizAnswer('direct', [question.category.id, correct]);
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -266,7 +278,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
-      if (correct) recordQuizActivity(question.category.id, 'direct');
+      submitQuizAnswer('direct', [question.category.id, correct]);
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -280,7 +292,7 @@
     if (!attempted) {
       attempted = true;
       progress.record(question.id, correct);
-      if (correct) recordQuizActivity(question.category.id, 'direct');
+      submitQuizAnswer('direct', [question.category.id, correct]);
     }
     if (correct) score++;
     logger.info('quiz', 'graded', { questionId: question.id, correct });
@@ -381,45 +393,17 @@
                   </button>
                 </li>
               {/each}
-              {#if group.id === 'geography'}
+              {#each standaloneQuizzes.filter(quiz => quiz.group === group.id) as quiz (quiz.id)}
                 <li>
-                  <a class="quiz-tile tile-country-finder" class:tile-highlighted={highlightedQuiz === 'country-finder'} href="/quiz/countries.html" {...quizTrigger('country-finder', () => {})}>
-                    <span class="tile-art"><img src={activityQuizzes['country-finder'].art} alt="" /></span>
-                    <StreakFlame {...currentStreak(activity, today, 'country-finder')} badge />
-                    <span class="tile-label">{activityQuizzes['country-finder'].label}</span>
+                  <a class={`quiz-tile ${quiz.tile}`} class:tile-highlighted={highlightedQuiz === quiz.id}
+                    style:--tile-bg={'edge' in quiz ? quiz.color : undefined} style:--tile-edge={'edge' in quiz ? quiz.edge : undefined}
+                    href={quiz.href} {...quizTrigger(quiz.id, () => {})}>
+                    <span class="tile-art"><img src={quiz.art} alt="" /></span>
+                    <StreakFlame {...currentStreak(activity, today, quiz.id)} badge />
+                    <span class="tile-label">{quiz.label}</span>
                   </a>
                 </li>
-                <li>
-                  <a class="quiz-tile tile-population" class:tile-highlighted={highlightedQuiz === 'population'} href="/quiz/population.html" {...quizTrigger('population', () => {})}>
-                    <span class="tile-art"><img src={activityQuizzes['population'].art} alt="" /></span>
-                    <StreakFlame {...currentStreak(activity, today, 'population')} badge />
-                    <span class="tile-label">{activityQuizzes['population'].label}</span>
-                  </a>
-                </li>
-              {:else if group.id === 'history'}
-                <li>
-                  <a class="quiz-tile tile-history-headlines" class:tile-highlighted={highlightedQuiz === 'headlines'} href="/quiz/history.html" {...quizTrigger('headlines', () => {})}>
-                    <span class="tile-art"><img src={activityQuizzes['headlines'].art} alt="" /></span>
-                    <StreakFlame {...currentStreak(activity, today, 'headlines')} badge />
-                    <span class="tile-label">{activityQuizzes['headlines'].label}</span>
-                  </a>
-                </li>
-                <li>
-                  <a class="quiz-tile tile-history-timeline" class:tile-highlighted={highlightedQuiz === 'timeline'} href="/quiz/timeline.html" {...quizTrigger('timeline', () => {})}>
-                    <span class="tile-art"><img src={activityQuizzes['timeline'].art} alt="" /></span>
-                    <StreakFlame {...currentStreak(activity, today, 'timeline')} badge />
-                    <span class="tile-label">{activityQuizzes['timeline'].label}</span>
-                  </a>
-                </li>
-              {:else if group.id === 'languages'}
-                <li>
-                  <a class="quiz-tile tile-maori" class:tile-highlighted={highlightedQuiz === 'maori'} href="/quiz/maori.html" {...quizTrigger('maori', () => {})}>
-                    <span class="tile-art"><img src={activityQuizzes['maori'].art} alt="" /></span>
-                    <StreakFlame {...currentStreak(activity, today, 'maori')} badge />
-                    <span class="tile-label">{activityQuizzes['maori'].label}</span>
-                  </a>
-                </li>
-              {/if}
+              {/each}
             </ul>
           </section>
         {/each}
@@ -721,11 +705,7 @@
   .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; }
   .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
   .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
-  .tile-country-finder { --tile-bg: #dcebea; --tile-edge: #789995; }
   .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
-  .tile-population { --tile-bg: #fae9c9; --tile-edge: #bb945a; }
-  .tile-history-headlines { --tile-bg: #efe6cf; --tile-edge: #9b8652; }
-  .tile-history-timeline { --tile-bg: #e4e9d8; --tile-edge: #829071; }
   .tile-art {
     position: relative;
     display: grid;
