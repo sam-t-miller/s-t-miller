@@ -2,7 +2,7 @@ import { presidents, type PresidentMode } from './history/president-questions';
 import { chooseHistoryQuestions, historyId, type HistoryQuestion } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
 import { countryFinderQuestionIds, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
-import { unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
+import { maoriQuestionId, unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
@@ -26,7 +26,7 @@ export function randomQuestionIds(question: RandomQuizQuestion): string[] {
     case 'country-finder': return countryFinderQuestionIds(question);
     case 'population': return question.countries.map(country => country.code);
     case 'timeline': return question.events.map(event => String(event.year));
-    case 'maori': return [`maori-${question.word.id}`];
+    case 'maori': return [maoriQuestionId(question.word, question.direction)];
     case 'history': return [historyId(question.year)];
   }
 }

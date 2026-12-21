@@ -1,6 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import { appError, type AppError } from '../shared/app-error';
 import { logger } from '../shared/logger';
+import { recordRecentAnswer } from './answer-history';
 import { attemptLimit, progressKey, type Attempts } from './progress';
 
 function load(): Result<Attempts, AppError> {
@@ -49,6 +50,7 @@ export function createQuizProgress() {
     if (inMemory) return;
     try {
       localStorage.setItem(progressKey, JSON.stringify(attempts));
+      recordRecentAnswer(id, correct);
     } catch {
       useMemory(appError('STORAGE_UNAVAILABLE', 'Cannot save quiz progress'));
     }

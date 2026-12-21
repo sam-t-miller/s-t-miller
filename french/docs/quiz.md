@@ -18,6 +18,20 @@ Choose a category or a random mix to start a round of up to ten questions.
 Refreshing ends the current round but keeps past attempts. The quiz runs in
 the browser with bundled answers.
 
+## Offline use
+
+The quiz downloads its pages, question data, maps, illustrations, fonts, and
+flags after the first online visit. The home page shows when the download is
+ready. Once it is ready, all quiz types can be opened and played without a
+connection, including after closing and reopening the browser. The first
+download needs to finish while online.
+You can also add the quiz to your phone's home screen from the browser menu.
+
+Answers, question history, lesson unlocks, revision flags, and the activity
+calendar are saved locally in the browser. They continue to update offline.
+New quiz files download in the background on a later online visit. An
+incomplete download leaves the last complete offline version available.
+
 Choose **Daily quiz** for 30 shuffled questions with at least two from each
 category. The selection follows the browser's local date and includes previously
 mastered questions. After the first pass, you can retry each missed question once

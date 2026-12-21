@@ -3,6 +3,7 @@
   export interface OrderingQuizStep {
     counter: string;
     nextLabel: string;
+    recordAnswers?: boolean;
     onAnswer: (result: RankingResult) => void;
     onNext: (correct: boolean) => void;
   }
