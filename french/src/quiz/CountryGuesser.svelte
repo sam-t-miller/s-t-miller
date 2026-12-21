@@ -177,9 +177,9 @@
           </g>
         {/each}
         {#if miss && target}
-          <g class="answer-mark" transform="translate({target.center[0]} {target.center[1]})" aria-label="Correct country: {countryNames[target.code]}">
-            <circle r="25" />
-            <circle r="25" class="ring" />
+          <g class="answer-mark" transform="translate({target.answerCircle.center[0]} {target.answerCircle.center[1]})" aria-label="Correct country: {countryNames[target.code]}">
+            <circle r={target.answerCircle.radius} />
+            <circle r={target.answerCircle.radius} class="ring" />
           </g>
         {/if}
         {#if miss}
