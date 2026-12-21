@@ -42,10 +42,6 @@
     return Math.min(correctCount(activity.get(today), quiz), dailyGoal);
   }
 
-  function progressStyle(quiz: QuizId) {
-    return `${dailyProgress(quiz) / dailyGoal * 100}%`;
-  }
-
   onMount(() => {
     let active = true;
     let latestRead = 0;
@@ -419,33 +415,34 @@
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
+                {@const progress = dailyProgress(category.id)}
                 <li>
-                <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id} type="button" {...quizTrigger(category.id)}>
-                    <span class="tile-progress" class:goal-met={dailyProgress(category.id) >= dailyGoal}
-                      role="progressbar" aria-label={`${activityQuizzes[category.id].label} correct today`}
-                      aria-valuemin="0" aria-valuemax={dailyGoal} aria-valuenow={dailyProgress(category.id)}
-                      style:--progress={progressStyle(category.id)}>
+                  <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id}
+                    aria-describedby={`daily-progress-${category.id}`} type="button" {...quizTrigger(category.id)}>
+                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
+                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
                       <span class="tile-art"><img src={activityQuizzes[category.id].art} alt="" /></span>
                     </span>
                     <StreakFlame {...currentStreak(activity, today, category.id)} badge />
                     <span class="tile-label">{activityQuizzes[category.id].label}</span>
                   </button>
+                  <span id={`daily-progress-${category.id}`} class="sr-only">{progress} of {dailyGoal} correct today</span>
                 </li>
               {/each}
               {#each standaloneQuizzes.filter(quiz => quiz.group === group.id) as quiz (quiz.id)}
+                {@const progress = dailyProgress(quiz.id)}
                 <li>
                   <a class={`quiz-tile ${quiz.tile}`} class:tile-highlighted={highlightedQuiz === quiz.id}
                     style:--tile-bg={'edge' in quiz ? quiz.color : undefined} style:--tile-edge={'edge' in quiz ? quiz.edge : undefined}
-                    href={quiz.href} {...quizTrigger(quiz.id, () => {})}>
-                    <span class="tile-progress" class:goal-met={dailyProgress(quiz.id) >= dailyGoal}
-                      role="progressbar" aria-label={`${quiz.label} correct today`}
-                      aria-valuemin="0" aria-valuemax={dailyGoal} aria-valuenow={dailyProgress(quiz.id)}
-                      style:--progress={progressStyle(quiz.id)}>
+                    href={quiz.href} aria-describedby={`daily-progress-${quiz.id}`} {...quizTrigger(quiz.id, () => {})}>
+                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
+                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
                       <span class="tile-art"><img src={quiz.art} alt="" /></span>
                     </span>
                     <StreakFlame {...currentStreak(activity, today, quiz.id)} badge />
                     <span class="tile-label">{quiz.label}</span>
                   </a>
+                  <span id={`daily-progress-${quiz.id}`} class="sr-only">{progress} of {dailyGoal} correct today</span>
                 </li>
               {/each}
             </ul>
@@ -771,22 +768,33 @@
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
+    --progress-thickness: clamp(3px, .9vw, 6px);
     display: grid;
-    box-sizing: border-box;
+    box-sizing: content-box;
+    min-width: 0;
     width: 100%;
     aspect-ratio: 1;
-    padding: clamp(3px, .9vw, 6px);
+    padding: var(--progress-thickness);
+    margin-block: calc(0px - var(--progress-thickness));
     place-items: center;
+    justify-self: center;
     border-radius: 25%;
     background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
   }
   .tile-progress.goal-met { --progress-color: #237250; }
   .tile-progress .tile-art {
     box-sizing: border-box;
-    border: 2px solid #fffefa;
     border-radius: 21%;
     outline: none;
-    box-shadow: 0 2px 0 var(--tile-edge);
+    box-shadow: 0 2px 0 var(--tile-edge), inset 0 0 0 2px #fffefa;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .tile-label {
     display: block;
@@ -848,6 +856,7 @@
     .tile-label { font-size: clamp(.78rem, 1.7vw, 1rem); }
   }
   @media (max-width: 24rem) {
+    .tile-progress { --progress-thickness: 2px; }
     main.quiz-home header {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
