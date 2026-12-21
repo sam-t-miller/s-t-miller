@@ -45,12 +45,12 @@ export function createQuizProgress() {
   }
 
   function record(id: string, correct: boolean) {
-    recordRecentAnswer(id, correct);
     const previous = read()[id] ?? [];
     attempts = { ...attempts, [id]: [...previous, correct].slice(-attemptLimit) };
     if (inMemory) return;
     try {
       localStorage.setItem(progressKey, JSON.stringify(attempts));
+      recordRecentAnswer(id, correct);
     } catch {
       useMemory(appError('STORAGE_UNAVAILABLE', 'Cannot save quiz progress'));
     }
