@@ -3,9 +3,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
-  import { dateLabel, feedText, message, request, type Article, type Library } from './reader';
-
-  const morningBrewHeadlines = 'https://news.google.com/rss/search?q=site%3Amorningbrew.com%2Fstories&hl=en-US&gl=US&ceid=US%3Aen';
+  import { dateLabel, feedText, message, ReaderError, request, type Article, type Library } from './reader';
 
   let library = $state<Library>({ feeds: [], articles: [] });
   let loaded = $state(false);
@@ -37,19 +35,11 @@
   let story = $state<string>();
   let pending = $state<string[]>([]);
   let dialog: HTMLDialogElement;
-  let feedInput: HTMLInputElement | undefined = $state();
   let removing = $state(false);
   let url = $state('');
   let formError = $state('');
+  let challengedUrl = $state('');
   let scroll = 0;
-  let isMorningBrew = $derived.by(() => {
-    try {
-      const { protocol, hostname } = new URL(url);
-      return protocol === 'https:' && ['morningbrew.com', 'www.morningbrew.com'].includes(hostname);
-    } catch {
-      return false;
-    }
-  });
 
   function choose(id: string) {
     feedId = id;
@@ -100,26 +90,21 @@
 
   function openForm(remove = false) {
     removing = remove;
-    formError = url = '';
+    formError = url = challengedUrl = '';
     dialog.showModal();
-    tick().then(() => feedInput?.focus());
+    tick().then(() => dialog.querySelector('input')?.focus());
   }
 
-  function useMorningBrewHeadlines() {
-    url = morningBrewHeadlines;
-    formError = '';
-    feedInput?.focus();
-  }
-
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(allowSyndication = false) {
     if (busy) return;
+    const feedUrl = url.trim();
+    if (!allowSyndication) challengedUrl = '';
     busy = true;
     formError = '';
     try {
       const result = await request<{ id?: string }>(removing
         ? { action: 'remove', id: feedId }
-        : { action: 'subscribe', url: url.trim() });
+        : { action: 'subscribe', url: feedUrl, allow_syndication: allowSyndication });
       dialog.close();
       choose(result.id ?? '');
       error = '';
@@ -130,6 +115,7 @@
       }
     } catch (cause) {
       formError = message(cause);
+      if (cause instanceof ReaderError && cause.code === 'feed_challenge') challengedUrl = feedUrl;
     } finally {
       busy = false;
     }
@@ -323,18 +309,18 @@
 </main>
 
 <dialog bind:this={dialog} aria-labelledby="form-title" oncancel={event => { if (busy) event.preventDefault(); }}>
-  <form onsubmit={submit}>
+  <form onsubmit={event => { event.preventDefault(); void save(); }}>
     <h2 id="form-title">{removing ? 'Remove feed?' : 'Add a feed'}</h2>
     {#if removing}
       <p>Remove {selected?.title} and its saved articles from all your devices?</p>
     {:else}
       <label for="url">RSS or Atom feed URL</label>
-      <input id="url" type="url" required maxlength="2048" placeholder="https://example.substack.com/feed" bind:this={feedInput} bind:value={url} />
+      <input id="url" type="url" required readonly={busy} maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
     {/if}
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
-    {#if !removing && isMorningBrew}
-      <p class="feed-help">Google News offers a feed of Morning Brew headlines with links to the articles.</p>
-      <button class="feed-alternative" type="button" disabled={busy} onclick={useMorningBrewHeadlines}>Use Google News RSS</button>
+    {#if !removing && challengedUrl && url.trim() === challengedUrl}
+      <p id="syndication-help" class="feed-help">For public feeds, RSS2JSON can supply the feed when the publisher challenges direct requests. RSS2JSON will receive this feed URL.</p>
+      <button class="feed-alternative" type="button" disabled={busy} aria-describedby="syndication-help" onclick={() => save(true)}>Add via RSS2JSON</button>
     {/if}
     <div class="actions">
       <button type="button" disabled={busy} onclick={() => dialog.close()}>Cancel</button>

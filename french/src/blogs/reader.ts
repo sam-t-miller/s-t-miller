@@ -11,6 +11,12 @@ export type Article = {
 };
 export type Library = { feeds: Feed[]; articles: Article[] };
 
+export class ReaderError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 export async function request<T>(data?: object, path = ''): Promise<T> {
   const response = await fetch('/kanban/api/blogs' + path, {
     ...(data && {
@@ -25,7 +31,7 @@ export async function request<T>(data?: object, path = ''): Promise<T> {
     throw new Error('The reader is unavailable. Reload to check your sign-in.');
   }
   const result = await response.json();
-  if (!response.ok) throw new Error(result.message || 'Couldn’t sync. Try refreshing.');
+  if (!response.ok) throw new ReaderError(result.message || 'Couldn’t sync. Try refreshing.', result.error);
   return result;
 }
 

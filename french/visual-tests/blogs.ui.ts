@@ -3,18 +3,21 @@ import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
 
-test('choose the Morning Brew headlines feed after the publisher denies access', async ({ page }) => {
-  const publisher = 'https://www.morningbrew.com/feed.xml';
-  const feed = { id: 'brew', title: 'Morning Brew headlines', updated: Date.now() };
-  const submitted: string[] = [];
+test('opt in to syndication for the original URL after a browser challenge', async ({ page }) => {
+  const publisher = 'https://publisher.example/feed.xml';
+  const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };
+  const submitted: { url: string; allow_syndication: boolean }[] = [];
   await page.route('**/kanban/api/blogs', async route => {
     const req = route.request();
     if (req.method() === 'GET') {
       return route.fulfill({ json: { feeds: submitted.length === 2 ? [feed] : [], articles: [] } });
     }
-    submitted.push(req.postDataJSON().url);
-    if (submitted.length === 1) {
-      return route.fulfill({ status: 422, json: { message: 'The publisher denied access to this feed.' } });
+    const data = req.postDataJSON();
+    submitted.push({ url: data.url, allow_syndication: data.allow_syndication });
+    if (!data.allow_syndication) {
+      return route.fulfill({ status: 422, json: {
+        error: 'feed_challenge', message: 'The publisher requires browser verification for this feed.',
+      } });
     }
     return route.fulfill({ json: { id: feed.id } });
   });
@@ -22,21 +25,19 @@ test('choose the Morning Brew headlines feed after the publisher denies access',
   await page.goto(url);
   await page.getByRole('button', { name: 'Add your first feed' }).click();
   const field = page.getByLabel('RSS or Atom feed URL');
-  const alternative = page.getByRole('button', { name: 'Use Google News RSS' });
-  await field.fill('https://example.org/morningbrew.com');
+  const alternative = page.getByRole('button', { name: 'Add via RSS2JSON' });
+  await field.fill(publisher);
+  await expect(alternative).toBeHidden();
+  await field.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('The publisher requires browser verification for this feed.');
+  await expect(alternative).toBeVisible();
+  await field.fill('https://another-publisher.example/feed.xml');
   await expect(alternative).toBeHidden();
   await field.fill(publisher);
-  await field.press('Enter');
-  await expect(page.getByRole('alert')).toHaveText('The publisher denied access to this feed.');
+  expect(submitted).toEqual([{ url: publisher, allow_syndication: false }]);
   await alternative.click();
-  await expect(field).toBeFocused();
-  await expect(page.getByRole('alert')).toBeHidden();
-  expect(submitted).toEqual([publisher]);
-  await field.press('Enter');
   await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
-  const headlines = new URL(submitted[1]);
-  expect(headlines.origin + headlines.pathname).toBe('https://news.google.com/rss/search');
-  expect(headlines.searchParams.get('q')).toBe('site:morningbrew.com/stories');
+  expect(submitted[1]).toEqual({ url: publisher, allow_syndication: true });
 });
 
 for (const width of [390, 1200]) {

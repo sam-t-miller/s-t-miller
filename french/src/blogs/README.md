@@ -13,6 +13,13 @@ the supplied URL without the reader's cookies. It accepts UTF-8 XML up to
 5 MiB, follows up to four HTTPS redirects and times out after 15 seconds.
 It doesn't discover feeds, scrape pages or sign into publishers.
 
+When a publisher requires browser verification, **Add via RSS2JSON** retries
+the original feed through the syndication service. Use this option for public
+feeds. It shares the feed URL with RSS2JSON and saves that permission for the
+subscription. Refresh checks the publisher first and uses RSS2JSON when a
+browser challenge returns. The service serves cached feed entries and may
+limit how many entries or requests it returns.
+
 Opening the list or returning to its tab loads saved articles and checks
 feeds last refreshed at least 15 minutes ago. Refresh checks all feeds
 immediately. There is no scheduled polling while the reader is closed.

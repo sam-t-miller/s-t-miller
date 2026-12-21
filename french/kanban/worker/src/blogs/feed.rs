@@ -5,7 +5,7 @@ use futures_util::{
 use roxmltree::{Document, Node, ParsingOptions};
 use std::time::Duration;
 use worker::{
-    AbortController, AbortSignal, Delay, Fetch, Request, RequestInit, RequestRedirect, Url,
+    AbortController, AbortSignal, Delay, Fetch, Request, RequestInit, RequestRedirect, Response, Url,
 };
 
 pub struct Feed {
@@ -24,6 +24,19 @@ pub struct Entry {
 
 const INVALID: &str = "That address didn’t return a readable RSS or Atom feed. Check the feed URL.";
 const UNAVAILABLE: &str = "Couldn’t fetch this feed. Check the address or try again later.";
+const SYNDICATION_URL: &str = "https://api.rss2json.com/v1/api.json";
+
+pub enum FetchError {
+    Challenge,
+    Syndication,
+    Publisher(&'static str),
+}
+
+impl From<&'static str> for FetchError {
+    fn from(message: &'static str) -> Self {
+        Self::Publisher(message)
+    }
+}
 
 pub fn valid_url(url: &Url) -> bool {
     url.scheme() == "https"
@@ -39,36 +52,56 @@ pub fn valid_url(url: &Url) -> bool {
         })
 }
 
-pub async fn fetch(url: Url) -> Result<Feed, &'static str> {
+pub async fn fetch(url: Url, allow_syndication: bool) -> Result<Feed, FetchError> {
     let controller = AbortController::default();
     let timeout = Delay::from(Duration::from_secs(15));
-    match select(
-        Box::pin(download(url, controller.signal())),
-        Box::pin(timeout),
-    )
-    .await
-    {
+    let signal = controller.signal();
+    let load = async move {
+        match download(url.clone(), &signal).await {
+            Err(FetchError::Challenge) if allow_syndication => {
+                download_syndicated(&url, &signal)
+                    .await
+                    .map_err(|_| FetchError::Syndication)
+            }
+            result => result,
+        }
+    };
+    match select(Box::pin(load), Box::pin(timeout)).await {
         Either::Left((result, _)) => result,
         Either::Right(_) => {
             controller.abort();
-            Err("The publisher took too long to respond. Try refreshing later.")
+            Err("The feed request timed out. Try refreshing later.".into())
         }
     }
 }
 
-async fn download(mut url: Url, signal: AbortSignal) -> Result<Feed, &'static str> {
+async fn request(url: &Url, signal: &AbortSignal) -> Result<Response, &'static str> {
+    // Start with fresh headers so the reader's cookies and Access identity stay private.
+    let mut init = RequestInit::new();
+    init.with_redirect(RequestRedirect::Manual);
+    let request = Request::new_with_init(url.as_str(), &init).map_err(|_| INVALID)?;
+    Fetch::Request(request)
+        .send_with_signal(signal)
+        .await
+        .map_err(|_| UNAVAILABLE)
+}
+
+async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError> {
     for _ in 0..=4 {
         if !valid_url(&url) {
-            return Err("Use a public HTTPS feed URL.");
+            return Err("Use a public HTTPS feed URL.".into());
         }
-        // Never forward the reader's cookies or Access headers to publishers.
-        let mut init = RequestInit::new();
-        init.with_redirect(RequestRedirect::Manual);
-        let request = Request::new_with_init(url.as_str(), &init).map_err(|_| INVALID)?;
-        let mut response = Fetch::Request(request)
-            .send_with_signal(&signal)
-            .await
-            .map_err(|_| UNAVAILABLE)?;
+        let response = request(&url, signal).await?;
+        if response
+            .headers()
+            .get("cf-mitigated")
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("challenge")
+        {
+            return Err(FetchError::Challenge);
+        }
         match response.status_code() {
             301 | 302 | 303 | 307 | 308 => {
                 let location = response
@@ -80,23 +113,38 @@ async fn download(mut url: Url, signal: AbortSignal) -> Result<Feed, &'static st
                 url = url.join(&location).map_err(|_| INVALID)?;
                 continue;
             }
-            200 => (),
-            401 | 403 => return Err("The publisher denied access to this feed."),
-            _ => return Err(UNAVAILABLE),
+            200 => return Ok(read_feed(response, &url).await?),
+            401 | 403 => return Err("The publisher denied access to this feed.".into()),
+            _ => return Err(UNAVAILABLE.into()),
         }
-
-        let mut stream = response.stream().map_err(|_| INVALID)?;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| UNAVAILABLE)?;
-            if bytes.len() + chunk.len() > 5 * 1024 * 1024 {
-                return Err("This feed exceeds the 5 MB limit.");
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        return parse(std::str::from_utf8(&bytes).map_err(|_| INVALID)?, &url);
     }
-    Err(UNAVAILABLE)
+    Err(UNAVAILABLE.into())
+}
+
+async fn download_syndicated(url: &Url, signal: &AbortSignal) -> Result<Feed, &'static str> {
+    let mut endpoint = Url::parse(SYNDICATION_URL).map_err(|_| UNAVAILABLE)?;
+    endpoint
+        .query_pairs_mut()
+        .append_pair("rss_url", url.as_str())
+        .append_pair("format", "xml");
+    let response = request(&endpoint, signal).await?;
+    if response.status_code() != 200 {
+        return Err(UNAVAILABLE);
+    }
+    read_feed(response, url).await
+}
+
+async fn read_feed(mut response: Response, base: &Url) -> Result<Feed, &'static str> {
+    let mut stream = response.stream().map_err(|_| INVALID)?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| UNAVAILABLE)?;
+        if bytes.len() + chunk.len() > 5 * 1024 * 1024 {
+            return Err("This feed exceeds the 5 MB limit.");
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    parse(std::str::from_utf8(&bytes).map_err(|_| INVALID)?, base)
 }
 
 fn field<'a>(parent: Node<'a, '_>, names: &[&str]) -> Option<&'a str> {
