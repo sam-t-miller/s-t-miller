@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recordQuizActivity } from './activity-storage';
+  import { submitQuizAnswer } from './quiz-submission';
   import HomeLink from '../shared/HomeLink.svelte';
   import { sample } from './sample';
   import {
@@ -54,7 +54,7 @@
     }
     const current = session.words[session.index];
     const correct = gradeMaoriAnswer(current, session.direction, session.response);
-    if (correct) recordQuizActivity('maori', 'direct');
+    submitQuizAnswer('direct', ['maori', correct]);
     session = { ...session, answered: true, correct, score: session.score + Number(correct) };
   }
   function back() { session = undefined; selectedGroup = undefined; selectedChapter = undefined; }

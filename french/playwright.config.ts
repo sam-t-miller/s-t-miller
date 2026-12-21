@@ -11,13 +11,25 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}/french/`,
-    browserName: 'chromium',
     headless: true,
-    launchOptions: process.env.PLAYWRIGHT_EXECUTABLE_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
-      : {},
     viewport: { width: 390, height: 844 },
   },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        browserName: 'chromium',
+        launchOptions: process.env.PLAYWRIGHT_EXECUTABLE_PATH
+          ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
+          : {},
+      },
+    },
+    {
+      name: 'webkit',
+      testMatch: ['**/quiz-activity.ui.ts', '**/daily-quiz.ui.ts'],
+      use: { browserName: 'webkit' },
+    },
+  ],
   webServer: [{
     command: `pnpm preview --host 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}/french/`,

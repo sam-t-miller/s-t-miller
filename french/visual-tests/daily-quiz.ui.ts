@@ -1,61 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { countryNames, finderId } from '../src/quiz/country-regions';
+import { expect, test } from '@playwright/test';
+import { finderId } from '../src/quiz/country-regions';
 import { historyId } from '../src/quiz/history/questions';
-import { maoriAnswerOptions, maoriStorageKey } from '../src/quiz/maori-course';
+import { maoriStorageKey } from '../src/quiz/maori-course';
 import { progressKey } from '../src/quiz/progress';
-import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, type RandomQuizQuestion } from '../src/quiz/random-questions';
+import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
+
+import { answer } from './quiz-answers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
-
-async function answer(page: Page, question: RandomQuizQuestion, miss = false) {
-  if (question.kind === 'population' || question.kind === 'timeline') {
-    const population = question.kind === 'population';
-    const choices = population
-      ? [...question.countries].sort((a, b) => a.correctRank - b.correctRank).map(country => countryNames[country.code])
-      : [...question.events].sort((a, b) => a.year - b.year).map(event => event.title);
-    if (miss) choices.reverse();
-    const tray = page.getByRole('group', { name: population ? 'Countries' : 'Events' });
-    for (const [index, choice] of choices.entries()) {
-      await tray.getByRole('button', { name: choice, exact: true }).press('Enter');
-      await page.locator(`[data-rank="${index + 1}"]`).press('Space');
-    }
-    await page.getByRole('button', { name: population ? 'Submit answer' : 'Reveal the years' }).click();
-    return;
-  }
-  if (question.kind === 'country-finder') {
-    if (miss) {
-      await page.getByRole('button', { name: /Ocean/ }).press('Space');
-      return;
-    }
-    for (const code of question.targets) await page.locator(`[data-country="${code}"]`).press('Enter');
-    return;
-  }
-  if (question.kind === 'history' || (question.kind === 'typed' && question.question.termRange)) {
-    if (question.kind === 'history' && miss) {
-      await page.getByRole('combobox', { name: 'Jump to year' }).selectOption(String(question.year === 1800 ? 1801 : question.year - 1));
-      await page.getByRole('button', { name: 'Check year' }).click();
-      return;
-    }
-    const slider = page.getByRole('slider');
-    const target = question.kind === 'history' ? question.year : question.question.termRange![0];
-    const step = question.kind === 'history' ? 10 : 6;
-    let remaining = target - Number(await slider.getAttribute('aria-valuenow'));
-    while (Math.abs(remaining) >= step) {
-      await slider.press(remaining > 0 ? 'PageUp' : 'PageDown');
-      remaining -= Math.sign(remaining) * step;
-    }
-    for (let i = 0; i < Math.abs(remaining); i++) await slider.press(remaining > 0 ? 'ArrowRight' : 'ArrowLeft');
-    if (question.kind === 'history') await page.getByRole('button', { name: 'Check year' }).click();
-    else await slider.locator('.seal').press('Enter');
-    return;
-  }
-  const input = page.getByRole('textbox', { name: 'Your answer' });
-  if (miss) await expect(input).toHaveValue('');
-  else await input.fill(question.kind === 'maori'
-    ? maoriAnswerOptions(question.word, question.direction)[0]
-    : question.question.answer.accepted[0]);
-  await page.getByRole('button', { name: 'Check answer' }).click();
-}
 
 test('retries only missed questions and keeps the first-pass and retry scores', async ({ page }) => {
   test.setTimeout(60_000);
@@ -72,7 +24,7 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   await page.getByRole('button', { name: /Daily quiz/ }).click();
   for (const [index, question] of questions.entries()) {
     await expect(page.getByText(`Question ${index + 1} of 30`, { exact: true })).toBeVisible();
-    await answer(page, question, missed.includes(question));
+    await answer(page, question, question === missedPopulation ? 'partial' : missed.includes(question));
     if (question === missedTyped) await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '');
     await page.getByRole('button', { name: index === 29 ? 'Finish first pass' : 'Next question', exact: true }).click();
   }
@@ -108,6 +60,10 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
     .filter(question => question.kind === 'country-finder' && !missed.includes(question))
     .map(question => question.targets.length);
   const correctAnswers = 26 + countryCounts.reduce((credit, count) => credit + count - 1, 0);
+  const populationCount = questions.filter(question => question.kind === 'population' && question !== missedPopulation).length;
+  await activity.getByRole('button', { name: 'Population', exact: true }).click();
+  await expect(activity.getByText(`Direct 0 · Random 0 · Daily ${populationCount}`)).toBeVisible();
+  await activity.getByRole('button', { name: 'All quizzes', exact: true }).click();
   await expect(activity.getByRole('button', { name: new RegExp(`\\b${correctAnswers} correct, goal met`) })).toBeVisible();
   await activity.getByRole('button', { name: 'Country finder', exact: true }).click();
   const countriesFound = countryCounts.reduce((total, count) => total + count, 0);

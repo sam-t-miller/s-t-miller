@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recordQuizActivity } from './activity-storage';
+  import { submitQuizAnswer, type GradedAnswer, type RankingResult } from './quiz-submission';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -22,7 +22,6 @@
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
   import landscape from './landscape.svg';
-  import type { QuizId } from './activity';
   import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
   import { drawQuizRound, orderingHistorySize } from './recent-round';
   import { readFlags, toggleFlag } from './flag-storage';
@@ -63,24 +62,24 @@
   let attempted = false;
   let activityRecorded = false;
 
-  const activityQuizIds = {
-    history: 'headlines',
-    'country-finder': 'country-finder',
-    population: 'population',
-    timeline: 'timeline',
-    maori: 'maori',
-  } satisfies Record<Exclude<RandomQuizQuestion['kind'], 'typed'>, QuizId>;
+  const source = $derived(daily ? 'daily' : 'random');
 
-  function recordActivity(correct: boolean) {
+  function recordActivity(answer: GradedAnswer) {
     if (phase !== 'first' || activityRecorded) return;
     activityRecorded = true;
-    const quiz = question.kind === 'typed' ? question.question.category.id : activityQuizIds[question.kind];
-    const dailyComplete = daily && current + 1 === dailyLength;
-    // Country finder credits each target in recordCountryAttempt.
-    recordQuizActivity(quiz, daily ? 'daily' : 'random', {
-      correct: correct && question.kind !== 'country-finder',
-      dailyComplete,
-    });
+    submitQuizAnswer(source, answer, daily && current + 1 === dailyLength);
+  }
+
+  function recordOrderingAnswer(result: RankingResult) {
+    if (question.kind === 'population' || question.kind === 'timeline') {
+      recordActivity([question.kind, result]);
+    }
+  }
+
+  function completeCountryQuestion() {
+    // Each target is graded separately. This also records a completed Daily
+    // first pass when its final question is Country Finder.
+    recordActivity(['country-finder', false]);
   }
   let input = $state<HTMLInputElement>();
 
@@ -163,7 +162,7 @@
     }
     if (!termSelection && !response.trim()) {
       result = 'revealed';
-      recordActivity(false);
+      recordActivity([question.question.category.id, false]);
       if (!attempted && phase !== 'retry') {
         attempted = true;
         progress.record(question.question.id, false);
@@ -173,7 +172,7 @@
 
     const correct = gradeQuestion(question.question, termSelection ?? response);
     result = correct ? 'correct' : 'incorrect';
-    recordActivity(correct);
+    recordActivity([question.question.category.id, correct]);
     if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.question.id, correct);
@@ -190,7 +189,7 @@
     }
     result = !response.trim() ? 'revealed'
       : gradeMaoriAnswer(question.word, question.direction, response) ? 'correct' : 'incorrect';
-    recordActivity(result === 'correct');
+    recordActivity(['maori', result === 'correct']);
   }
 
   function selectPresidentialTerm(term: number) {
@@ -198,7 +197,7 @@
     termSelection = [term, term];
     const correct = gradeQuestion(question.question, termSelection);
     result = correct ? 'correct' : 'incorrect';
-    recordActivity(correct);
+    recordActivity([question.question.category.id, correct]);
     if (!attempted && phase !== 'retry') {
       attempted = true;
       progress.record(question.question.id, correct);
@@ -207,7 +206,7 @@
   }
 
   function recordHistoryAnswer({ year, guess, correct }: { year: number; guess: number | undefined; correct: boolean }) {
-    recordActivity(correct);
+    recordActivity(['headlines', correct]);
     const questionId = historyId(year);
     if (phase !== 'retry') progress.record(questionId, correct);
     if (guess !== undefined) logger.info('quiz', 'graded', { questionId, correct });
@@ -216,7 +215,7 @@
   function recordCountryAttempt(target: string, correct: boolean) {
     if (phase !== 'first') return;
     progress.record(finderId(target), correct);
-    if (correct) recordQuizActivity('country-finder', daily ? 'daily' : 'random');
+    submitQuizAnswer(source, ['country-finder', correct]);
   }
 
   function answerText() {
@@ -232,13 +231,13 @@
 {#if playing && (question.kind === 'population' || question.kind === 'timeline' || question.kind === 'history' || question.kind === 'country-finder')}
   {#key question}
     {#if question.kind === 'population'}
-      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onAnswer: recordActivity, onNext: advance }} />
+      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onAnswer: recordOrderingAnswer, onNext: advance }} />
     {:else if question.kind === 'timeline'}
-      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onAnswer: recordActivity, onNext: advance }} />
+      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onAnswer: recordOrderingAnswer, onNext: advance }} />
     {:else if question.kind === 'history'}
       <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance }} />
     {:else}
-      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: recordActivity, onNext: advance }} />
+      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: completeCountryQuestion, onNext: advance }} />
     {/if}
   {/key}
 {:else}

@@ -1,8 +1,9 @@
 <script module lang="ts">
+  import type { RankingResult } from '../quiz-submission';
   export interface OrderingQuizStep {
     counter: string;
     nextLabel: string;
-    onAnswer: (correct: boolean) => void;
+    onAnswer: (result: RankingResult) => void;
     onNext: (correct: boolean) => void;
   }
 </script>
