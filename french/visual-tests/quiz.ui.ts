@@ -95,7 +95,7 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
 });
 
 test.describe('revision controls on a phone', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+  test.use({ hasTouch: true, isMobile: true, serviceWorkers: 'block', viewport: { width: 390, height: 700 } });
 
   test('long-pressing an unflaggeable activity opens a compact explanation', async ({ page }) => {
     await page.goto('./');
@@ -194,7 +194,7 @@ test.describe('revision controls on a phone', () => {
   test('reserves the country flag area while the image loads', async ({ page }) => {
     let releaseImage!: () => void;
     const pending = new Promise<void>(resolve => { releaseImage = resolve; });
-    await page.route('https://flagcdn.com/**', async route => {
+    await page.route('**/quiz/flags/**', async route => {
       await pending;
       await route.fulfill({
         contentType: 'image/svg+xml',
