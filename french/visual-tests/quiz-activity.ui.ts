@@ -79,7 +79,10 @@ async function expectCount(page: Page, id: QuizId, direct: number, random = 0) {
   const dialog = page.getByRole('dialog', { name: 'Activity' });
   await button(page, 'Activity').click();
   await dialog.getByRole('button', { name: activityQuizzes[id].label, exact: true }).click();
-  await expect(dialog.getByText(`Direct ${direct} · Random ${random} · Daily 0`, { exact: true })).toBeVisible();
+  await dialog.locator('.day[aria-current="date"]').click();
+  const dayDetails = page.getByRole('dialog', { name: 'Today' });
+  await expect(dayDetails.getByText(`Direct ${direct} · Random ${random} · Daily 0`, { exact: true })).toBeVisible();
+  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
   await dialog.getByRole('button', { name: 'Close activity' }).click();
 }
 
@@ -158,7 +161,10 @@ for (const source of ['Random', 'Daily'] as const) {
     const dialog = page.getByRole('dialog', { name: 'Activity' });
     for (const [id, count] of counts) {
       await dialog.getByRole('button', { name: activityQuizzes[id].label, exact: true }).click();
-      await expect(dialog.getByText(`Direct 0 · Random ${source === 'Random' ? count : 0} · Daily ${source === 'Daily' ? count : 0}`, { exact: true })).toBeVisible();
+      await dialog.locator('.day[aria-current="date"]').click();
+      const dayDetails = page.getByRole('dialog', { name: 'Today' });
+      await expect(dayDetails.getByText(`Direct 0 · Random ${source === 'Random' ? count : 0} · Daily ${source === 'Daily' ? count : 0}`, { exact: true })).toBeVisible();
+      await dayDetails.getByRole('button', { name: 'Close day details' }).click();
     }
   });
 }
@@ -228,6 +234,75 @@ test('hiding the menu does not start an activity transaction', async ({ page }) 
     return activityReads;
   });
   expect(reads).toBe(0);
+});
+
+test('a selected activity day opens a bottom sheet with a continuously scrolling badge row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  await page.evaluate(date => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('quiz-activity', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction('days', 'readwrite');
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onabort = () => reject(transaction.error);
+      transaction.objectStore('days').put({
+        date,
+        correct: {
+          'world-flags': { direct: 10, random: 0, daily: 0 },
+          'world-countries': { direct: 0, random: 8, daily: 0 },
+          'world-capitals': { direct: 0, random: 0, daily: 10 },
+          'new-zealand': { direct: 7, random: 0, daily: 0 },
+          'country-finder': { direct: 10, random: 0, daily: 0 },
+          population: { direct: 5, random: 0, daily: 0 },
+          presidents: { direct: 4, random: 0, daily: 0 },
+          headlines: { direct: 10, random: 0, daily: 0 },
+          timeline: { direct: 2, random: 0, daily: 0 },
+          maori: { direct: 10, random: 0, daily: 0 },
+        },
+        dailyComplete: true,
+      });
+    };
+  }), '2026-12-18');
+  await page.reload();
+
+  await button(page, 'Activity').click();
+  const dayButton = page.getByRole('button', { name: /December 18, 2026, \d+ correct, goal met/ });
+  await dayButton.click();
+
+  const sheet = page.getByRole('dialog', { name: 'December 18, 2026' });
+  const rail = sheet.getByRole('region', { name: 'Earned badges' });
+  await expect(sheet.getByRole('heading', { name: 'Badges earned 6' })).toBeVisible();
+  await expect(sheet.locator('.badge-card')).toHaveCount(6);
+  await expect(sheet.locator('.progress-item')).toHaveCount(5);
+  await expect(sheet.getByRole('button')).toHaveCount(1);
+
+  const initial = await rail.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const cards = [...element.querySelectorAll('.badge-card')].map(card => card.getBoundingClientRect());
+    return {
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      fullyVisible: cards.filter(card => card.left >= bounds.left - 1 && card.right <= bounds.right + 1).length,
+      firstProgressTop: element.closest('.sheet-content')?.querySelector('.progress-section')?.getBoundingClientRect().top,
+    };
+  });
+  expect(initial.scrollWidth).toBeGreaterThan(initial.clientWidth);
+  expect(initial.fullyVisible).toBe(3);
+
+  await rail.hover();
+  await page.mouse.wheel(120, 0);
+  await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  const afterSwipe = await rail.evaluate(element => ({
+    scrollLeft: element.scrollLeft,
+    progressTop: element.closest('.sheet-content')?.querySelector('.progress-section')?.getBoundingClientRect().top,
+  }));
+  expect(afterSwipe.progressTop).toBe(initial.firstProgressTop);
+
+  await page.keyboard.press('Escape');
+  await expect(sheet).not.toBeVisible();
+  await expect(dayButton).toBeFocused();
 });
 
 test('All quizzes does not award a patch by combining different quizzes', async ({ page }) => {
