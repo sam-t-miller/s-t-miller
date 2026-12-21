@@ -3,8 +3,42 @@ import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
 
-test('opt in to syndication for the original URL after a browser challenge', async ({ page }) => {
+test('one tap adds and refreshes a public feed when Worker syndication fails', async ({ page }) => {
   const publisher = 'https://publisher.example/feed.xml';
+  const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };
+  const uploads: (string | undefined)[] = [];
+  const atom = '<feed><title>Daily publication</title></feed>';
+  await page.route('https://api.rss2json.com/**', async route => {
+    const request = route.request();
+    expect(new URL(request.url()).searchParams.get('rss_url')).toBe(publisher);
+    expect(request.headers().referer).toBeUndefined();
+    await route.fulfill({ contentType: 'application/atom+xml', body: atom });
+  });
+  await page.route('**/kanban/api/blogs**', async route => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: { feeds: uploads.length ? [feed] : [], articles: [] } });
+    }
+    if (req.url().endsWith('/syndicated')) {
+      expect(req.headers()['x-feed-url']).toBe(publisher);
+      expect(req.postData()).toBe(atom);
+      uploads.push(req.headers()['x-feed-id']);
+      return route.fulfill({ json: { id: feed.id } });
+    }
+    return route.fulfill({ status: 422, json: { error: 'syndication_error', feed_url: publisher } });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add your first feed' }).click();
+  await page.getByLabel('RSS or Atom feed URL').fill(publisher);
+  await page.getByRole('dialog').getByRole('button', { name: 'Add feed' }).click();
+  await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh feeds' }).click();
+  await expect.poll(() => uploads).toEqual([undefined, feed.id]);
+  await expect(page.getByRole('alert')).toBeHidden();
+});
+
+test('opt in to syndication for a custom URL after a browser challenge', async ({ page }) => {
+  const publisher = 'https://publisher.example/feed.xml?edition=daily';
   const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };
   const submitted: { url: string; allow_syndication: boolean }[] = [];
   await page.route('**/kanban/api/blogs', async route => {

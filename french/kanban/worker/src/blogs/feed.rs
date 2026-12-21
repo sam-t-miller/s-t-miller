@@ -5,7 +5,8 @@ use futures_util::{
 use roxmltree::{Document, Node, ParsingOptions};
 use std::time::Duration;
 use worker::{
-    AbortController, AbortSignal, Delay, Fetch, Request, RequestInit, RequestRedirect, Response, Url,
+    AbortController, AbortSignal, ByteStream, Delay, Fetch, Request, RequestInit, RequestRedirect,
+    Response, Url,
 };
 
 pub struct Feed {
@@ -52,27 +53,41 @@ pub fn valid_url(url: &Url) -> bool {
         })
 }
 
+// Only share conventional public endpoints automatically. Custom paths and
+// query strings can contain private subscription tokens.
+pub fn public_endpoint(url: &Url) -> bool {
+    url.query().is_none()
+        && matches!(
+            url.path().trim_end_matches('/'),
+            "/feed" | "/feed.xml" | "/rss" | "/rss.xml" | "/atom" | "/atom.xml" | "/index.xml"
+        )
+}
+
 pub async fn fetch(url: Url, allow_syndication: bool) -> Result<Feed, FetchError> {
     let controller = AbortController::default();
     let timeout = Delay::from(Duration::from_secs(15));
     let signal = controller.signal();
-    let load = async move {
-        match download(url.clone(), &signal).await {
-            Err(FetchError::Challenge) if allow_syndication => {
-                download_syndicated(&url, &signal)
-                    .await
-                    .map_err(|_| FetchError::Syndication)
-            }
-            result => result,
-        }
-    };
-    match select(Box::pin(load), Box::pin(timeout)).await {
-        Either::Left((result, _)) => result,
+    let direct = Box::pin(download(url.clone(), &signal));
+    let deadline = match select(direct, Box::pin(timeout)).await {
+        Either::Left((Err(FetchError::Challenge), remaining))
+            if allow_syndication || public_endpoint(&url) => remaining,
+        Either::Left((result, _)) => return result,
         Either::Right(_) => {
             controller.abort();
-            Err("The feed request timed out. Try refreshing later.".into())
+            return Err("The feed request timed out. Try refreshing later.".into());
         }
-    }
+    };
+
+    // A stalled syndication request should also hand off to the browser.
+    let syndicated = Box::pin(download_syndicated(&url, &signal));
+    let result = match select(syndicated, deadline).await {
+        Either::Left((result, _)) => result.map_err(|_| FetchError::Syndication),
+        Either::Right(_) => {
+            controller.abort();
+            Err(FetchError::Syndication)
+        }
+    };
+    result
 }
 
 async fn request(url: &Url, signal: &AbortSignal) -> Result<Response, &'static str> {
@@ -91,7 +106,7 @@ async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError
         if !valid_url(&url) {
             return Err("Use a public HTTPS feed URL.".into());
         }
-        let response = request(&url, signal).await?;
+        let mut response = request(&url, signal).await?;
         if response
             .headers()
             .get("cf-mitigated")
@@ -113,7 +128,7 @@ async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError
                 url = url.join(&location).map_err(|_| INVALID)?;
                 continue;
             }
-            200 => return Ok(read_feed(response, &url).await?),
+            200 => return Ok(read_feed(response.stream(), &url).await?),
             401 | 403 => return Err("The publisher denied access to this feed.".into()),
             _ => return Err(UNAVAILABLE.into()),
         }
@@ -127,15 +142,15 @@ async fn download_syndicated(url: &Url, signal: &AbortSignal) -> Result<Feed, &'
         .query_pairs_mut()
         .append_pair("rss_url", url.as_str())
         .append_pair("format", "xml");
-    let response = request(&endpoint, signal).await?;
+    let mut response = request(&endpoint, signal).await?;
     if response.status_code() != 200 {
         return Err(UNAVAILABLE);
     }
-    read_feed(response, url).await
+    read_feed(response.stream(), url).await
 }
 
-async fn read_feed(mut response: Response, base: &Url) -> Result<Feed, &'static str> {
-    let mut stream = response.stream().map_err(|_| INVALID)?;
+pub async fn read_feed(stream: worker::Result<ByteStream>, base: &Url) -> Result<Feed, &'static str> {
+    let mut stream = stream.map_err(|_| INVALID)?;
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|_| UNAVAILABLE)?;

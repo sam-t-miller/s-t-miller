@@ -158,6 +158,9 @@ impl Board {
             }
             return missing();
         }
+        if req.method() == Method::Post && path == "/kanban/api/blogs/syndicated" {
+            return self.import_syndicated(req).await;
+        }
         if path != PATH || req.method() != Method::Post {
             return missing();
         }
@@ -212,6 +215,25 @@ impl Board {
         no_store(Response::from_json(&serde_json::json!({ "ok": true }))?)
     }
 
+    async fn import_syndicated(&self, req: &mut Request) -> Result<Response> {
+        let Some(url) = req.headers().get("X-Feed-Url")?
+            .and_then(|value| Url::parse(&value).ok())
+            .filter(|url| feed::valid_url(url) && url.fragment().is_none())
+        else {
+            return api_error(400, "invalid_url", "Use a public HTTPS feed URL.");
+        };
+        let refresh_id = req.headers().get("X-Feed-Id")?;
+        let feed = match feed::read_feed(req.stream(), &url).await {
+            Ok(feed) => feed,
+            Err(message) => return api_error(422, "feed_error", message),
+        };
+        let custom_url = !feed::public_endpoint(&url);
+        match refresh_id {
+            Some(id) => self.save_feed(id, url, false, false, feed),
+            None => self.save_feed(new_id()?, url, true, custom_url, feed),
+        }
+    }
+
     async fn import(
         &self,
         id: String,
@@ -227,15 +249,32 @@ impl Board {
                         "feed_challenge",
                         "The publisher requires browser verification for this feed.",
                     ),
-                    feed::FetchError::Syndication => (
-                        "syndication_error",
-                        "RSS2JSON couldn’t load this feed. Try again later.",
-                    ),
+                    feed::FetchError::Syndication => {
+                        // The browser can request the same Atom feed over CORS
+                        // when the service is unavailable from the Worker.
+                        let response = Response::from_json(&serde_json::json!({
+                            "error": "syndication_error",
+                            "message": "Couldn’t load this feed. Try again later.",
+                            "feed_url": url.as_str(),
+                        }))?;
+                        return no_store(response.with_status(422));
+                    }
                     feed::FetchError::Publisher(message) => ("feed_error", message),
                 };
                 return api_error(422, code, message);
             }
         };
+        self.save_feed(id, url, subscribe, allow_syndication, feed)
+    }
+
+    fn save_feed(
+        &self,
+        id: String,
+        url: Url,
+        subscribe: bool,
+        allow_syndication: bool,
+        feed: feed::Feed,
+    ) -> Result<Response> {
         self.transaction_sync(move |reader| {
             // The subscription may have changed while the publisher was responding.
             if subscribe {
@@ -246,8 +285,8 @@ impl Board {
                     return api_error(409, "duplicate", "You already follow this feed.");
                 }
             } else if reader.sql.exec(
-                "UPDATE feeds SET title=?,updated=? WHERE id=?",
-                Some(vec![feed.title.into(), now_ms().into(), id.clone().into()])
+                "UPDATE feeds SET title=?,updated=? WHERE id=? AND url=?",
+                Some(vec![feed.title.into(), now_ms().into(), id.clone().into(), url.to_string().into()])
             )?.rows_written() == 0 {
                 return missing();
             }

@@ -3,7 +3,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
-  import { dateLabel, feedText, message, ReaderError, request, type Article, type Library } from './reader';
+  import { dateLabel, feedText, importFeed, message, ReaderError, request, type Article, type Library } from './reader';
 
   let library = $state<Library>({ feeds: [], articles: [] });
   let loaded = $state(false);
@@ -71,7 +71,7 @@
           while (due.length) {
             const feed = due.shift()!;
             try {
-              await request({ action: 'refresh', id: feed.id });
+              await importFeed({ action: 'refresh', id: feed.id });
             } catch {
               failures.push(feed.title);
             }
@@ -102,9 +102,9 @@
     busy = true;
     formError = '';
     try {
-      const result = await request<{ id?: string }>(removing
-        ? { action: 'remove', id: feedId }
-        : { action: 'subscribe', url: feedUrl, allow_syndication: allowSyndication });
+      const result = removing
+        ? await request<{ id?: string }>({ action: 'remove', id: feedId })
+        : await importFeed({ action: 'subscribe', url: feedUrl, allow_syndication: allowSyndication });
       dialog.close();
       choose(result.id ?? '');
       error = '';

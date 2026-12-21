@@ -13,12 +13,13 @@ the supplied URL without the reader's cookies. It accepts UTF-8 XML up to
 5 MiB, follows up to four HTTPS redirects and times out after 15 seconds.
 It doesn't discover feeds, scrape pages or sign into publishers.
 
-When a publisher requires browser verification, **Add via RSS2JSON** retries
-the original feed through the syndication service. Use this option for public
-feeds. It shares the feed URL with RSS2JSON and saves that permission for the
-subscription. Refresh checks the publisher first and uses RSS2JSON when a
-browser challenge returns. The service serves cached feed entries and may
-limit how many entries or requests it returns.
+When a publisher requires browser verification, the reader automatically
+tries RSS2JSON for standard public paths such as `/feed.xml`, `/rss` and
+`/atom.xml`. Custom paths and URLs containing a query require **Add via
+RSS2JSON** before sharing the URL. The reader remembers that choice for
+refreshes. If the Worker can't retrieve the syndicated feed, the browser
+requests it directly and sends the XML to the same authenticated importer.
+RSS2JSON caches entries and may limit how many entries or requests it returns.
 
 Opening the list or returning to its tab loads saved articles and checks
 feeds last refreshed at least 15 minutes ago. Refresh checks all feeds
