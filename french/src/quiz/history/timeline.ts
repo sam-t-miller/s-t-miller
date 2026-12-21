@@ -9,8 +9,8 @@ export interface TimelineEvent {
 
 const years = Object.keys(headlines).map(Number);
 
-export function chooseTimelineEvents(random = Math.random): TimelineEvent[] {
-  const events = sample(years, 5, random).map(year => {
+export function chooseTimelineEvents(random = Math.random, recent?: ReadonlySet<string>): TimelineEvent[] {
+  const events = sample(years, 5, random, undefined, year => recent?.has(String(year)) ?? false).map(year => {
     const [headline] = sample(headlines[year], 1, random);
     return { year, ...headline };
   });

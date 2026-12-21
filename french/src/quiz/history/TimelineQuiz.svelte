@@ -4,6 +4,7 @@
   import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
   import { createOrderingDrag } from '../ordering/ordering-drag.svelte';
+  import { drawQuizRound, orderingHistorySize } from '../recent-round';
   import { chooseTimelineEvents, type TimelineEvent } from './timeline';
 
   interface RankedEvent extends TimelineEvent {
@@ -13,7 +14,12 @@
 
   let { quizStep, events }: { quizStep?: OrderingQuizStep; events?: TimelineEvent[] } = $props();
 
-  function createRound(events = chooseTimelineEvents()): RankedEvent[] {
+  function drawEvents() {
+    return drawQuizRound('timeline', recent => chooseTimelineEvents(Math.random, recent),
+      event => [String(event.year)], orderingHistorySize);
+  }
+
+  function createRound(events = drawEvents()): RankedEvent[] {
     const chronological = [...events].sort((a, b) => a.year - b.year);
     return events.map(event => ({
       ...event,

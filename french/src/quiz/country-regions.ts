@@ -58,26 +58,34 @@ export const regions = [
 ];
 
 export const finderId = (code: string) => `finder-${code}`;
+const regionId = (region: Region) => `finder-region-${region.name}`;
 
 export type CountryFinderQuestion = ReturnType<typeof createCountryQuiz>[number];
 
-export function chooseTargets(
-  region: Region, random = Math.random, attempts: Attempts = {}, used = new Set<string>(),
-): string[] {
-  const eligible = region.codes.filter(code => !used.has(code) && questionWeight(attempts, finderId(code)) > 0);
-  const count = 1 + Math.floor(random() * Math.min(4, eligible.length));
-  return sample(eligible, count, random, code => questionWeight(attempts, finderId(code)));
+export function countryFinderQuestionIds({ region, targets }: CountryFinderQuestion): string[] {
+  return [regionId(region), ...targets.map(finderId)];
 }
 
-export function createCountryQuiz(random = Math.random, attempts: Attempts = {}) {
+export function chooseTargets(
+  region: Region, random = Math.random, attempts: Attempts = {}, used = new Set<string>(),
+  recent?: ReadonlySet<string>,
+): string[] {
+  const eligible = region.codes.filter(code => !used.has(code) && questionWeight(attempts, finderId(code)) > 0);
+  const fresh = eligible.filter(code => !recent?.has(finderId(code)));
+  const pool = fresh.length ? fresh : eligible;
+  const count = 1 + Math.floor(random() * Math.min(4, pool.length));
+  return sample(pool, count, random, code => questionWeight(attempts, finderId(code)));
+}
+
+export function createCountryQuiz(random = Math.random, attempts: Attempts = {}, recent?: ReadonlySet<string>) {
   // Give regions containing difficult targets more chances, even on a one-tap round.
-  const ordered = sample(regions, regions.length, random, region =>
-    Math.max(...region.codes.map(code => questionWeight(attempts, finderId(code)))),
-  );
+  const ordered = sample(regions, regions.length, random,
+    region => Math.max(...region.codes.map(code => questionWeight(attempts, finderId(code)))),
+    region => recent?.has(regionId(region)) ?? false);
   const used = new Set<string>();
   const quiz = [];
   for (const region of ordered) {
-    const targets = chooseTargets(region, random, attempts, used);
+    const targets = chooseTargets(region, random, attempts, used, recent);
     // A country may also belong to a region already in the round.
     if (!targets.length) continue;
     targets.forEach(code => used.add(code));

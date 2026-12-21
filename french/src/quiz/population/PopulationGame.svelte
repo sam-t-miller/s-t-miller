@@ -5,10 +5,15 @@
   import OrderingCard from '../ordering/OrderingCard.svelte';
   import { createOrderingDrag } from '../ordering/ordering-drag.svelte';
   import { countryNames } from '../country-regions';
+  import { drawQuizRound, orderingHistorySize } from '../recent-round';
   import { populations } from './populations';
-  import { createRound, placeCountry, scoreRound, type Country } from './round';
+  import { createRound as chooseCountries, placeCountry, populationHistoryMode, scoreRound, type Country } from './round';
 
   let { quizStep, countries }: { quizStep?: OrderingQuizStep; countries?: Country[] } = $props();
+  function createRound() {
+    return drawQuizRound(populationHistoryMode, recent => chooseCountries(Math.random, recent),
+      country => [country.code], orderingHistorySize);
+  }
   let round = $state.raw(untrack(() => countries ?? createRound()));
   const remaining = $derived(round.filter(country => country.rank === null));
   let score = $state<number | null>(null);

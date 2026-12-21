@@ -1,7 +1,7 @@
 import { presidents, type PresidentMode } from './history/president-questions';
 import { chooseHistoryQuestions, historyId, type HistoryQuestion } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
-import { createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
+import { countryFinderQuestionIds, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
 import { unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
@@ -20,6 +20,17 @@ interface QuestionPool {
   questions: RandomQuizQuestion[];
 }
 
+export function randomQuestionIds(question: RandomQuizQuestion): string[] {
+  switch (question.kind) {
+    case 'typed': return [question.question.id];
+    case 'country-finder': return countryFinderQuestionIds(question);
+    case 'population': return question.countries.map(country => country.code);
+    case 'timeline': return question.events.map(event => String(event.year));
+    case 'maori': return [`maori-${question.word.id}`];
+    case 'history': return [historyId(question.year)];
+  }
+}
+
 const typedPools = quizCategories.flatMap<{ category: Category; presidentMode?: PresidentMode }>(
   category => category.id === presidents.id
     ? [{ category, presidentMode: 'name' }, { category, presidentMode: 'years' }]
@@ -33,12 +44,13 @@ export function chooseRandomQuizQuestions(
   attempts: Attempts = {},
   flaggedIds?: ReadonlySet<string>,
   maoriPasses: MaoriPasses = {},
+  recent?: ReadonlySet<string>,
 ): RandomQuizQuestion[] {
-  const pools = createPools(groupId, random, attempts, 1, flaggedIds);
+  const pools = createPools(groupId, random, attempts, 1, flaggedIds, recent);
   if ((!groupId || groupId === 'languages') && !flaggedIds) {
     pools.push(createMaoriPool(random, maoriPasses));
   }
-  return chooseFromPools(pools, count, 1, random, attempts);
+  return chooseFromPools(pools, count, 1, random, attempts, recent);
 }
 
 export const dailyLength = 30;
@@ -79,6 +91,7 @@ function createPools(
   attempts: Attempts,
   populationCount = 1,
   flaggedIds?: ReadonlySet<string>,
+  recent?: ReadonlySet<string>,
 ) {
   const pools: QuestionPool[] = typedPools
     .filter(({ category }) => !groupId || category.metacategory.id === groupId)
@@ -93,10 +106,10 @@ function createPools(
 
   if (!groupId || groupId === 'geography') {
     if (!flaggedIds) pools.push({ questions: Array.from({ length: populationCount }, () => ({
-      kind: 'population', countries: createPopulationRound(random),
+      kind: 'population', countries: createPopulationRound(random, recent),
     })) });
     if (!flaggedIds) pools.push({
-      questions: createCountryQuiz(random, attempts).map(({ region, targets }) => ({
+      questions: createCountryQuiz(random, attempts, recent).map(({ region, targets }) => ({
         kind: 'country-finder' as const, region, targets,
       })),
     });
@@ -104,7 +117,7 @@ function createPools(
 
   if ((!groupId || groupId === 'history') && !flaggedIds) {
     pools.push({
-      questions: chooseHistoryQuestions(random, attempts).map(question => ({ kind: 'history' as const, ...question })),
+      questions: chooseHistoryQuestions(random, attempts, recent).map(question => ({ kind: 'history' as const, ...question })),
     });
   }
 
@@ -113,7 +126,9 @@ function createPools(
 
 function chooseFromPools(
   pools: QuestionPool[], count: number, minimum: number, random: () => number, attempts: Attempts,
+  recent?: ReadonlySet<string>,
 ): RandomQuizQuestion[] {
+  const wasRecent = recent && ((question: RandomQuizQuestion) => randomQuestionIds(question).some(id => recent.has(id)));
   const eligiblePools = pools.filter(pool => pool.questions.length > 0);
   const targetCount = Math.min(Math.max(0, count), eligiblePools.reduce((total, pool) => total + pool.questions.length, 0));
   if (targetCount === 0) return [];
@@ -122,15 +137,15 @@ function chooseFromPools(
   for (let pass = 0; pass < minimum; pass++) {
     const available = eligiblePools.filter(pool => pool.questions.length > 0);
     for (const pool of sample(available, targetCount - selected.length, random)) {
-      if (pool.questions.length) selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts));
+      if (pool.questions.length) selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts, wasRecent));
     }
   }
 
   while (selected.length < targetCount) {
     const available = eligiblePools.filter(pool => pool.questions.length > 0);
     if (!available.length) break;
-    const pool = sample(available, 1, random)[0];
-    selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts));
+    const pool = sample(available, 1, random, undefined, wasRecent && (pool => pool.questions.every(wasRecent)))[0];
+    selected.push(takeRandomQuestion(pool, eligiblePools, random, attempts, wasRecent));
   }
 
   return sample(selected, selected.length, random);
@@ -138,6 +153,7 @@ function chooseFromPools(
 
 function takeRandomQuestion(
   pool: QuestionPool, pools: QuestionPool[], random: () => number, attempts: Attempts,
+  wasRecent?: (question: RandomQuizQuestion) => boolean,
 ): RandomQuizQuestion {
   const selected = sample(pool.questions, 1, random, question => {
     if (question.kind === 'typed') return questionWeight(attempts, question.question.id);
@@ -146,7 +162,7 @@ function takeRandomQuestion(
       return Math.max(...question.targets.map(code => questionWeight(attempts, finderId(code))));
     }
     return 1;
-  })[0];
+  }, wasRecent)[0];
   pool.questions = pool.questions.filter(item => item !== selected);
   if (selected.kind === 'typed' && selected.question.presidentMode) {
     // Either direction gives away later questions about the same presidency.

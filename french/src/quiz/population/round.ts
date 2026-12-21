@@ -1,14 +1,16 @@
 import { sample } from '../sample';
 import { populations } from './populations';
 
+export const populationHistoryMode = 'population';
+
 export interface Country {
   code: string;
   correctRank: number;
   rank: number | null;
 }
 
-export function createRound(random = Math.random): Country[] {
-  const codes = sample(Object.keys(populations), 5, random);
+export function createRound(random = Math.random, recent?: ReadonlySet<string>): Country[] {
+  const codes = sample(Object.keys(populations), 5, random, undefined, code => recent?.has(code) ?? false);
   const order = [...codes].sort((a, b) => populations[b] - populations[a]);
   return codes.map(code => ({
     code, correctRank: order.indexOf(code) + 1, rank: null,
