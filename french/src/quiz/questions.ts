@@ -164,7 +164,7 @@ export type QuizOption = NewZealandDifficulty | PresidentMode;
 
 export function chooseQuizQuestions(
   count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
-  option: QuizOption = 'all', flaggedIds?: ReadonlySet<string>,
+  option: QuizOption = 'all', flaggedIds?: ReadonlySet<string>, recent?: ReadonlySet<string>,
 ): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
@@ -178,5 +178,6 @@ export function chooseQuizQuestions(
     if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
     return true;
   });
-  return sample(eligible, count, random, question => questionWeight(attempts, question.id));
+  return sample(eligible, count, random, question => questionWeight(attempts, question.id),
+    question => recent?.has(question.id) ?? false);
 }

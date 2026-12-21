@@ -18,10 +18,12 @@
   import NewZealandMap from './new-zealand/NewZealandMap.svelte';
   import PlaceTypePrompt from './new-zealand/PlaceTypePrompt.svelte';
   import PopulationGame from './population/PopulationGame.svelte';
+  import { populationHistoryMode } from './population/round';
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
   import landscape from './landscape.svg';
-  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, dailyLength, type RandomQuizQuestion } from './random-questions';
+  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
+  import { drawQuizRound, orderingHistorySize } from './recent-round';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
 
@@ -32,8 +34,13 @@
   function createRound() {
     const maoriPasses = readMaoriProgress()?.passed;
     if (daily) return chooseDailyQuizQuestions(new Date(), maoriPasses);
-    return chooseRandomQuizQuestions(10, groupId, Math.random, practiceOnly ? {} : progress.read(),
-      practiceOnly ? new Set(flagged) : undefined, maoriPasses);
+    const mode = practiceOnly ? 'revision-random' : `random.${groupId ?? 'all'}`;
+    return drawQuizRound(populationHistoryMode, recentCountries =>
+      drawQuizRound(mode, recent =>
+        chooseRandomQuizQuestions(10, groupId, Math.random, practiceOnly ? {} : progress.read(),
+          practiceOnly ? new Set(flagged) : undefined, maoriPasses, new Set([...recent, ...recentCountries])),
+      randomQuestionIds),
+    item => item.kind === 'population' ? randomQuestionIds(item) : [], orderingHistorySize);
   }
   const initialQuestions = untrack(createRound);
   let questions = $state.raw(initialQuestions);

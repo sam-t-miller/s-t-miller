@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from './random-questions';
+import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, randomQuestionIds } from './random-questions';
 import { presidentQuestions, presidents } from './history/president-questions';
 import { maoriChapters } from './maori-course';
 import { quizCategories } from './questions';
@@ -62,6 +62,28 @@ test('History Random mixes Presidents and Headlines without repeating years', ()
   expect(new Set(years).size).toBe(years.length);
   expect(presidents.length + years.length).toBe(10);
   expect(presidents.length).toBeGreaterThan(0);
+});
+
+test('a second mixed round draws different questions, regions, and ranking countries', () => {
+  const first = chooseRandomQuizQuestions(10, undefined, () => 0);
+  const recent = new Set(first.flatMap(randomQuestionIds));
+  const second = chooseRandomQuizQuestions(10, undefined, () => 0, {}, undefined, {}, recent);
+
+  expect(second).toHaveLength(first.length);
+  expect(second.map(question => question.kind)).toEqual(first.map(question => question.kind));
+  expect(second.flatMap(randomQuestionIds).filter(id => recent.has(id))).toEqual([]);
+});
+
+test('a small flagged pool fills the round with recent questions as needed', () => {
+  const one = 'capital-new-zealand';
+  const two = 'capital-australia';
+  const flagged = new Set([one, two]);
+  const recent = new Set([one]);
+  const choose = (count: number) => chooseRandomQuizQuestions(count, 'geography', () => 0, {}, flagged, {}, recent)
+    .flatMap(randomQuestionIds);
+
+  expect(choose(1)).toEqual([two]);
+  expect(choose(10)).toEqual([two, one]);
 });
 
 test.each([[undefined, true], ['history', true], ['geography', false], ['languages', false]] as const)('Presidents eligibility in %s random', (group, included) => {

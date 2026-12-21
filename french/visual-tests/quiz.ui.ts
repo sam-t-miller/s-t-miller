@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
+import { newZealandPlaceDifficulty } from '../src/quiz/new-zealand/difficulty';
+import { newZealandQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -324,7 +325,8 @@ test('New Zealand shows a new dot, reveals misses and keeps Hard on replay', asy
   await expect(map).toBeVisible();
   await expect(answer).toHaveValue('');
   await answer.press('Enter');
-  await expect(feedback).toHaveText('The answer is Kumeū-Huapai.');
+  const hard = newZealandQuestions.filter(question => newZealandPlaceDifficulty(question.answer.accepted[0]) === 'hard');
+  await expect(feedback).toHaveText(`The answer is ${hard[10].answer.accepted[0]}.`);
 });
 
 test('the tenth correct answer in a quiz shows one passive toast', async ({ page }) => {
@@ -398,7 +400,7 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
   const toast = page.getByTestId('quiz-goal-toast');
 
   for (let round = 0; round < 2; round++) {
-    for (const [index, question] of worldFlagQuestions.slice(0, 10).entries()) {
+    for (const [index, question] of worldFlagQuestions.slice(round * 10, (round + 1) * 10).entries()) {
       if (index < 9) await answer.fill(question.answer.accepted[0]);
       await answer.press('Enter');
       if (index < 9) await expect(feedback).toContainText('Correct!');
@@ -418,6 +420,19 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
   const activity = page.getByRole('dialog', { name: 'Activity' });
   await activity.getByRole('button', { name: 'Flags', exact: true }).click();
   await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
+});
+
+test('reopening a quiz after reload draws a different first question', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('./');
+  const start = page.getByRole('button', { name: 'Capitals', exact: true });
+  await start.click();
+  const prompt = page.locator('#prompt');
+  await expect(prompt).toHaveText(worldCapitalQuestions[0].clues[0].text);
+
+  await page.reload();
+  await start.click();
+  await expect(prompt).toHaveText(worldCapitalQuestions[10].clues[0].text);
 });
 
 test('Guess the country keeps the tenth-answer toast in view as the phone keyboard moves', async ({ page }) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { submitQuizAnswer } from './quiz-submission';
   import HomeLink from '../shared/HomeLink.svelte';
+  import { sample } from './sample';
   import {
     gradeMaoriAnswer, isMacronNearMiss, isMaoriGroupUnlocked, maoriAnswerOptions, maoriChapters,
     maoriStorageKey, passedMaoriDirection, readMaoriProgress,
@@ -26,12 +27,12 @@
   function start(group: MaoriGroup, direction: MaoriDirection, chapterTitle: string) {
     selectedGroup = group;
     failed = false;
-    session = { title: `${chapterTitle} · ${group.title}`, groupId: group.id, direction, words: [...group.words].sort(() => Math.random() - .5), index: 0, score: 0, answered: false, response: '' };
+    session = { title: `${chapterTitle} · ${group.title}`, groupId: group.id, direction, words: sample(group.words, group.words.length), index: 0, score: 0, answered: false, response: '' };
   }
   function startFinal(chapterIndex: number, direction: MaoriDirection) {
     const chapter = maoriChapters[chapterIndex];
     const all = chapter.groups.flatMap(group => group.words);
-    session = { title: `${chapter.title} · ${direction === 'en-mi' ? 'English → Māori' : 'Māori → English'}`, groupId: `${chapter.id}:final`, direction, words: [...all].sort(() => Math.random() - .5), index: 0, score: 0, answered: false, response: '' };
+    session = { title: `${chapter.title} · ${direction === 'en-mi' ? 'English → Māori' : 'Māori → English'}`, groupId: `${chapter.id}:final`, direction, words: sample(all, all.length), index: 0, score: 0, answered: false, response: '' };
     selectedChapter = chapter.id;
     selectedGroup = undefined;
     failed = false;

@@ -8,6 +8,21 @@ import { chooseRandomQuizQuestions } from '../src/quiz/random-questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
+test('Population deals eleven boards without reusing a country', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  const cards = page.getByRole('group', { name: 'Countries' }).locator('.name');
+  const seen = new Set<string>();
+
+  for (let round = 0; round < 11; round++) {
+    await page.goto('population.html');
+    await expect(cards).toHaveCount(5);
+    for (const country of await cards.allTextContents()) {
+      expect(seen.has(country)).toBe(false);
+      seen.add(country);
+    }
+  }
+});
+
 test('rearrange a full board and reveal the final order only on submission', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('./');
@@ -123,6 +138,13 @@ for (const mode of ['Random all', 'Geography']) {
   test(`${mode} scores a submitted ranking once and continues the quiz`, async ({ page }) => {
     await page.addInitScript(() => { Math.random = () => 0; });
     await page.route('https://flagcdn.com/**', route => route.abort());
+    let standaloneCountries: string[] = [];
+    if (mode === 'Geography') {
+      await page.goto('population.html');
+      const cards = page.getByRole('group', { name: 'Countries' }).locator('.name');
+      await expect(cards).toHaveCount(5);
+      standaloneCountries = await cards.allTextContents();
+    }
     await page.goto('./');
     if (mode === 'Geography') {
       // Leave only Population eligible to exercise the last-question and replay paths.
@@ -149,6 +171,7 @@ for (const mode of ['Random all', 'Geography']) {
         const cards = page.getByRole('group', { name: 'Countries' });
         const names = (await cards.locator('.name').allTextContents())
           .sort((a, b) => populations[countryCodes[b]] - populations[countryCodes[a]]);
+        expect(names.filter(name => standaloneCountries.includes(name))).toEqual([]);
         if (mode === 'Geography') names.reverse();
         for (const [index, name] of names.entries()) {
           await cards.getByRole('button', { name, exact: true }).click();

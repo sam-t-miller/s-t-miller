@@ -9,8 +9,10 @@ export const historyId = (year: number) => `history-${year}`;
 
 export type HistoryQuestion = ReturnType<typeof chooseHistoryQuestions>[number];
 
-export function chooseHistoryQuestions(random = Math.random, attempts: Attempts = {}) {
-  return sample(historyYears, 10, random, year => questionWeight(attempts, historyId(year))).map(year => ({
+export function chooseHistoryQuestions(random = Math.random, attempts: Attempts = {}, recent?: ReadonlySet<string>) {
+  const years = sample(historyYears, 10, random, year => questionWeight(attempts, historyId(year)),
+    year => recent?.has(historyId(year)) ?? false);
+  return years.map(year => ({
     year,
     clues: sample(headlines[year], 3, random),
   }));

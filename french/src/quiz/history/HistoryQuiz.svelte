@@ -3,6 +3,7 @@
   import { tick, untrack } from 'svelte';
   import HomeLink from '../../shared/HomeLink.svelte';
   import { createQuizProgress } from '../progress-storage';
+  import { drawQuizRound } from '../recent-round';
   import BalloonYearPicker from './BalloonYearPicker.svelte';
   import { chooseHistoryQuestions, historyId, initialHistoryYear, type HistoryQuestion } from './questions';
   import paper from './paper.svg';
@@ -18,7 +19,11 @@
   let { quizStep }: { quizStep?: HistoryQuizStep } = $props();
 
   const progress = createQuizProgress();
-  let questions = $state.raw(untrack(() => quizStep ? [] : chooseHistoryQuestions(Math.random, progress.read())));
+  function createRound() {
+    return drawQuizRound('headlines', recent => chooseHistoryQuestions(Math.random, progress.read(), recent),
+      question => [historyId(question.year)]);
+  }
+  let questions = $state.raw(untrack(() => quizStep ? [] : createRound()));
   let current = $state(0);
   let question = $derived(quizStep?.question ?? questions[current]);
   let counter = $derived(quizStep?.counter ?? (question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'));
@@ -89,7 +94,7 @@
   }
 
   async function restart() {
-    questions = chooseHistoryQuestions(Math.random, progress.read());
+    questions = createRound();
     score = 0;
     current = 0;
     await tick();

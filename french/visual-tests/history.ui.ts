@@ -4,6 +4,25 @@ import { initialHistoryYear } from '../src/quiz/history/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
+test('Timeline deals eleven boards without reusing a year', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  const titleYears = new Map(Object.entries(headlines).flatMap(([year, events]) =>
+    events.map(event => [event.title, year] as const)));
+  const cards = page.getByRole('group', { name: 'Events' }).locator('.name');
+  const seen = new Set<string>();
+
+  for (let round = 0; round < 11; round++) {
+    await page.goto('timeline.html');
+    await expect(cards).toHaveCount(5);
+    for (const title of await cards.allTextContents()) {
+      const year = titleYears.get(title);
+      expect(year).toBeDefined();
+      expect(seen.has(year!)).toBe(false);
+      seen.add(year!);
+    }
+  }
+});
+
 test.describe('event summaries', () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 

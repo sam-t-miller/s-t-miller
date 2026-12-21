@@ -10,6 +10,7 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { logger } from '../shared/logger';
   import { createQuizProgress } from './progress-storage';
+  import { drawQuizRound } from './recent-round';
   import { gradeQuestion } from './grade';
   import { allQuizQuestions, chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import RandomQuiz from './RandomQuiz.svelte';
@@ -151,8 +152,10 @@
     selectedQuiz = categoryId;
     selectedOption = option;
     setup = undefined;
-    questions = chooseQuizQuestions(10, Math.random, categoryId, practiceOnly ? {} : progress.read(), option,
-      practiceOnly ? flaggedIds : undefined);
+    const mode = practiceOnly ? 'revision' : 'direct';
+    questions = drawQuizRound(`${mode}.${categoryId}.${option}`, recent =>
+      chooseQuizQuestions(10, Math.random, categoryId, practiceOnly ? {} : progress.read(), option,
+        practiceOnly ? flaggedIds : undefined, recent), item => [item.id]);
     current = 0;
     score = 0;
     finished = questions.length === 0;

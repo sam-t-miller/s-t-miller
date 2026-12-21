@@ -4,7 +4,8 @@
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
   import { createQuizProgress } from './progress-storage';
-  import { countryNames, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
+  import { countryFinderQuestionIds, countryNames, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
+  import { drawQuizRound } from './recent-round';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
 
@@ -24,7 +25,11 @@
     '#e994b8', '#d6df91', '#bfaa97', '#f9b64d', '#f5e6ba',
   ];
   const progress = createQuizProgress();
-  let quiz = $state.raw(untrack(() => quizStep ? [] : createCountryQuiz(Math.random, progress.read())));
+  function createRound() {
+    return drawQuizRound('country-finder', recent => createCountryQuiz(Math.random, progress.read(), recent),
+      countryFinderQuestionIds);
+  }
+  let quiz = $state.raw(untrack(() => quizStep ? [] : createRound()));
   let atlasPromise = $state(loadCountryAtlas());
   let index = $state(0);
   const question = $derived(quizStep?.question ?? quiz[index]);
@@ -37,7 +42,7 @@
   let score = $state(0);
 
   function restart() {
-    quiz = createCountryQuiz(Math.random, progress.read());
+    quiz = createRound();
     index = 0;
     score = 0;
     gameComplete = false;
