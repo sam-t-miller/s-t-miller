@@ -115,7 +115,8 @@ test('History Random opens each Presidents direction and Headlines directly', as
   await expect(page.getByRole('heading', { name: 'What year was it?' })).toBeFocused();
   await expect(page.getByRole('main')).toHaveCSS('position', 'fixed');
   await expect(page.getByText('Question 3 of 10')).toBeVisible();
-  await page.getByRole('button', { name: 'Reveal year' }).click();
+  await page.getByRole('combobox', { name: 'Jump to year' }).selectOption('1800');
+  await page.getByRole('button', { name: 'Check year' }).click();
   await expect(page.getByRole('status')).toHaveText(/^It was \d{4}\.$/);
   const next = page.getByRole('button', { name: 'Next question' });
   await expect(next).toBeFocused();

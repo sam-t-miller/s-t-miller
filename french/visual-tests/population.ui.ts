@@ -158,8 +158,9 @@ for (const mode of ['Random all', 'Geography']) {
         await page.getByRole('button', { name: 'Submit answer' }).click();
         await expect(page.locator('[data-rank]:disabled')).toHaveCount(5);
         await expect(page.locator('.correct')).toHaveCount(mode === 'Geography' ? 1 : 5);
-      } else if (await page.getByRole('button', { name: 'Reveal year' }).isVisible()) {
-        await page.getByRole('button', { name: 'Reveal year' }).click();
+      } else if (question?.kind === 'history') {
+        await page.getByRole('combobox', { name: 'Jump to year' }).selectOption(String(question.year === 1800 ? 1801 : question.year - 1));
+        await page.getByRole('button', { name: 'Check year' }).click();
       } else if (await page.getByRole('textbox').isVisible()) {
         await page.getByRole('textbox').press('Enter');
       } else if (question?.kind === 'typed' && question.question.termRange) {
