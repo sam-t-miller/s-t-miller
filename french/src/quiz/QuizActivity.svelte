@@ -95,7 +95,7 @@
     </div>
   </div>
 
-  {#if unavailable}<p class="warning" role="status">Saved activity is unavailable. New progress is kept for this visit.</p>{/if}
+  {#if unavailable}<p class="warning" role="status">Activity storage is temporarily unavailable. Counts may be incomplete.</p>{/if}
 
   <dl aria-live="polite">
     <div>

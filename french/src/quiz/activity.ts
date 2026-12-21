@@ -1,9 +1,6 @@
-export const quizIds = [
-  'world-flags', 'world-countries', 'world-capitals', 'new-zealand', 'country-finder',
-  'population', 'presidents', 'headlines', 'timeline', 'maori',
-] as const;
+import type { QuizId } from './activity-quizzes';
+export { quizIds, type QuizId } from './activity-quizzes';
 
-export type QuizId = typeof quizIds[number];
 export type ActivityFilter = QuizId | 'all' | 'daily';
 export type AnswerSource = 'direct' | 'random' | 'daily';
 export type AnswerCounts = Record<AnswerSource, number>;

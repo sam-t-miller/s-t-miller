@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recordQuizActivity } from '../activity-storage';
+  import { submitQuizAnswer } from '../quiz-submission';
   import { tick, untrack } from 'svelte';
   import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
@@ -51,8 +51,9 @@
     if (complete || remaining.length) return;
     cancelDrag();
     score = round.filter(event => event.rank === event.correctRank).length;
-    if (quizStep) quizStep.onAnswer(score === round.length);
-    else if (score === round.length) recordQuizActivity('timeline', 'direct');
+    const result = { correct: score, total: round.length };
+    if (quizStep) quizStep.onAnswer(result);
+    else submitQuizAnswer('direct', ['timeline', result]);
   }
 
   function restart() {
