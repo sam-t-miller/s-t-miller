@@ -176,6 +176,12 @@
             <path d={country.d} />
           </g>
         {/each}
+        {#if miss && target}
+          <g class="answer-mark" transform="translate({target.answerCircle.center[0]} {target.answerCircle.center[1]})" aria-label="Correct country: {countryNames[target.code]}">
+            <circle r={target.answerCircle.radius} />
+            <circle r={target.answerCircle.radius} class="ring" />
+          </g>
+        {/if}
         {#if miss}
           <g class="miss-mark" transform="translate({miss.x} {miss.y})" aria-label="Wrong tap"><circle r="17" /><path d="M-8 -8 L8 8 M8 -8 L-8 8" /></g>
         {/if}
@@ -230,6 +236,9 @@
   .country { stroke:#30271e; stroke-width:2.5; stroke-linejoin:round; cursor:pointer; transition:fill .15s,filter .15s; }
   .country[aria-disabled="true"] { cursor:default; }
   .country[aria-disabled="false"]:hover, .country:focus-visible { filter:brightness(1.1); stroke-width:4; }
+  .answer-mark { pointer-events:none; }
+  .answer-mark circle { fill:none; stroke:#fff8e8; stroke-width:8; vector-effect:non-scaling-stroke; }
+  .answer-mark .ring { stroke:#ce3028; stroke-width:4; }
   .miss-mark { pointer-events:none; }
   .miss-mark circle { fill:#fff8e8; stroke:#30271e; stroke-width:3; }
   .miss-mark path { fill:none; stroke:#ce5449; stroke-width:5; stroke-linecap:round; }

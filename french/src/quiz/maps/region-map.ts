@@ -43,11 +43,16 @@ export function drawRegion(atlas: FeatureCollection<Polygon | MultiPolygon>, reg
       const polygon: Polygon = { type: 'Polygon', coordinates };
       return { polygon, area: path.area(polygon) };
     }).reduce((a, b) => a.area >= b.area ? a : b);
+    const [[minX, minY], [maxX, maxY]] = path.bounds(geometry);
     choices.push({
       code,
       d,
       area,
       center: path.centroid(polygon),
+      answerCircle: {
+        center: [(minX + maxX) / 2, (minY + maxY) / 2] as [number, number],
+        radius: Math.hypot(maxX - minX, maxY - minY) / 2 + 6,
+      },
     });
   }
   choices.sort((a, b) => b.area - a.area);
