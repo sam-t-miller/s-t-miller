@@ -81,6 +81,7 @@ async fn download(mut url: Url, signal: AbortSignal) -> Result<Feed, &'static st
                 continue;
             }
             200 => (),
+            401 | 403 => return Err("The publisher denied access to this feed."),
             _ => return Err(UNAVAILABLE),
         }
 

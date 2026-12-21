@@ -42,6 +42,8 @@ export async function publisher(request) {
       </feed>`);
     case 'https://publisher.example/redirect':
       return Response.redirect('https://127.0.0.1/private');
+    case 'https://publisher.example/denied':
+      return new Response(null, { status: 403 });
     default:
       return new Response('<html/>');
   }
@@ -58,6 +60,9 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   }
   await subscribe('https://publisher.example/redirect', 422);
   await subscribe('https://publisher.example/', 422);
+  const denied = await subscribe('https://publisher.example/denied', 422);
+  assert.equal(denied.message, 'The publisher denied access to this feed.');
+  assert.deepEqual(await list(), { feeds: [], articles: [] });
   const { id } = await subscribe(rss);
   await subscribe(rss + '#fragment', 409);
   await subscribe('https://publisher.example/atom');

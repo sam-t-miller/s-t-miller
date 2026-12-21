@@ -3,6 +3,42 @@ import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
 
+test('choose the Morning Brew headlines feed after the publisher denies access', async ({ page }) => {
+  const publisher = 'https://www.morningbrew.com/feed.xml';
+  const feed = { id: 'brew', title: 'Morning Brew headlines', updated: Date.now() };
+  const submitted: string[] = [];
+  await page.route('**/kanban/api/blogs', async route => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: { feeds: submitted.length === 2 ? [feed] : [], articles: [] } });
+    }
+    submitted.push(req.postDataJSON().url);
+    if (submitted.length === 1) {
+      return route.fulfill({ status: 422, json: { message: 'The publisher denied access to this feed.' } });
+    }
+    return route.fulfill({ json: { id: feed.id } });
+  });
+
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add your first feed' }).click();
+  const field = page.getByLabel('RSS or Atom feed URL');
+  const alternative = page.getByRole('button', { name: 'Use Google News RSS' });
+  await field.fill('https://example.org/morningbrew.com');
+  await expect(alternative).toBeHidden();
+  await field.fill(publisher);
+  await field.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('The publisher denied access to this feed.');
+  await alternative.click();
+  await expect(field).toBeFocused();
+  await expect(page.getByRole('alert')).toBeHidden();
+  expect(submitted).toEqual([publisher]);
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: feed.title })).toBeVisible();
+  const headlines = new URL(submitted[1]);
+  expect(headlines.origin + headlines.pathname).toBe('https://news.google.com/rss/search');
+  expect(headlines.searchParams.get('q')).toBe('site:morningbrew.com/stories');
+});
+
 for (const width of [390, 1200]) {
   test('read, filter and manage a private feed at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
