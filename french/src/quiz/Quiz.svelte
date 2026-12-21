@@ -92,6 +92,8 @@
   let question = $derived(questions[current]);
   let score = $state(0);
   let finished = $state(false);
+  let failedQuestions = $state<Question[]>([]);
+  let retryingFailed = $state(false);
   let attempted = false;
   let input = $state<HTMLInputElement>();
   let response = $state('');
@@ -158,6 +160,8 @@
         practiceOnly ? flaggedIds : undefined, recent), item => [item.id]);
     current = 0;
     score = 0;
+    failedQuestions = [];
+    retryingFailed = false;
     finished = questions.length === 0;
     attempted = false;
     result = undefined;
@@ -250,6 +254,18 @@
     else input?.focus({ preventScroll: true });
   }
 
+  function retryFailedQuestions() {
+    questions = [...failedQuestions];
+    failedQuestions = [];
+    current = 0;
+    score = 0;
+    finished = false;
+    retryingFailed = true;
+    attempted = false;
+    result = undefined;
+    response = '';
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (result) {
@@ -260,12 +276,15 @@
     const guess = question.termRange ? termSelection : response.trim() || undefined;
     const correct = guess !== undefined && gradeQuestion(question, guess);
     // Editing after the answer is shown is practice, not another attempt.
-    if (!attempted) {
+    if (!attempted && !retryingFailed) {
       attempted = true;
       progress.record(question.id, correct);
       submitQuizAnswer('direct', [question.category.id, correct]);
     }
     if (correct) score++;
+    else if (!retryingFailed && question.category.id === 'world-capitals' && !failedQuestions.some(item => item.id === question.id)) {
+      failedQuestions = [...failedQuestions, question];
+    }
     logger.info('quiz', 'graded', { questionId: question.id, correct });
     result = guess === undefined ? 'revealed' : correct ? 'correct' : 'incorrect';
     if (result === 'incorrect') {
@@ -278,7 +297,7 @@
     if (result) return;
     response = name;
     const correct = gradeQuestion(question, name);
-    if (!attempted) {
+    if (!attempted && !retryingFailed) {
       attempted = true;
       progress.record(question.id, correct);
       submitQuizAnswer('direct', [question.category.id, correct]);
@@ -292,7 +311,7 @@
     if (!question?.termRange || result) return;
     termSelection = [term, term];
     const correct = gradeQuestion(question, termSelection);
-    if (!attempted) {
+    if (!attempted && !retryingFailed) {
       attempted = true;
       progress.record(question.id, correct);
       submitQuizAnswer('direct', [question.category.id, correct]);
@@ -421,6 +440,9 @@
       <section class="results" aria-labelledby="results-heading">
         <p class="progress">Quiz complete</p>
         <h1 id="results-heading">Your score: {score} out of {questions.length}</h1>
+        {#if failedQuestions.length}
+          <button class="quiz-button" type="button" onclick={retryFailedQuestions}>Retry missed questions ({failedQuestions.length})</button>
+        {/if}
         <button class="quiz-button" type="button" onclick={restart}>Play again</button>
       </section>
     {:else}
@@ -478,8 +500,8 @@
             id="answer"
             bind:this={input}
             bind:value={response}
-            oninput={() => result = undefined}
-            readonly={result === 'correct'}
+            oninput={() => { if (question.category.id !== 'world-capitals' && !retryingFailed) result = undefined; }}
+            readonly={Boolean(result) && (question.category.id === 'world-capitals' || result === 'correct')}
             aria-describedby="prompt feedback"
             aria-invalid={result === 'incorrect'}
             autocomplete="off"

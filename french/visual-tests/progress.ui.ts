@@ -7,7 +7,7 @@ import { countryNames, finderId, regions } from '../src/quiz/country-regions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
-test('a reveal and correction count as one miss, then five successes retire the question', async ({ page }) => {
+test('a capitals answer can only be submitted once, then five successes retire the question', async ({ page }) => {
   const [first] = worldCapitalQuestions;
   await page.goto('./');
   await page.evaluate(({ key, ids }) => {
@@ -19,9 +19,8 @@ test('a reveal and correction count as one miss, then five successes retire the 
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
   await answer.press('Enter');
   await expect(page.getByRole('status')).toContainText('The answer is');
-  await answer.fill(first.answer.accepted[0]);
-  await answer.press('Enter');
-  await expect(page.getByRole('status')).toContainText('Correct!');
+  await expect(answer).toHaveAttribute('readonly', '');
+  await page.getByRole('button', { name: 'See your score' }).click();
   await page.reload();
   expect(await page.evaluate(({ key, id }) => JSON.parse(localStorage.getItem(key)!)[id],
     { key: progressKey, id: first.id })).toEqual([false]);
