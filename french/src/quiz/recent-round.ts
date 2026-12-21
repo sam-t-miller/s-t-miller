@@ -1,3 +1,5 @@
+import { recentAnswerIds } from './answer-history';
+
 const memory = new Map<string, string[]>();
 export const orderingHistorySize = 50;
 
@@ -18,7 +20,7 @@ export function drawQuizRound<T>(
   historySize?: number,
 ): T[] {
   const key = `quiz.recent-round.v1.${mode}`;
-  const recent = readRecent(key);
+  const recent = [...new Set([...readRecent(key), ...recentAnswerIds()])];
   const round = select(new Set(recent));
   const drawn = round.flatMap(ids);
   if (!drawn.length) return round;

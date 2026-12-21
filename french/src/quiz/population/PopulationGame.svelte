@@ -1,5 +1,6 @@
 <script lang="ts">
   import { submitQuizAnswer } from '../quiz-submission';
+  import { recordRecentAnswer } from '../answer-history';
   import { tick, untrack } from 'svelte';
   import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
@@ -43,6 +44,9 @@
     if (complete || correct === null) return;
     cancelDrag();
     score = correct;
+    if (!quizStep || quizStep.recordAnswers !== false) {
+      for (const country of round) recordRecentAnswer(country.code, country.rank === country.correctRank);
+    }
     const result = { correct, total: round.length };
     if (quizStep) quizStep.onAnswer(result);
     else submitQuizAnswer('direct', ['population', result]);

@@ -1,6 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import { appError, type AppError } from '../shared/app-error';
 import { logger } from '../shared/logger';
+import { recordRecentAnswer } from './answer-history';
 import { attemptLimit, progressKey, type Attempts } from './progress';
 
 function load(): Result<Attempts, AppError> {
@@ -44,6 +45,7 @@ export function createQuizProgress() {
   }
 
   function record(id: string, correct: boolean) {
+    recordRecentAnswer(id, correct);
     const previous = read()[id] ?? [];
     attempts = { ...attempts, [id]: [...previous, correct].slice(-attemptLimit) };
     if (inMemory) return;

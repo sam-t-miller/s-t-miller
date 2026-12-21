@@ -114,6 +114,11 @@ export function unlockedMaoriWords(passed: MaoriPasses): MaoriWord[] {
       isMaoriGroupUnlocked(passed, chapterIndex, groupIndex) ? group.words : []));
 }
 
+export function maoriQuestionId(word: MaoriWord, direction: MaoriDirection): string {
+  const group = maoriChapters.flatMap(chapter => chapter.groups).find(item => item.words.includes(word));
+  return `maori-${group?.id ?? 'unknown'}-${word.id}:${direction}`;
+}
+
 export function normalizeMaoriAnswer(value: string): string {
   return value.normalize('NFC').replace(/[’‘ʼ]/gu, "'").trim().replace(/\s+/gu, ' ').replace(/^[.,!?;:¡¿«»“”"()[\]{}]+|[.,!?;:¡¿«»“”"()[\]{}]+$/gu, '').toLocaleLowerCase('mi');
 }

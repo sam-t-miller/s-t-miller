@@ -1,5 +1,6 @@
 <script lang="ts">
   import { submitQuizAnswer } from '../quiz-submission';
+  import { recordRecentAnswer } from '../answer-history';
   import { tick, untrack } from 'svelte';
   import OrderingBoard, { type OrderingQuizStep } from '../ordering/OrderingBoard.svelte';
   import OrderingCard from '../ordering/OrderingCard.svelte';
@@ -57,6 +58,9 @@
     if (complete || remaining.length) return;
     cancelDrag();
     score = round.filter(event => event.rank === event.correctRank).length;
+    if (!quizStep || quizStep.recordAnswers !== false) {
+      for (const event of round) recordRecentAnswer(String(event.year), event.rank === event.correctRank);
+    }
     const result = { correct: score, total: round.length };
     if (quizStep) quizStep.onAnswer(result);
     else submitQuizAnswer('direct', ['timeline', result]);

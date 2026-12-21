@@ -4,6 +4,7 @@
   import { currentStreak, localDate, type ActivityDay, type QuizId } from './activity';
   import { activityQuizzes, standaloneQuizzes } from './activity-quizzes';
   import QuizActivity from './QuizActivity.svelte';
+  import OfflineStatus from './OfflineStatus.svelte';
   import StreakFlame from './StreakFlame.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import './quiz-button.css';
@@ -391,6 +392,7 @@
           <h1 id="setup-heading">Choose a quiz</h1>
           <QuizActivity days={activity} {today} unavailable={activityUnavailable} />
         </div>
+        <OfflineStatus />
         <button class="quiz-button daily-button" type="button" onclick={() => dailySession = true}>
           Daily quiz
           {#if dailyComplete}<span class="daily-stamp">Complete</span>
@@ -468,7 +470,7 @@
           {:else if question.mapCode}
             <CountryMap code={question.mapCode} />
           {:else if question.flagCode}
-            <img class="flag" src={`https://flagcdn.com/w640/${question.flagCode}.png`} alt="Country flag" />
+            <img class="flag" src={`/quiz/flags/${question.flagCode}.png`} alt="Country flag" />
           {:else}
             <img src={landscape} alt="" />
           {/if}

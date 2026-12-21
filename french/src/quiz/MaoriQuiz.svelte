@@ -1,9 +1,10 @@
 <script lang="ts">
   import { submitQuizAnswer } from './quiz-submission';
+  import { recordRecentAnswer } from './answer-history';
   import HomeLink from '../shared/HomeLink.svelte';
   import { sample } from './sample';
   import {
-    gradeMaoriAnswer, isMacronNearMiss, isMaoriGroupUnlocked, maoriAnswerOptions, maoriChapters,
+    gradeMaoriAnswer, isMacronNearMiss, isMaoriGroupUnlocked, maoriAnswerOptions, maoriChapters, maoriQuestionId,
     maoriStorageKey, passedMaoriDirection, readMaoriProgress,
     type MaoriDirection, type MaoriGroup, type MaoriProgress, type MaoriWord,
   } from './maori-course';
@@ -54,6 +55,7 @@
     }
     const current = session.words[session.index];
     const correct = gradeMaoriAnswer(current, session.direction, session.response);
+    recordRecentAnswer(maoriQuestionId(current, session.direction), correct);
     submitQuizAnswer('direct', ['maori', correct]);
     session = { ...session, answered: true, correct, score: session.score + Number(correct) };
   }

@@ -1,0 +1,17 @@
+{
+  "name": "Geography and History Quiz",
+  "short_name": "Quiz",
+  "start_url": "/quiz/",
+  "scope": "/quiz/",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#f6f5ef",
+  "icons": [
+    {
+      "src": "/quiz/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

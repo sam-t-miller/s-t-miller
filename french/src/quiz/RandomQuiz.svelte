@@ -1,5 +1,6 @@
 <script lang="ts">
   import { submitQuizAnswer, type GradedAnswer, type RankingResult } from './quiz-submission';
+  import { recordRecentAnswer } from './answer-history';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -71,8 +72,10 @@
   }
 
   function recordOrderingAnswer(result: RankingResult) {
-    if (question.kind === 'population' || question.kind === 'timeline') {
-      recordActivity([question.kind, result]);
+    if (question.kind === 'population') {
+      recordActivity(['population', result]);
+    } else if (question.kind === 'timeline') {
+      recordActivity(['timeline', result]);
     }
   }
 
@@ -189,6 +192,7 @@
     }
     result = !response.trim() ? 'revealed'
       : gradeMaoriAnswer(question.word, question.direction, response) ? 'correct' : 'incorrect';
+    if (phase === 'first') recordRecentAnswer(randomQuestionIds(question)[0], result === 'correct');
     recordActivity(['maori', result === 'correct']);
   }
 
@@ -208,12 +212,14 @@
   function recordHistoryAnswer({ year, guess, correct }: { year: number; guess: number | undefined; correct: boolean }) {
     recordActivity(['headlines', correct]);
     const questionId = historyId(year);
+    if (phase !== 'retry') recordRecentAnswer(questionId, correct);
     if (phase !== 'retry') progress.record(questionId, correct);
     if (guess !== undefined) logger.info('quiz', 'graded', { questionId, correct });
   }
 
   function recordCountryAttempt(target: string, correct: boolean) {
     if (phase !== 'first') return;
+    recordRecentAnswer(finderId(target), correct);
     progress.record(finderId(target), correct);
     submitQuizAnswer(source, ['country-finder', correct]);
   }
@@ -231,9 +237,9 @@
 {#if playing && (question.kind === 'population' || question.kind === 'timeline' || question.kind === 'history' || question.kind === 'country-finder')}
   {#key question}
     {#if question.kind === 'population'}
-      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, onAnswer: recordOrderingAnswer, onNext: advance }} />
+      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, recordAnswers: phase !== 'retry', onAnswer: recordOrderingAnswer, onNext: advance }} />
     {:else if question.kind === 'timeline'}
-      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, onAnswer: recordOrderingAnswer, onNext: advance }} />
+      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, recordAnswers: phase !== 'retry', onAnswer: recordOrderingAnswer, onNext: advance }} />
     {:else if question.kind === 'history'}
       <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance }} />
     {:else}
@@ -327,7 +333,7 @@
             {:else if question.question.mapCode}
               <CountryMap code={question.question.mapCode} />
             {:else if question.question.flagCode}
-              <img class="flag" src={`https://flagcdn.com/w640/${question.question.flagCode}.png`} alt="Country flag" />
+              <img class="flag" src={`/quiz/flags/${question.question.flagCode}.png`} alt="Country flag" />
             {:else}
               <img src={landscape} alt="" />
             {/if}
