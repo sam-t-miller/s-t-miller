@@ -282,7 +282,6 @@
   function recordCountryAttempt(target: string, correct: boolean) {
     if (session) return;
     progress.record(finderId(target), correct);
-    submitQuizAnswer('random', ['country-finder', correct]);
   }
 
   function answerText() {
