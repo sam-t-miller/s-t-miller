@@ -98,8 +98,7 @@ nav button:nth-of-type(3n + 1) .initial { color: #775213; background: #f6e8c6; }
 .read strong, .read .byline, .remove { color: var(--muted); }
 .remove { margin: 2rem auto; text-decoration: underline; }
 article { max-width: 42rem; margin: 1.5rem auto; }
-article .tools { margin: 0 -.8rem .45rem; color: var(--muted); }
-article .swipe-hint { color: var(--muted); font-size: .82rem; margin: 0 0 2.2rem; text-align: center; }
+article .tools { margin: 0 -.8rem 3rem; color: var(--muted); }
 article h1 { margin: .7rem 0 1.2rem; font-size: clamp(2.15rem, 5vw, 3.3rem); outline: none; }
 .original { display: inline-flex; gap: .2rem; color: var(--accent); font-size: .95rem; font-weight: 600; text-underline-offset: .2rem; }
 .story { font: 1.28rem/1.7 var(--serif); margin: 2rem 0; border-top: 1px solid var(--line); padding-top: 2rem; }

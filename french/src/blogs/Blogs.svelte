@@ -34,12 +34,6 @@
   let current = $state<Article>();
   let articleOrder = $state<string[]>([]);
   let currentIndex = $derived(current ? articleOrder.indexOf(current.id) : -1);
-  let previousArticle = $derived(currentIndex > 0
-    ? library.articles.find(item => item.id === articleOrder[currentIndex - 1])
-    : undefined);
-  let nextArticle = $derived(currentIndex >= 0
-    ? library.articles.find(item => item.id === articleOrder[currentIndex + 1])
-    : undefined);
   let story = $state<string>();
   let pending = $state<string[]>([]);
   let dialog: HTMLDialogElement;
@@ -276,7 +270,6 @@
           {item.read ? 'Mark as unread' : 'Mark as read'}
         </button>
       </div>
-      {#if previousArticle || nextArticle}<p class="swipe-hint">Swipe left or right to browse articles.</p>{/if}
       {@render byline(item)}
       <h1 tabindex="-1">{item.title}</h1>
       <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
