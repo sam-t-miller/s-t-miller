@@ -410,7 +410,9 @@
             <ul class="quiz-tiles">
               <li>
                 <button class="quiz-tile tile-random" class:tile-highlighted={highlightedQuiz === `random:${group.id}`} type="button" {...quizTrigger(`random:${group.id}`)}>
-                  <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                  <span class="tile-progress untracked" aria-hidden="true">
+                    <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                  </span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
@@ -768,21 +770,38 @@
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
-    --progress-thickness: clamp(3px, .9vw, 6px);
+    --progress-thickness: clamp(2px, .6vw, 4px);
+    position: relative;
     display: grid;
-    box-sizing: content-box;
+    box-sizing: border-box;
     min-width: 0;
     width: 100%;
     aspect-ratio: 1;
-    padding: var(--progress-thickness);
-    margin-block: calc(0px - var(--progress-thickness));
     place-items: center;
     justify-self: center;
+  }
+  .tile-progress::before,
+  .tile-progress::after {
+    content: "";
+    position: absolute;
     border-radius: 25%;
+  }
+  .tile-progress::before {
+    inset: 4px;
     background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
   }
+  .tile-progress::after {
+    inset: calc(4px + var(--progress-thickness));
+    border-radius: 22%;
+    background: var(--tile-bg);
+  }
+  .tile-progress.untracked::before,
+  .tile-progress.untracked::after { display: none; }
   .tile-progress.goal-met { --progress-color: #237250; }
   .tile-progress .tile-art {
+    position: relative;
+    z-index: 1;
+    width: calc(100% - 20px);
     box-sizing: border-box;
     border-radius: 21%;
     outline: none;
@@ -856,7 +875,6 @@
     .tile-label { font-size: clamp(.78rem, 1.7vw, 1rem); }
   }
   @media (max-width: 24rem) {
-    .tile-progress { --progress-thickness: 2px; }
     main.quiz-home header {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
