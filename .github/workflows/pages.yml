@@ -107,7 +107,7 @@ jobs:
       - name: Stage homepage
         run: |
           mkdir -p _site
-          cp home/index.html home/home.css _site/
+          cp home/index.html home/home.css home/refresh.js _site/
           cp -R home/home-art _site/
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             cp -R home/previews _site/
@@ -131,6 +131,8 @@ jobs:
         run: |
           mkdir -p _site/kanban/blogs
           cp -R src/blogs/dist/. _site/kanban/blogs/
+      - name: Stamp the launcher with the deployed versions
+        run: node home/stamp-deployment.mjs _site "$GITHUB_SHA"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
