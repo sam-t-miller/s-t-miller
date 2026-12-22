@@ -66,10 +66,9 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   await expect(page.getByRole('button', { name: 'Daily quiz Complete' })).toBeVisible();
   await page.getByRole('button', { name: 'Activity' }).click();
   const activity = page.getByRole('dialog', { name: 'Activity' });
-  const countryCounts = questions
-    .filter(question => question.kind === 'country-finder' && !missed.includes(question))
-    .map(question => question.targets.length);
-  const correctAnswers = 26 + countryCounts.reduce((credit, count) => credit + count - 1, 0);
+  const correctCountryQuestions = questions
+    .filter(question => question.kind === 'country-finder' && !missed.includes(question)).length;
+  const correctAnswers = questions.length - missed.length;
   const populationCount = questions.filter(question => question.kind === 'population' && question !== missedPopulation).length;
   await activity.getByRole('button', { name: 'Population', exact: true }).click();
   await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${populationCount}`);
@@ -78,8 +77,7 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   await expect(today).toHaveAccessibleName(new RegExp(`\\b${correctAnswers} correct$`));
   await expect(today.locator('.patch')).toHaveCount(0);
   await activity.getByRole('button', { name: 'Country finder', exact: true }).click();
-  const countriesFound = countryCounts.reduce((total, count) => total + count, 0);
-  await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${countriesFound}`);
+  await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${correctCountryQuestions}`);
   await activity.getByRole('button', { name: 'Māori', exact: true }).click();
   const maoriCount = questions.filter(question => question.kind === 'maori').length;
   await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${maoriCount}`);

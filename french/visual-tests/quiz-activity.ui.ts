@@ -148,7 +148,7 @@ for (const source of ['Random', 'Daily'] as const) {
       if (partialRound) await expect(page.getByRole('status')).toContainText('3 out of 5');
       const id = question.kind === 'typed' ? question.question.category.id
         : question.kind === 'history' ? 'headlines' : question.kind;
-      const credits = question.kind === 'country-finder' ? question.targets.length : Number(!partialRound);
+      const credits = Number(!partialRound);
       counts.set(id, (counts.get(id) ?? 0) + credits);
       if (index < questions.length - 1) await button(page, 'Next question').click();
     }
