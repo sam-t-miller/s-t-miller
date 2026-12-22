@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-deployment="__SITE_VERSION__">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,11 +7,23 @@
     <link rel="icon" href="/home-art/site-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/home-art/site-icon.png" />
     <title>Apps · stmiller.me</title>
-    <link rel="stylesheet" href="./home.css" />
+    <link rel="stylesheet" href="./home.css?v=__SITE_VERSION__" />
+    <script type="module" src="./refresh.js?v=__SITE_VERSION__"></script>
   </head>
   <body class="paper">
     <main class="launcher">
-      <h1>Apps</h1>
+      <div class="launcher-heading">
+        <h1>Apps</h1>
+        <div class="refresh-control">
+          <button class="refresh-button" type="button" aria-label="Refresh app content" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 0-2.2 5.5M20 4v7h-7" />
+            </svg>
+            Refresh
+          </button>
+          <span class="refresh-status" role="status"></span>
+        </div>
+      </div>
       <nav aria-label="Apps">
         <ul class="tiles">
           <li>
