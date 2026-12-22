@@ -59,7 +59,7 @@ for (const width of [320, 1280]) {
   });
 }
 
-test('quiz icons fill four equal squares with labels underneath on mobile and desktop', async ({ page }) => {
+test('quiz tiles share equal square frames and labels underneath on mobile and desktop', async ({ page }) => {
   await page.goto('./');
 
   const grid = page.locator('.quiz-tiles').first();
@@ -78,20 +78,28 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
     expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
     const layout = await grid.locator('.quiz-tile').evaluateAll(tiles =>
       tiles.map(tile => {
+        const frame = tile.querySelector('.tile-progress')!.getBoundingClientRect();
         const art = tile.querySelector('.tile-art')!.getBoundingClientRect();
         const image = tile.querySelector('.tile-art img')!.getBoundingClientRect();
         const label = tile.querySelector('.tile-label')!.getBoundingClientRect();
         return {
+          frame: { width: Math.round(frame.width), height: Math.round(frame.height) },
           art: { width: Math.round(art.width), height: Math.round(art.height), bottom: art.bottom },
           image: { width: Math.round(image.width), height: Math.round(image.height) },
           labelTop: label.top,
+          untracked: tile.querySelector('.tile-progress')!.classList.contains('untracked'),
         };
       }),
     );
-    expect(layout.every(item => item.art.width === layout[0].art.width && item.art.height === layout[0].art.height)).toBe(true);
-    expect(layout.every(item => item.art.width === item.art.height)).toBe(true);
+    expect(layout.every(item => item.frame.width === layout[0].frame.width && item.frame.height === layout[0].frame.height)).toBe(true);
+    expect(layout.every(item => item.frame.width === item.frame.height)).toBe(true);
     expect(layout.every(item => item.image.width === item.art.width && item.image.height === item.art.height)).toBe(true);
     expect(layout.every(item => item.labelTop >= item.art.bottom)).toBe(true);
+    const random = layout.find(item => item.untracked)!;
+    const tracked = layout.filter(item => !item.untracked);
+    expect(random.art.width).toBe(random.frame.width);
+    expect(random.art.height).toBe(random.frame.height);
+    expect(tracked.every(item => item.art.width === tracked[0].art.width && item.art.height === tracked[0].art.height)).toBe(true);
   }
 });
 
