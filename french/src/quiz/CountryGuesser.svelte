@@ -80,7 +80,6 @@
     if (quizStep) quizStep.onAttempt(target, correct);
     else {
       progress.record(finderId(target), correct);
-      submitQuizAnswer('direct', ['country-finder', correct]);
     }
     if (!correct) {
       miss = { code, x, y };
@@ -90,7 +89,10 @@
     found.push(code);
     if (found.length === targets.length) {
       if (quizStep) quizStep.onAnswer(true);
-      else score++;
+      else {
+        score++;
+        submitQuizAnswer('direct', ['country-finder', true]);
+      }
     }
   }
 

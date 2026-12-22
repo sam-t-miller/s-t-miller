@@ -158,7 +158,7 @@ for (const { code, offset, underneath } of [
   });
 }
 
-test('Country finder records 18 correct country taps and shows the toast on the tenth', async ({ page }) => {
+test('Country finder credits fully correct questions once and shows the toast on the tenth', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0.999; });
   await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -166,27 +166,30 @@ test('Country finder records 18 correct country taps and shows the toast on the 
   await page.getByRole('link', { name: 'Country finder' }).click();
   const toast = page.getByTestId('quiz-goal-toast');
 
-  let correct = 0;
-  while (correct < 18) {
+  let completed = 0;
+  let taps = 0;
+  while (completed < 10) {
     const pending = await page.locator('.chip').allTextContents();
     for (const chip of pending) {
       await page.getByRole('button', { name: chip.replace('○ ', ''), exact: true }).press('Enter');
-      correct++;
-      if (correct === 10) {
-        await expect(toast).toContainText('Country finder');
-        await expect(toast).toContainText('10 correct today');
-        await expect(toast.getByText('10 correct today')).toBeHidden();
-      }
-      if (correct === 18) break;
+      taps++;
     }
-    if (correct < 18) await page.getByRole('button', { name: 'Next question', exact: true }).click();
+    completed++;
+    if (completed === 10) {
+      await expect(toast).toContainText('Country finder');
+      await expect(toast).toContainText('10 correct today');
+      await expect(toast.getByText('10 correct today')).toBeHidden();
+    } else await page.getByRole('button', { name: 'Next question', exact: true }).click();
   }
+  expect(taps).toBeGreaterThan(completed);
 
-  // A later miss must leave all the correct taps in the current group credited.
+  // A later miss must not add another activity credit.
+  await page.getByRole('button', { name: 'See your score', exact: true }).click();
+  await page.getByRole('button', { name: 'Play again', exact: true }).click();
   await page.getByRole('button', { name: /Ocean/ }).press('Space');
   await expect(page.locator('.miss-mark')).toBeVisible();
   await page.getByRole('link', { name: 'Back to quizzes' }).click();
   await page.getByRole('button', { name: 'Activity' }).click();
   await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Country finder', exact: true }).click();
-  await expectTodaySourceSummary(page, 'Direct 18 · Random 0 · Daily 0');
+  await expectTodaySourceSummary(page, 'Direct 10 · Random 0 · Daily 0');
 });
