@@ -7,11 +7,14 @@
   import BalloonYearPicker from './BalloonYearPicker.svelte';
   import { chooseHistoryQuestions, historyId, initialHistoryYear, type HistoryQuestion } from './questions';
   import paper from './paper.svg';
+  import type { HistoryDraft } from '../daily-session';
 
   interface HistoryQuizStep {
     question: HistoryQuestion;
     counter: string;
     nextLabel: string;
+    draft?: HistoryDraft;
+    onDraft?: (year: number) => void;
     onAnswer: (answer: { year: number; guess: number | undefined; correct: boolean }) => void;
     onNext: (correct: boolean) => void;
   }
@@ -29,9 +32,9 @@
   let counter = $derived(quizStep?.counter ?? (question ? `Question ${current + 1} of ${questions.length}` : 'Final edition'));
   let nextLabel = $derived(quizStep?.nextLabel ?? (current === questions.length - 1 ? 'See your score' : 'Next question'));
   let score = $state(0);
-  let guess = $state<number>();
-  let year = $state(initialHistoryYear);
-  let revealed = $state(false);
+  let guess = $state<number | undefined>(untrack(() => quizStep?.draft?.revealed ? quizStep.draft.year : undefined));
+  let year = $state(untrack(() => quizStep?.draft?.year ?? initialHistoryYear));
+  let revealed = $state(untrack(() => quizStep?.draft?.revealed ?? false));
   let surface = $state<HTMLDivElement>();
   let next = $state<HTMLButtonElement>();
   let replay = $state<HTMLButtonElement>();
@@ -151,7 +154,7 @@
           </button>
         {:else}
           <form onsubmit={submit}>
-            <BalloonYearPicker bind:year bind:surface />
+            <BalloonYearPicker bind:year bind:surface onSelect={quizStep?.onDraft} />
             <div class="year-actions">
               <button type="submit">Check year</button>
             </div>

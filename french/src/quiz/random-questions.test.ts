@@ -110,7 +110,7 @@ test('each daily quiz has 30 shuffled questions with at least two per category',
     'presidents-name', 'presidents-years', 'history', 'timeline', 'population', 'country-finder', 'maori',
   ];
   for (let day = 1; day <= 31; day++) {
-    const questions = chooseDailyQuizQuestions(new Date(2026, 11, day));
+    const questions = chooseDailyQuizQuestions(new Date(Date.UTC(2026, 11, day)));
     const ids = questions.map(question => question.kind !== 'typed' ? question.kind
       : question.question.presidentMode ? `presidents-${question.question.presidentMode}` : question.question.category.id);
     expect(questions).toHaveLength(30);
@@ -123,7 +123,7 @@ test('each daily quiz has 30 shuffled questions with at least two per category',
 
 test('daily quizzes can use newly unlocked groups without including later ones', () => {
   const passed = { '1.1:en-mi': true, '1.1:mi-en': true };
-  const words = Array.from({ length: 31 }, (_, day) => new Date(2026, 11, day + 1))
+  const words = Array.from({ length: 31 }, (_, day) => new Date(Date.UTC(2026, 11, day + 1)))
     .flatMap(date => chooseDailyQuizQuestions(date, passed))
     .flatMap(question => question.kind === 'maori' ? [question.word] : []);
   const unlocked = [...firstGroup.words, ...secondGroup.words];
@@ -132,10 +132,10 @@ test('daily quizzes can use newly unlocked groups without including later ones',
   expect(words.every(word => unlocked.includes(word))).toBe(true);
 });
 
-test('the daily quiz stays stable within a local day and changes the next day', () => {
-  const morning = chooseDailyQuizQuestions(new Date(2026, 11, 19, 1));
-  const evening = chooseDailyQuizQuestions(new Date(2026, 11, 19, 23));
-  const tomorrow = chooseDailyQuizQuestions(new Date(2026, 11, 20, 1));
+test('the daily quiz stays stable until midnight in Auckland', () => {
+  const morning = chooseDailyQuizQuestions(new Date('2026-12-18T19:00:00Z'));
+  const evening = chooseDailyQuizQuestions(new Date('2026-12-19T10:59:59.999Z'));
+  const tomorrow = chooseDailyQuizQuestions(new Date('2026-12-19T11:00:00Z'));
   expect(evening).toEqual(morning);
   expect(tomorrow).not.toEqual(morning);
 });

@@ -10,18 +10,21 @@
   import satellite from './art/satellite.jpg';
   import network from './art/network.jpg';
 
-  let { selection = $bindable(), revealedRange, onChoose, onNext, lastQuestion = false, nextButtonLabel }: {
+  let { selection = $bindable(), revealedRange, onChoose, onNext, lastQuestion = false, nextButtonLabel,
+    initialPosition, onPosition }: {
     selection: PresidentialTermRange | undefined;
     revealedRange?: PresidentialTermRange;
     onChoose?: (term: number) => void;
     onNext?: () => void;
     lastQuestion?: boolean;
     nextButtonLabel?: string;
+    initialPosition?: number;
+    onPosition?: (index: number) => void;
   } = $props();
 
   const hintId = $props.id();
   const finalIndex = presidentialTerms.length - 1;
-  let position = $state(0);
+  let position = $state(untrack(() => initialPosition ?? 0));
   let dial = $state<HTMLDivElement>();
   let seal: HTMLButtonElement;
   let keyboardSubmit = false;
@@ -88,6 +91,7 @@
   function seek(index: number) {
     cancelCoast();
     updatePosition(index);
+    if (!answer) onPosition?.(Math.round(position));
   }
 
   function updatePosition(index: number) {
@@ -166,6 +170,7 @@
     // Let a short deliberate swipe nudge the wheel even after a pause.
     if (target === startIndex && Math.abs(dragged) >= 12) target += Math.sign(dragged);
     target = Math.max(min, Math.min(max, target));
+    onPosition?.(target);
     rollTo(target, Math.min(950, 190 + Math.abs(target - position) * 12));
   }
 

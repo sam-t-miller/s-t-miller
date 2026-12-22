@@ -14,9 +14,10 @@
   }
   const hintId = $props.id();
 
-  let { year = $bindable(), surface = $bindable() }: {
+  let { year = $bindable(), surface = $bindable(), onSelect }: {
     year: number;
     surface?: HTMLDivElement;
+    onSelect?: (year: number) => void;
   } = $props();
   let dragging = $state(false);
   let horizontalPosition = $state(.61);
@@ -27,6 +28,7 @@
 
   function move(value: number) {
     year = Math.min(max, Math.max(min, Math.round(value)));
+    if (!drag) onSelect?.(year);
   }
 
   function grab(event: PointerEvent) {
@@ -73,6 +75,7 @@
     if (drag?.id !== event.pointerId) return;
     drag = undefined;
     dragging = false;
+    onSelect?.(year);
   }
 
   function onKey(event: KeyboardEvent) {

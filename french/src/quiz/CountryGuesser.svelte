@@ -8,6 +8,7 @@
   import { drawQuizRound } from './recent-round';
   import { loadCountryAtlas } from './maps/country-map';
   import { drawRegion, mapHeight, mapWidth, tapPadding } from './maps/region-map';
+  import type { MapDraft } from './daily-session';
 
   interface CountryFinderStep {
     question: CountryFinderQuestion;
@@ -16,6 +17,8 @@
     onAttempt: (target: string, correct: boolean) => void;
     onAnswer: (correct: boolean) => void;
     onNext: (correct: boolean) => void;
+    draft?: MapDraft;
+    onDailyTap?: (target: string, correct: boolean, draft: MapDraft) => void;
   }
 
   let { quizStep }: { quizStep?: CountryFinderStep } = $props();
@@ -35,8 +38,8 @@
   const question = $derived(quizStep?.question ?? quiz[index]);
   const region = $derived(question?.region);
   const targets = $derived(question?.targets ?? []);
-  let found = $state<string[]>([]);
-  let miss = $state<{ code: string | null; x: number; y: number } | null>(null);
+  let found = $state<string[]>(untrack(() => [...(quizStep?.draft?.found ?? [])]));
+  let miss = $state<MapDraft['miss']>(untrack(() => quizStep?.draft?.miss ?? null));
   let finished = $derived(miss !== null || found.length === targets.length);
   let gameComplete = $state(false);
   let score = $state(0);
@@ -68,6 +71,12 @@
     if (finished) return;
     const target = targets[found.length];
     const correct = code === target;
+    if (quizStep?.onDailyTap) {
+      if (correct) found.push(code);
+      else miss = { code, x, y };
+      quizStep.onDailyTap(target, correct, { found: [...found], miss: miss && { ...miss } });
+      return;
+    }
     if (quizStep) quizStep.onAttempt(target, correct);
     else {
       progress.record(finderId(target), correct);
