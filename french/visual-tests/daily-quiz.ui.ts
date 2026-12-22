@@ -72,7 +72,9 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   await activity.getByRole('button', { name: 'Population', exact: true }).click();
   await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${populationCount}`);
   await activity.getByRole('button', { name: 'All quizzes', exact: true }).click();
-  await expect(activity.getByText(`${correctAnswers} correct`, { exact: true })).toBeVisible();
+  const today = activity.locator('.day[aria-current="date"]');
+  await expect(today).toHaveAccessibleName(new RegExp(`\\b${correctAnswers} correct$`));
+  await expect(today.locator('.patch')).toHaveCount(0);
   await activity.getByRole('button', { name: 'Country finder', exact: true }).click();
   const countriesFound = countryCounts.reduce((total, count) => total + count, 0);
   await expectTodaySourceSummary(page, `Direct 0 · Random 0 · Daily ${countriesFound}`);
