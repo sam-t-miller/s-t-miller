@@ -1,10 +1,13 @@
 <script module lang="ts">
   import type { RankingResult } from '../quiz-submission';
+  import type { OrderingDraft } from '../daily-session';
   export interface OrderingQuizStep {
     counter: string;
     nextLabel: string;
     recordAnswers?: boolean;
-    onAnswer: (result: RankingResult) => void;
+    draft?: OrderingDraft;
+    onDraft?: (draft: OrderingDraft) => void;
+    onAnswer: (result: RankingResult, ranks?: (number | null)[]) => void;
     onNext: (correct: boolean) => void;
   }
 </script>

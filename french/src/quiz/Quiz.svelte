@@ -30,11 +30,132 @@
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
   import RevisionQuizSheet from './RevisionQuizSheet.svelte';
+  import { dailyDate, dailyDateLabel, nextDailyMidnight, previousDate } from './daily-date';
+  import { createDailySession, missedIndices, type DailySession } from './daily-session';
+  import { handOffDailyActivity, isDailyStorageKey, readDailySession, refreshSavedDailySessions,
+    requestDailyLock, writeDailySession, type SavedDailySession } from './daily-session-storage';
+  import { readMaoriProgress } from './maori-course';
+  import { dailyLength } from './random-questions';
 
   let activity = $state.raw<ReadonlyMap<string, ActivityDay>>(new Map());
   let today = $state(localDate());
+  let nzToday = $state(dailyDate());
+  const yesterday = $derived(previousDate(nzToday));
   let activityUnavailable = $state(false);
-  const dailyComplete = $derived(Boolean(activity.get(today)?.dailyComplete));
+  const dailyComplete = $derived(Boolean(activity.get(nzToday)?.dailyComplete));
+  let todaySave = $state.raw<SavedDailySession>({ status: 'missing' });
+  let yesterdaySave = $state.raw<SavedDailySession>({ status: 'missing' });
+  let dailySession = $state.raw<DailySession>();
+  let dailyDay = $state<string>();
+  let dailyIssue = $state<'busy' | 'invalid'>();
+  let dailyAvailable = $state(false);
+  let dailySaved = $state(true);
+  let releaseDaily: (() => void) | undefined;
+  let requested = 0;
+  let savedRevision: number | undefined;
+  let savedAttemptId: string | undefined;
+  let dailyMount = $state(0);
+
+  function updateDailyMenu(now = new Date()) {
+    nzToday = dailyDate(now);
+    todaySave = readDailySession(nzToday);
+    yesterdaySave = readDailySession(yesterday);
+  }
+
+  function releaseDailyLock() {
+    requested++;
+    dailyAvailable = false;
+    releaseDaily?.();
+    releaseDaily = undefined;
+  }
+
+  function openDaily(day = dailyDate(), reset = false) {
+    releaseDailyLock();
+    if (dailyDay !== day) dailySession = undefined;
+    dailyDay = day;
+    dailyIssue = undefined;
+    const request = requested;
+    requestDailyLock(day, release => {
+      if (request !== requested) {
+        release();
+        return;
+      }
+      releaseDaily = release;
+      const saved = readDailySession(day);
+      if (saved.status === 'invalid' && !reset) {
+        dailyIssue = 'invalid';
+        releaseDailyLock();
+        return;
+      }
+      const existing = saved.status === 'saved' ? saved.session : undefined;
+      savedRevision = existing?.revision;
+      savedAttemptId = existing?.attemptId;
+      const memory = dailySession;
+      if (memory && !dailySaved && (!existing || existing.attemptId === memory.attemptId
+        && existing.revision <= memory.revision)) {
+        dailyAvailable = true;
+        commitDaily(memory);
+        return;
+      }
+      const next = existing ?? createDailySession(day, readMaoriProgress()?.passed);
+      const restored = handOffDailyActivity(next);
+      dailySaved = restored === existing || writeDailySession(restored);
+      if (dailySaved) {
+        savedRevision = restored.revision;
+        savedAttemptId = restored.attemptId;
+      }
+      if (memory?.attemptId !== restored.attemptId || memory.revision !== restored.revision) dailyMount++;
+      dailySession = restored;
+      dailyAvailable = true;
+    }, () => {
+      if (request === requested) dailyIssue = 'busy';
+    });
+  }
+
+  function closeDaily() {
+    releaseDailyLock();
+    dailyDay = undefined;
+    dailySession = undefined;
+    updateDailyMenu();
+    void tick().then(() => document.querySelector<HTMLButtonElement>('.daily-button')?.focus());
+  }
+
+  function commitDaily(next: DailySession) {
+    if (!dailyAvailable || next.day !== dailyDay) return false;
+    const current = readDailySession(next.day);
+    if (current.status === 'invalid' || (current.status === 'saved'
+      ? current.session.attemptId !== savedAttemptId || current.session.revision !== savedRevision
+      : current.status === 'missing' && savedAttemptId !== undefined)) {
+      releaseDailyLock();
+      dailyIssue = 'busy';
+      return false;
+    }
+    const changed = { ...next, revision: next.revision + 1 };
+    dailySaved = writeDailySession(changed);
+    if (dailySaved) {
+      savedRevision = changed.revision;
+      savedAttemptId = changed.attemptId;
+    }
+    dailySession = handOffDailyActivity(changed);
+    if (dailySaved && dailySession !== changed) writeDailySession(dailySession);
+    return true;
+  }
+
+  function replayDaily() {
+    const day = dailyDate();
+    if (dailySession?.day !== day) return openDaily(day);
+    if (commitDaily(createDailySession(day, undefined, dailySession))) dailyMount++;
+  }
+
+  function dailyStatus(saved: SavedDailySession) {
+    if (saved.status !== 'saved') return dailyComplete ? 'Complete' : `${dailyLength} questions`;
+    const session = saved.session;
+    if (session.phase === 'offer') return 'Review missed questions';
+    if (session.phase === 'retry') return `Resume retry · ${session.current + 1} of ${missedIndices(session).length}`;
+    if (session.phase === 'finished') return 'Complete';
+    return session.firstResults.length || session.step
+      ? `Resume · ${session.current + 1} of ${dailyLength}` : `${dailyLength} questions`;
+  }
 
   onMount(() => {
     let active = true;
@@ -44,11 +165,12 @@
 
     async function refresh() {
       const read = ++latestRead;
-      today = localDate();
-      clearTimeout(midnight);
       const now = new Date();
+      today = localDate(now);
+      updateDailyMenu(now);
+      clearTimeout(midnight);
       const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      midnight = setTimeout(refreshWhenVisible, nextDay.getTime() - now.getTime());
+      midnight = setTimeout(refreshWhenVisible, Math.min(+nextDay, nextDailyMidnight(now)) - +now);
       const result = await readActivity(visible.signal);
       if (!active || !result || read !== latestRead) return;
       activity = result.days;
@@ -64,19 +186,47 @@
       void refresh();
     }
 
+    function resume() {
+      if (document.visibilityState !== 'visible') {
+        releaseDailyLock();
+      } else {
+        updateDailyMenu();
+        refreshSavedDailySessions(nzToday, yesterday, dailyDay);
+        if (dailyDay && !dailyAvailable && !dailyIssue) openDaily(dailyDay);
+      }
+      refreshWhenVisible();
+    }
+
+    function onStorage(event: StorageEvent) {
+      if (!isDailyStorageKey(event.key)) return;
+      updateDailyMenu();
+      if (!dailyDay || !dailyAvailable || navigator.locks) return;
+      const current = readDailySession(dailyDay);
+      if (current.status === 'saved' && (current.session.attemptId !== savedAttemptId
+        || current.session.revision !== savedRevision)) {
+        releaseDailyLock();
+        dailyIssue = 'busy';
+      }
+    }
+
     const unsubscribe = subscribeToActivity(refreshWhenVisible);
-    window.addEventListener('focus', refreshWhenVisible);
-    window.addEventListener('pageshow', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    refreshWhenVisible();
+    window.addEventListener('focus', resume);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('pagehide', releaseDailyLock);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', resume);
+    resume();
     return () => {
       active = false;
       visible.abort();
       clearTimeout(midnight);
       unsubscribe();
-      window.removeEventListener('focus', refreshWhenVisible);
-      window.removeEventListener('pageshow', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      releaseDailyLock();
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('pagehide', releaseDailyLock);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', resume);
     };
   });
 
@@ -86,7 +236,6 @@
   let setupHeading = $state<HTMLHeadingElement>();
   let selectedOption = $state<QuizOption>('all');
   let randomGroupId = $state<string | undefined>();
-  let dailySession = $state(false);
   let randomSession = $state(false);
   let questions = $state<Question[]>([]);
   let current = $state(0);
@@ -330,8 +479,35 @@
 <svelte:window onblur={cancelTilePress} onclickcapture={suppressReleaseClick}
   onpointerdowncapture={event => { if (event.isPrimary) suppressTileClick = false; }} />
 
-{#if randomSession || dailySession}
-  <RandomQuiz groupId={randomGroupId} daily={dailySession} practiceOnly={practiceOnly} />
+{#if dailyDay}
+  {#if dailyIssue}
+    <main class="daily-message">
+      <h1>Daily quiz</h1>
+      {#if dailyIssue === 'invalid'}
+        <p>This saved quiz can’t be opened.</p>
+        <button class="quiz-button" type="button" onclick={() => dailyDay && openDaily(dailyDay, true)}>Reset saved quiz</button>
+      {:else}
+        <p>This quiz is open in another tab or has been updated.</p>
+        <button class="quiz-button" type="button" onclick={() => openDaily(dailyDay)}>Try again</button>
+      {/if}
+      <button class="quiz-button" type="button" onclick={closeDaily}>Back to quizzes</button>
+    </main>
+  {:else if dailySession}
+    {#if !dailySaved}<p class="daily-message" role="status">Progress can’t be saved on this device.</p>{/if}
+    {#if dailySession.day !== nzToday}
+      <aside class="daily-message">
+        <span>You’re playing {dailyDateLabel(dailySession.day)}.</span>
+        <button class="quiz-button" type="button" onclick={() => openDaily()}>Open today’s quiz</button>
+      </aside>
+    {/if}
+    <div inert={!dailyAvailable}>
+      {#key dailyMount}
+        <RandomQuiz session={dailySession} {commitDaily} {replayDaily} />
+      {/key}
+    </div>
+  {/if}
+{:else if randomSession}
+  <RandomQuiz groupId={randomGroupId} practiceOnly={practiceOnly} />
 {:else}
 <main
   class:quiz-home={!started && !setup}
@@ -390,14 +566,19 @@
         <p class="progress">Geography quiz</p>
         <div class="setup-heading">
           <h1 id="setup-heading">Choose a quiz</h1>
-          <QuizActivity days={activity} {today} unavailable={activityUnavailable} />
+          <QuizActivity days={activity} {today} {nzToday} unavailable={activityUnavailable} />
         </div>
         <OfflineStatus />
-        <button class="quiz-button daily-button" type="button" onclick={() => dailySession = true}>
+        <button class="quiz-button daily-button" type="button" onclick={() => openDaily()}>
           Daily quiz
-          {#if dailyComplete}<span class="daily-stamp">Complete</span>
-          {:else}<span>30 questions</span>{/if}
+          <span class:daily-stamp={dailyStatus(todaySave) === 'Complete'}>{dailyStatus(todaySave)}</span>
         </button>
+        <p class="daily-date">{dailyDateLabel(nzToday)} NZ time</p>
+        {#if yesterdaySave.status === 'saved' && yesterdaySave.session.phase !== 'finished'}
+          <button class="quiz-button daily-button" type="button" onclick={() => openDaily(yesterday)}>
+            Resume {dailyDateLabel(yesterday)} Daily quiz
+          </button>
+        {/if}
         {#each quizGroups as group (group.id)}
           <section class="category-group" aria-labelledby={`group-${group.id}`}>
             <div class="category-heading"><h2 id={`group-${group.id}`}>{group.name}</h2></div>
@@ -636,6 +817,9 @@
     justify-content: space-between;
   }
   .daily-button span { font-size: .85rem; font-weight: 500; }
+  .daily-date { margin: .35rem 0; font-size: .85rem; color: #52665c; }
+  .daily-message { position: relative; z-index: 4; width: min(100% - 2rem, 46rem); margin: 1rem auto; }
+  aside.daily-message { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
   .quiz-breadcrumb:focus-visible { outline: 3px solid #27776b; outline-offset: 4px; border-radius: .25rem; }
   .quiz-breadcrumb svg { flex: none; width: 1.35rem; height: 1.35rem; }

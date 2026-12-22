@@ -1,5 +1,9 @@
 <script lang="ts">
   import { submitQuizAnswer, type GradedAnswer, type RankingResult } from './quiz-submission';
+  import { localDate } from './activity';
+  import type { DailyActivity } from './activity-storage';
+  import { decodeQuestion, gradeDailyStep, isLocked, missedIndices, nextDailyStep, scoreOf,
+    type DailySession, type DailyStep, type Feedback, type MapDraft } from './daily-session';
   import { recordRecentAnswer } from './answer-history';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
@@ -23,18 +27,24 @@
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
   import landscape from './landscape.svg';
-  import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
+  import { chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
   import { drawQuizRound, orderingHistorySize } from './recent-round';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
 
-  let { groupId, daily = false, practiceOnly = false }: { groupId?: string; daily?: boolean; practiceOnly?: boolean } = $props();
+  let { groupId, session, practiceOnly = false, commitDaily, replayDaily }: {
+    groupId?: string;
+    session?: DailySession;
+    practiceOnly?: boolean;
+    commitDaily?: (session: DailySession) => boolean;
+    replayDaily?: () => void;
+  } = $props();
+  const daily = $derived(session !== undefined);
 
   const progress = createQuizProgress();
   let flagged = $state(readFlags());
   function createRound() {
     const maoriPasses = readMaoriProgress()?.passed;
-    if (daily) return chooseDailyQuizQuestions(new Date(), maoriPasses);
     const mode = practiceOnly ? 'revision-random' : `random.${groupId ?? 'all'}`;
     return drawQuizRound(populationHistoryMode, recentCountries =>
       drawQuizRound(mode, recent =>
@@ -43,144 +53,194 @@
       randomQuestionIds),
     item => item.kind === 'population' ? randomQuestionIds(item) : [], orderingHistorySize);
   }
-  const initialQuestions = untrack(createRound);
-  let questions = $state.raw(initialQuestions);
-  let phase = $state<'first' | 'offer' | 'retry' | 'finished'>(initialQuestions.length ? 'first' : 'finished');
-  let missed = $state.raw<RandomQuizQuestion[]>([]);
-  let recovered = $state(0);
+  const initialQuestions = untrack(() => session ? [] : createRound());
+  let randomQuestions = $state.raw(initialQuestions);
+  let randomCurrent = $state(0);
+  let randomFinished = $state(!initialQuestions.length);
+  let randomScore = $state(0);
+  const questions = $derived(session ? session.questions.map(item => decodeQuestion(item)!) : randomQuestions);
+  const phase = $derived(session?.phase ?? (randomFinished ? 'finished' : 'first'));
+  const missed = $derived(session ? missedIndices(session).map(index => questions[index]) : []);
+  const score = $derived(session ? scoreOf(session.firstResults) : randomScore);
+  const recovered = $derived(session ? scoreOf(session.retryResults) : 0);
   const playing = $derived(phase === 'first' || phase === 'retry');
   const round = $derived(phase === 'retry' ? missed : questions);
-  let current = $state(0);
-  let question = $derived(round[current]);
-  let score = $state(0);
+  const current = $derived(session?.current ?? randomCurrent);
+  const question = $derived(round[current]);
   const showTermPrompt = $derived(playing && question?.kind === 'typed' && question.question.presidentMode === 'years');
   const counter = $derived(`${phase === 'retry' ? 'Retry' : 'Question'} ${current + 1} of ${round.length}`);
   const nextLabel = $derived(current < round.length - 1 ? 'Next question' :
     daily && phase === 'first' ? 'Finish first pass' : 'See your score');
-  let response = $state('');
+  const step = $derived(session?.step);
+  const typedStep = $derived(step?.kind === 'typed' || step?.kind === 'maori' ? step : undefined);
+  let randomResponse = $state('');
+  const response = $derived(session ? typedStep?.response ?? '' : randomResponse);
   let termSelection = $state<PresidentialTermRange>();
-  let result = $state<'correct' | 'incorrect' | 'revealed' | undefined>();
+  const selection = $derived(session
+    ? typedStep?.feedback && typedStep.term !== undefined ? [typedStep.term, typedStep.term] as PresidentialTermRange : undefined
+    : termSelection);
+  let randomResult = $state<Feedback>();
+  const result = $derived(session ? typedStep?.feedback : randomResult);
   let attempted = false;
   let activityRecorded = false;
+  let input = $state<HTMLInputElement>();
 
-  const source = $derived(daily ? 'daily' : 'random');
-
-  function recordActivity(answer: GradedAnswer) {
-    if (phase !== 'first' || activityRecorded) return;
-    activityRecorded = true;
-    submitQuizAnswer(source, answer, daily && current + 1 === dailyLength);
+  function saveDraft(draft: DailyStep) {
+    if (session && !isLocked(session)) commitDaily?.({ ...session, step: draft });
   }
 
-  function recordOrderingAnswer(result: RankingResult) {
-    if (question.kind === 'population') {
-      recordActivity(['population', result]);
-    } else if (question.kind === 'timeline') {
-      recordActivity(['timeline', result]);
+  function setResponse(value: string) {
+    if (session && (question.kind === 'typed' || question.kind === 'maori')) {
+      saveDraft({ kind: question.kind, response: value });
+    } else {
+      randomResponse = value;
+      if (question.kind === 'typed') randomResult = undefined;
     }
   }
 
-  function completeCountryQuestion() {
-    // Each target is graded separately. This also records a completed Daily
-    // first pass when its final question is Country Finder.
-    recordActivity(['country-finder', false]);
+  function saveTermDraft(term: number) {
+    saveDraft({ kind: 'typed', response: '', term });
   }
-  let input = $state<HTMLInputElement>();
 
-  onMount(() => { if (daily) void focusDailyPrompt(); });
+  function activityEntry(quiz: DailyActivity['quiz'], credits: number, part: string): DailyActivity[] {
+    if (!credits || !session || phase !== 'first') return [];
+    return [{ id: `${session.attemptId}:${current}:${part}`, date: localDate(), quiz, credits, dailyComplete: false }];
+  }
+
+  function gradeDaily(draft: DailyStep, correct: boolean, quiz: DailyActivity['quiz'], credits: DailyActivity[]) {
+    if (!session) return false;
+    const effects = [...credits];
+    if (phase === 'first' && current + 1 === dailyLength) {
+      effects.push({
+        id: `${session.attemptId}:${current}:complete`, date: session.day, quiz, credits: 0, dailyComplete: true,
+      });
+    }
+    const graded = gradeDailyStep(session, draft, correct, effects);
+    return graded !== session && commitDaily?.(graded) && phase === 'first';
+  }
+
+  function recordActivity(answer: GradedAnswer) {
+    if (activityRecorded) return;
+    activityRecorded = true;
+    submitQuizAnswer('random', answer);
+  }
+
+  function recordOrderingAnswer(result: RankingResult, ranks?: (number | null)[]) {
+    if (question.kind !== 'population' && question.kind !== 'timeline') return;
+    const correct = result.correct === result.total;
+    if (session && ranks) {
+      const kind = question.kind;
+      const first = gradeDaily({ kind, ranks, score: result.correct }, correct, kind,
+        activityEntry(kind, Number(correct), 'grade'));
+      if (first) {
+        if (question.kind === 'population') {
+          question.countries.forEach((country, index) =>
+            recordRecentAnswer(country.code, ranks[index] === country.correctRank));
+        } else {
+          const sorted = [...question.events].sort((a, b) => a.year - b.year);
+          question.events.forEach((event, index) =>
+            recordRecentAnswer(String(event.year), ranks[index] === sorted.indexOf(event) + 1));
+        }
+      }
+    } else if (!session) {
+      recordActivity([question.kind, result]);
+    }
+  }
+
+  function recordDailyTap(target: string, correct: boolean, draft: MapDraft) {
+    if (!session || question.kind !== 'country-finder' || isLocked(session)) return;
+    const last = !correct || draft.found.length === question.targets.length;
+    const effects = activityEntry('country-finder', Number(correct), `target-${draft.found.length}`);
+    const mapStep: DailyStep = { kind: 'country-finder', ...draft };
+    const first = last ? gradeDaily(mapStep, correct, 'country-finder', effects)
+      : commitDaily?.({ ...session, step: mapStep, pendingActivity: [...session.pendingActivity, ...effects] }) && phase === 'first';
+    if (first) progress.record(finderId(target), correct);
+  }
+
+  onMount(() => { if (session) void focusDailyPrompt(true); });
 
   function restart() {
-    questions = createRound();
-    current = 0;
-    score = 0;
-    missed = [];
-    recovered = 0;
-    phase = questions.length ? 'first' : 'finished';
+    if (session) return replayDaily?.();
+    randomQuestions = createRound();
+    randomCurrent = 0;
+    randomScore = 0;
+    randomFinished = !randomQuestions.length;
     resetAnswer();
-    if (daily) void focusDailyPrompt();
   }
 
   function resetAnswer() {
-    response = '';
+    randomResponse = '';
     termSelection = undefined;
-    result = undefined;
+    randomResult = undefined;
     attempted = false;
     activityRecorded = false;
   }
 
-  async function focusDailyPrompt() {
+  async function focusDailyPrompt(restored = false) {
     await tick();
     window.scrollTo(0, 0);
-    document.querySelector<HTMLElement>('#prompt, #ordering-title, #results-heading')?.focus({ preventScroll: true });
+    const next = restored && session && playing && isLocked(session)
+      ? [...document.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith(nextLabel))
+      : undefined;
+    (next || document.querySelector<HTMLElement>('#prompt, #ordering-title, #results-heading'))?.focus({ preventScroll: true });
   }
 
   function beginRetry() {
-    phase = 'retry';
-    current = 0;
-    resetAnswer();
-    void focusDailyPrompt();
+    if (session?.phase === 'offer' && commitDaily?.({ ...session, phase: 'retry' })) void focusDailyPrompt();
   }
 
   function showResults() {
-    phase = 'finished';
-    if (daily) void focusDailyPrompt();
+    if (session?.phase === 'offer' && commitDaily?.({ ...session, phase: 'finished' })) void focusDailyPrompt();
   }
 
   async function advance(correct = result === 'correct') {
     if (!playing) return;
-    if (phase === 'retry') {
-      if (correct) recovered++;
-    } else if (correct) {
-      score++;
-    } else if (daily) {
-      missed = [...missed, question];
+    if (session) {
+      const next = nextDailyStep(session);
+      if (next !== session && commitDaily?.(next)) await focusDailyPrompt();
+      return;
     }
-
+    if (correct) randomScore++;
     if (current === round.length - 1) {
-      if (daily && phase === 'first' && missed.length) {
-        phase = 'offer';
-        void focusDailyPrompt();
-      } else showResults();
+      randomFinished = true;
       return;
     }
-    current++;
+    randomCurrent++;
     resetAnswer();
-    if (daily) {
-      await focusDailyPrompt();
-      return;
-    }
     await tick();
     const next = round[current];
     if (next.kind === 'history' || next.kind === 'country-finder' || (next.kind === 'typed' && next.question.presidentMode === 'years')) {
       document.getElementById('prompt')?.focus();
+    } else input?.focus();
+  }
+
+  function gradeTyped(term?: number) {
+    if (question.kind !== 'typed') return;
+    const selected = term === undefined ? undefined : [term, term] as PresidentialTermRange;
+    const blank = !selected && !response.trim();
+    const correct = !blank && gradeQuestion(question.question, selected ?? response);
+    const feedback = blank ? 'revealed' : correct ? 'correct' : 'incorrect';
+    const quiz = question.question.category.id;
+    if (session) {
+      if (gradeDaily({ kind: 'typed', response, term, feedback }, correct, quiz, activityEntry(quiz, Number(correct), 'grade'))) {
+        progress.record(question.question.id, correct);
+      }
+    } else {
+      termSelection = selected;
+      randomResult = feedback;
+      recordActivity([quiz, correct]);
+      if (!attempted) {
+        attempted = true;
+        progress.record(question.question.id, correct);
+      }
     }
-    else input?.focus();
+    if (!blank) logger.info('quiz', 'graded', { questionId: question.question.id, correct });
   }
 
   function submitTypedAnswer(event: SubmitEvent) {
     event.preventDefault();
-    if (question.kind !== 'typed') return;
-    if (result) {
-      void advance();
-      return;
-    }
-    if (!termSelection && !response.trim()) {
-      result = 'revealed';
-      recordActivity([question.question.category.id, false]);
-      if (!attempted && phase !== 'retry') {
-        attempted = true;
-        progress.record(question.question.id, false);
-      }
-      return;
-    }
-
-    const correct = gradeQuestion(question.question, termSelection ?? response);
-    result = correct ? 'correct' : 'incorrect';
-    recordActivity([question.question.category.id, correct]);
-    if (!attempted && phase !== 'retry') {
-      attempted = true;
-      progress.record(question.question.id, correct);
-    }
-    logger.info('quiz', 'graded', { questionId: question.question.id, correct });
+    if (result) void advance();
+    else gradeTyped();
   }
 
   function submitMaoriAnswer(event: SubmitEvent) {
@@ -190,38 +250,38 @@
       void advance();
       return;
     }
-    result = !response.trim() ? 'revealed'
-      : gradeMaoriAnswer(question.word, question.direction, response) ? 'correct' : 'incorrect';
-    if (phase === 'first') recordRecentAnswer(randomQuestionIds(question)[0], result === 'correct');
-    recordActivity(['maori', result === 'correct']);
+    const correct = !!response.trim() && gradeMaoriAnswer(question.word, question.direction, response);
+    const feedback = !response.trim() ? 'revealed' : correct ? 'correct' : 'incorrect';
+    if (session) {
+      if (gradeDaily({ kind: 'maori', response, feedback }, correct, 'maori', activityEntry('maori', Number(correct), 'grade'))) {
+        recordRecentAnswer(randomQuestionIds(question)[0], correct);
+      }
+    } else {
+      randomResult = feedback;
+      recordRecentAnswer(randomQuestionIds(question)[0], correct);
+      recordActivity(['maori', correct]);
+    }
   }
 
   function selectPresidentialTerm(term: number) {
-    if (question.kind !== 'typed' || !question.question.termRange || result) return;
-    termSelection = [term, term];
-    const correct = gradeQuestion(question.question, termSelection);
-    result = correct ? 'correct' : 'incorrect';
-    recordActivity([question.question.category.id, correct]);
-    if (!attempted && phase !== 'retry') {
-      attempted = true;
-      progress.record(question.question.id, correct);
-    }
-    logger.info('quiz', 'graded', { questionId: question.question.id, correct });
+    if (question.kind === 'typed' && question.question.termRange && !result) gradeTyped(term);
   }
 
   function recordHistoryAnswer({ year, guess, correct }: { year: number; guess: number | undefined; correct: boolean }) {
-    recordActivity(['headlines', correct]);
-    const questionId = historyId(year);
-    if (phase !== 'retry') recordRecentAnswer(questionId, correct);
-    if (phase !== 'retry') progress.record(questionId, correct);
-    if (guess !== undefined) logger.info('quiz', 'graded', { questionId, correct });
+    if (session) {
+      if (gradeDaily({ kind: 'history', year: guess ?? year, revealed: true }, correct, 'headlines',
+        activityEntry('headlines', Number(correct), 'grade'))) progress.record(historyId(year), correct);
+    } else {
+      recordActivity(['headlines', correct]);
+      progress.record(historyId(year), correct);
+    }
+    if (guess !== undefined) logger.info('quiz', 'graded', { questionId: historyId(year), correct });
   }
 
   function recordCountryAttempt(target: string, correct: boolean) {
-    if (phase !== 'first') return;
-    recordRecentAnswer(finderId(target), correct);
+    if (session) return;
     progress.record(finderId(target), correct);
-    submitQuizAnswer(source, ['country-finder', correct]);
+    submitQuizAnswer('random', ['country-finder', correct]);
   }
 
   function answerText() {
@@ -235,15 +295,22 @@
 </svelte:head>
 
 {#if playing && (question.kind === 'population' || question.kind === 'timeline' || question.kind === 'history' || question.kind === 'country-finder')}
-  {#key question}
+  {#key `${phase}:${current}`}
     {#if question.kind === 'population'}
-      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, recordAnswers: phase !== 'retry', onAnswer: recordOrderingAnswer, onNext: advance }} />
+      <PopulationGame countries={question.countries} quizStep={{ counter, nextLabel, recordAnswers: !session, onAnswer: recordOrderingAnswer, onNext: advance,
+        draft: step?.kind === question.kind ? step : undefined,
+        onDraft: session ? draft => saveDraft({ kind: 'population', ...draft }) : undefined }} />
     {:else if question.kind === 'timeline'}
-      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, recordAnswers: phase !== 'retry', onAnswer: recordOrderingAnswer, onNext: advance }} />
+      <TimelineQuiz events={question.events} quizStep={{ counter, nextLabel, recordAnswers: !session, onAnswer: recordOrderingAnswer, onNext: advance,
+        draft: step?.kind === question.kind ? step : undefined,
+        onDraft: session ? draft => saveDraft({ kind: 'timeline', ...draft }) : undefined }} />
     {:else if question.kind === 'history'}
-      <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance }} />
+      <HistoryQuiz quizStep={{ question, counter, nextLabel, onAnswer: recordHistoryAnswer, onNext: advance,
+        draft: step?.kind === 'history' ? step : undefined,
+        onDraft: session ? year => saveDraft({ kind: 'history', year, revealed: false }) : undefined }} />
     {:else}
-      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: completeCountryQuestion, onNext: advance }} />
+      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: () => {}, onNext: advance,
+        draft: step?.kind === 'country-finder' ? step : undefined, onDailyTap: session ? recordDailyTap : undefined }} />
     {/if}
   {/key}
 {:else}
@@ -298,11 +365,11 @@
       {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <form onsubmit={submitMaoriAnswer}>
         <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} bind:value={response} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" spellcheck="false" />
+        <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" spellcheck="false" />
         {#if toMaori && !result}
           <div class="macrons" aria-label="Insert a macron vowel">
             {#each ['ā', 'ē', 'ī', 'ō', 'ū'] as vowel (vowel)}
-              <button type="button" onclick={() => { response += vowel; input?.focus(); }}>{vowel}</button>
+              <button type="button" onclick={() => { setResponse(response + vowel); input?.focus(); }}>{vowel}</button>
             {/each}
           </div>
         {/if}
@@ -350,11 +417,11 @@
       <form onsubmit={submitTypedAnswer} class:term-form={question.question.termRange}>
         {#if question.question.termRange}
           {#key question.question.id}
-            <PresidentialTermPicker bind:selection={termSelection} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === round.length - 1} nextButtonLabel={nextLabel} />
+            <PresidentialTermPicker selection={selection} initialPosition={typedStep?.term} onPosition={session ? saveTermDraft : undefined} revealedRange={result ? question.question.termRange : undefined} onChoose={selectPresidentialTerm} onNext={() => advance()} lastQuestion={current === round.length - 1} nextButtonLabel={nextLabel} />
           {/key}
         {:else}
           <label for="answer">Your answer</label>
-          <input id="answer" bind:this={input} bind:value={response} oninput={() => { if (!daily) result = undefined; }} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+          <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
           <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
             {#if result === 'correct'}Correct! The answer is {answerText()}.
             {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.

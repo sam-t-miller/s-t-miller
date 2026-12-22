@@ -29,9 +29,13 @@
     }));
   }
 
-  let round = $state.raw(untrack(() => createRound(events)));
+  let round = $state.raw(untrack(() => {
+    const initial = createRound(events);
+    const draft = quizStep?.draft;
+    return draft ? initial.map((event, index) => ({ ...event, rank: draft.ranks[index] })) : initial;
+  }));
   const remaining = $derived(round.filter(event => event.rank === null));
-  let score = $state<number | null>(null);
+  let score = $state<number | null>(untrack(() => quizStep?.draft?.score ?? null));
   const complete = $derived(score !== null);
   let selected = $state<number>();
   let message = $state('');
@@ -50,6 +54,7 @@
       if (event.rank === rank) return { ...event, rank: source.rank };
       return event;
     });
+    quizStep?.onDraft?.({ ranks: round.map(event => event.rank), score: null });
     selected = undefined;
     message = `${source.title} placed at position ${rank}.`;
   }
@@ -62,7 +67,7 @@
       for (const event of round) recordRecentAnswer(String(event.year), event.rank === event.correctRank);
     }
     const result = { correct: score, total: round.length };
-    if (quizStep) quizStep.onAnswer(result);
+    if (quizStep) quizStep.onAnswer(result, round.map(event => event.rank));
     else submitQuizAnswer('direct', ['timeline', result]);
   }
 

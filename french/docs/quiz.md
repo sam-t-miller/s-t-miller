@@ -33,11 +33,18 @@ New quiz files download in the background on a later online visit. An
 incomplete download leaves the last complete offline version available.
 
 Choose **Daily quiz** for 30 shuffled questions with at least two from each
-category. The selection follows the browser's local date and includes previously
-mastered questions. After the first pass, you can retry each missed question once
-or skip to the results. The results show your first-pass score and your score
-with retries, both out of 30. Daily quiz, Random all and Languages → Random draw
-Māori words from the groups you have unlocked in this browser.
+category, including previously mastered questions. A new quiz opens at midnight
+New Zealand time. Your questions and progress save automatically in this browser,
+including offline. Open Daily quiz again to resume the same question. If you
+started yesterday's quiz, the menu also offers a way to resume it.
+
+After the first pass, you can retry each missed question once or skip to the
+results. The results show your first-pass score and your score with retries,
+both out of 30. Open a completed quiz to see your results or choose Play again.
+The Daily badge counts toward the date of the quiz. Correct answers count
+toward your activity goals on the browser's local date when you answer.
+Daily quiz, Random all and Languages → Random draw Māori words from the groups
+you have unlocked in this browser.
 
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.

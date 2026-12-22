@@ -7,8 +7,8 @@
   import { dailyLength } from './random-questions';
   import dailyPatch from './patches/daily.svg';
 
-  let { days, today, unavailable }: {
-    days: ReadonlyMap<string, ActivityDay>; today: string; unavailable: boolean;
+  let { days, today: localToday, nzToday, unavailable }: {
+    days: ReadonlyMap<string, ActivityDay>; today: string; nzToday: string; unavailable: boolean;
   } = $props();
 
   const filters: readonly ActivityFilter[] = ['all', ...quizIds, 'daily'];
@@ -21,15 +21,17 @@
   let chips: HTMLDivElement;
   let badgeRail = $state<HTMLDivElement>();
   let filter = $state<ActivityFilter>('all');
+  const today = $derived(filter === 'daily' ? nzToday : localToday);
   let month = $state('');
   let selected = $state('');
   let badgeScroll = $state(0);
   let badgeRailWidth = $state(0);
   const thisMonth = $derived(today.slice(0, 7));
-  const firstMonth = $derived([...days.keys()].reduce((earliest, date) =>
-    date.slice(0, 7) < earliest ? date.slice(0, 7) : earliest, thisMonth));
-  const visibleMonth = $derived(month || thisMonth);
-  const selectedDate = $derived(selected || today);
+  const firstMonth = $derived([...days.values()].reduce((earliest, day) =>
+    (filter !== 'daily' || day.dailyComplete) && day.date.slice(0, 7) < earliest
+      ? day.date.slice(0, 7) : earliest, thisMonth));
+  const visibleMonth = $derived(month && month >= firstMonth && month <= thisMonth ? month : thisMonth);
+  const selectedDate = $derived(selected && selected <= today && selected.startsWith(visibleMonth) ? selected : today);
   const first = $derived(localNoon(visibleMonth + '-01'));
   const last = $derived(new Date(first.getFullYear(), first.getMonth() + 1, 0, 12).getDate());
   const dates = $derived(Array.from({ length: last }, (_, index) => visibleMonth + '-' + String(index + 1).padStart(2, '0')));

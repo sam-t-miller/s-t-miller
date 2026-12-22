@@ -7,6 +7,7 @@ import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
 import { allQuizQuestions, quizCategories, type Category, type Question } from './questions';
+import { dailyDate } from './daily-date';
 
 export type RandomQuizQuestion =
   | { readonly kind: 'typed'; readonly question: Question }
@@ -57,8 +58,11 @@ export const dailyLength = 30;
 const dailyMinimum = 2;
 
 export function chooseDailyQuizQuestions(date = new Date(), maoriPasses: MaoriPasses = {}): RandomQuizQuestion[] {
-  // Keep the round repeatable for the browser's calendar day and unlocked vocabulary.
-  let seed = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  return chooseDailyQuestionsForDate(dailyDate(date), maoriPasses);
+}
+
+export function chooseDailyQuestionsForDate(day: string, maoriPasses: MaoriPasses = {}): RandomQuizQuestion[] {
+  let seed = Number(day.replaceAll('-', ''));
   function random() {
     // Mulberry32, a seeded PRNG for repeatable quiz selection.
     seed = (seed + 0x6d2b79f5) | 0;

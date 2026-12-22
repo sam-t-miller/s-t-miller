@@ -15,9 +15,13 @@
     return drawQuizRound(populationHistoryMode, recent => chooseCountries(Math.random, recent),
       country => [country.code], orderingHistorySize);
   }
-  let round = $state.raw(untrack(() => countries ?? createRound()));
+  let round = $state.raw(untrack(() => {
+    const initial = countries ?? createRound();
+    const draft = quizStep?.draft;
+    return draft ? initial.map((country, index) => ({ ...country, rank: draft.ranks[index] })) : initial;
+  }));
   const remaining = $derived(round.filter(country => country.rank === null));
-  let score = $state<number | null>(null);
+  let score = $state<number | null>(untrack(() => quizStep?.draft?.score ?? null));
   const complete = $derived(score !== null);
   let selected = $state<string>();
   let message = $state('');
@@ -35,6 +39,7 @@
   function place(code: string, rank: number) {
     if (complete) return;
     round = placeCountry(round, code, rank);
+    quizStep?.onDraft?.({ ranks: round.map(country => country.rank), score: null });
     selected = undefined;
     message = `${countryNames[code]} placed at rank ${rank}.`;
   }
@@ -48,7 +53,7 @@
       for (const country of round) recordRecentAnswer(country.code, country.rank === country.correctRank);
     }
     const result = { correct, total: round.length };
-    if (quizStep) quizStep.onAnswer(result);
+    if (quizStep) quizStep.onAnswer(result, round.map(country => country.rank));
     else submitQuizAnswer('direct', ['population', result]);
   }
 

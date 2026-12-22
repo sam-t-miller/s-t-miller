@@ -12,6 +12,7 @@ function quizOfflineAssets() {
     name: 'quiz-offline-assets',
     generateBundle(_options, bundle) {
       const publicRoot = resolve(projectRoot, 'src/quiz/public');
+      const worker = readFileSync(resolve(projectRoot, 'src/quiz/offline-worker.js'), 'utf8');
       const publicFiles = [];
       function collect(directory) {
         for (const entry of readdirSync(directory)) {
@@ -27,6 +28,7 @@ function quizOfflineAssets() {
       ])].filter(file => file !== 'sw.js' && file !== 'offline-manifest.json')
         .map(file => `/quiz/${file}`);
       const digest = createHash('sha256');
+      digest.update(worker);
       for (const [name, output] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) {
         digest.update(name);
         digest.update(output.type === 'chunk' ? output.code : output.source);
@@ -36,6 +38,8 @@ function quizOfflineAssets() {
         digest.update(readFileSync(resolve(publicRoot, file)));
       }
       const version = digest.digest('hex').slice(0, 16);
+      // The browser compares worker bytes before installing an updated offline shell.
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: `// Quiz release ${version}\n${worker}` });
       this.emitFile({
         type: 'asset',
         fileName: 'offline-manifest.json',

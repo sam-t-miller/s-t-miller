@@ -16,10 +16,14 @@ interface Submission {
   date: string;
   credits: number;
   dailyComplete: boolean;
+  id?: string;
 }
+
+export type DailyActivity = Omit<Submission, 'source' | 'id'> & { id: string };
 
 interface StoredDay extends ActivityDay {
   applied?: string[];
+  dailyEffects?: string[];
 }
 
 interface Goal {
@@ -124,7 +128,7 @@ async function persist(key: string, entry: Submission) {
     tx.onabort = () => reject(tx.error);
     request.onsuccess = () => {
       const day: StoredDay = request.result ?? emptyDay(date);
-      if (day.applied?.includes(key)) return;
+      if (day.applied?.includes(key) || (entry.id && day.dailyEffects?.includes(entry.id))) return;
       try {
         // Check inside the transaction. A different tab may have already replayed
         // this entry and removed its journal key since we collected pending entries.
@@ -138,6 +142,7 @@ async function persist(key: string, entry: Submission) {
       }
       if (applySubmission(day, entry)) result = { goal: { key, quiz, date } };
       (day.applied ??= []).push(key);
+      if (entry.id) (day.dailyEffects ??= []).push(entry.id);
       store.put(day);
     };
   });
@@ -199,11 +204,23 @@ export async function readActivity(signal: AbortSignal) {
 
 export function saveQuizSubmission(entry: Omit<Submission, 'date'>) {
   if (!entry.credits && !entry.dailyComplete) return;
-  const submission = { ...entry, date: localDate() };
-  const key = pendingPrefix + crypto.randomUUID();
+  enqueueSubmission({ ...entry, date: localDate() });
+}
+
+export function saveDailyActivity(entry: DailyActivity) {
+  return enqueueSubmission({ ...entry, source: 'daily' });
+}
+
+function enqueueSubmission(submission: Submission) {
+  const key = pendingPrefix + (submission.id ?? crypto.randomUUID());
+  let durable = true;
   // Store the result before returning to the quiz. Navigation can interrupt IndexedDB.
   try { localStorage.setItem(key, JSON.stringify(submission)); }
-  catch { pendingInMemory.set(key, submission); }
+  catch {
+    durable = false;
+    pendingInMemory.set(key, submission);
+  }
   submissions.add(key);
   void flush(key, submission, true).catch(() => notify());
+  return durable;
 }
