@@ -787,11 +787,11 @@
     border-radius: 25%;
   }
   .tile-progress::before {
-    inset: 4px;
+    inset: 6px;
     background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
   }
   .tile-progress::after {
-    inset: calc(4px + var(--progress-thickness));
+    inset: calc(6px + var(--progress-thickness));
     border-radius: 22%;
     background: var(--tile-bg);
   }
@@ -801,7 +801,7 @@
   .tile-progress .tile-art {
     position: relative;
     z-index: 1;
-    width: calc(100% - 20px);
+    width: calc(100% - 28px);
     box-sizing: border-box;
     border-radius: 21%;
     outline: none;
