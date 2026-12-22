@@ -1,16 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { newZealandPlaceDifficulty } from '../src/quiz/new-zealand/difficulty';
 import { newZealandQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
+import { expectTodaySourceSummary } from './activity-helpers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
-
-async function expectTodaySourceSummary(page: Page, summary: string) {
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.locator('.day[aria-current="date"]').click();
-  const dayDetails = page.getByRole('dialog', { name: 'Today' });
-  await expect(dayDetails.getByText(summary, { exact: true })).toBeVisible();
-  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
-}
 
 for (const width of [320, 1280]) {
   test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {

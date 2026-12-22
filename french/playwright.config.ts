@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}/french/`,
     headless: true,
     viewport: { width: 390, height: 844 },
+    screenshot: process.env.CI ? 'only-on-failure' : 'off',
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
   },
   projects: [
     {

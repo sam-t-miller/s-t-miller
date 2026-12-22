@@ -7,6 +7,7 @@ import { maoriChapters } from '../src/quiz/maori-course';
 import { createRound } from '../src/quiz/population/round';
 import { chooseQuizQuestions } from '../src/quiz/questions';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
+import { expectTodaySourceSummary } from './activity-helpers';
 import { answer } from './quiz-answers';
 
 test.use({
@@ -79,10 +80,7 @@ async function expectCount(page: Page, id: QuizId, direct: number, random = 0) {
   const dialog = page.getByRole('dialog', { name: 'Activity' });
   await button(page, 'Activity').click();
   await dialog.getByRole('button', { name: activityQuizzes[id].label, exact: true }).click();
-  await dialog.locator('.day[aria-current="date"]').click();
-  const dayDetails = page.getByRole('dialog', { name: 'Today' });
-  await expect(dayDetails.getByText(`Direct ${direct} · Random ${random} · Daily 0`, { exact: true })).toBeVisible();
-  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
+  await expectTodaySourceSummary(page, `Direct ${direct} · Random ${random} · Daily 0`);
   await dialog.getByRole('button', { name: 'Close activity' }).click();
 }
 
@@ -161,10 +159,7 @@ for (const source of ['Random', 'Daily'] as const) {
     const dialog = page.getByRole('dialog', { name: 'Activity' });
     for (const [id, count] of counts) {
       await dialog.getByRole('button', { name: activityQuizzes[id].label, exact: true }).click();
-      await dialog.locator('.day[aria-current="date"]').click();
-      const dayDetails = page.getByRole('dialog', { name: 'Today' });
-      await expect(dayDetails.getByText(`Direct 0 · Random ${source === 'Random' ? count : 0} · Daily ${source === 'Daily' ? count : 0}`, { exact: true })).toBeVisible();
-      await dayDetails.getByRole('button', { name: 'Close day details' }).click();
+      await expectTodaySourceSummary(page, `Direct 0 · Random ${source === 'Random' ? count : 0} · Daily ${source === 'Daily' ? count : 0}`);
     }
   });
 }

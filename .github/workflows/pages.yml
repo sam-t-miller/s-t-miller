@@ -82,8 +82,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mutation-report
-          path: reports/mutation/
-          if-no-files-found: ignore
+          path: french/reports/mutation/
+          if-no-files-found: warn
 
   production-build:
     runs-on: ubuntu-latest
@@ -243,14 +243,21 @@ jobs:
       - name: Run browser tests
         run: pnpm test:visual
       - name: Upload browser test artifacts
+        id: upload-browser-artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: browser-test-artifacts
           path: |
-            visual-snapshots/
-            test-results/visual/
-          if-no-files-found: ignore
+            french/visual-snapshots/
+            french/test-results/visual/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add browser artifact link to the job summary
+        if: always() && steps.upload-browser-artifacts.outputs.artifact-url != ''
+        env:
+          ARTIFACT_URL: ${{ steps.upload-browser-artifacts.outputs.artifact-url }}
+        run: echo "Browser test screenshots and traces: [Download artifacts]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
 
   ci-summary:
     if: always()
@@ -265,6 +272,7 @@ jobs:
           BUILD: ${{ needs.production-build.result }}
           WORKER: ${{ needs.kanban-worker.result }}
           UI_TESTS: ${{ needs.ui-tests.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         working-directory: .
         run: |
           {
@@ -278,8 +286,18 @@ jobs:
             echo "| Production build | ${BUILD} |"
             echo "| Kanban Worker | ${WORKER} |"
             echo "| Browser UI tests | ${UI_TESTS} |"
+            echo
+            echo "[Open this workflow run](${RUN_URL})"
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$TYPE_CHECK" != success || "$UNIT_TESTS" != success || "$MUTATION_TESTS" != success || "$BUILD" != success || "$WORKER" != success || "$UI_TESTS" != success ]]; then
+            failures=()
+            [[ "$TYPE_CHECK" == success ]] || failures+=("type-check=${TYPE_CHECK}")
+            [[ "$UNIT_TESTS" == success ]] || failures+=("unit-tests=${UNIT_TESTS}")
+            [[ "$MUTATION_TESTS" == success ]] || failures+=("mutation-tests=${MUTATION_TESTS}")
+            [[ "$BUILD" == success ]] || failures+=("production-build=${BUILD}")
+            [[ "$WORKER" == success ]] || failures+=("kanban-worker=${WORKER}")
+            [[ "$UI_TESTS" == success ]] || failures+=("ui-tests=${UI_TESTS}")
+            echo "::error title=CI summary::Failed jobs: ${failures[*]}. See ${RUN_URL}"
             exit 1
           fi
 
