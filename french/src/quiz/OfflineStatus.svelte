@@ -5,25 +5,6 @@
   let ready = $state(false);
   let supported = $state(true);
 
-  async function findOfflineCache() {
-    const cachedManifest = await caches.match('/quiz/offline-manifest.json');
-    let manifestResponse = cachedManifest;
-    if (navigator.onLine) {
-      try {
-        manifestResponse = await fetch('/quiz/offline-manifest.json', { cache: 'no-store' });
-      } catch {
-        manifestResponse ??= cachedManifest;
-      }
-    }
-    if (!manifestResponse?.ok) return false;
-    const manifest = await manifestResponse.json() as { version: string; files: string[] };
-    const cache = await caches.open(`quiz-offline-${manifest.version}`);
-    for (const file of manifest.files) {
-      if (!await cache.match(file)) return false;
-    }
-    return true;
-  }
-
   onMount(() => {
     supported = 'serviceWorker' in navigator && 'caches' in window;
     if (!supported) return;
@@ -36,20 +17,18 @@
         return navigator.storage.persist();
       }).catch(() => {});
     }
-    let stopped = false;
     const updateNetwork = () => { online = navigator.onLine; };
+    const updateReady = () => {
+      ready = navigator.serviceWorker.controller !== null;
+    };
     window.addEventListener('online', updateNetwork);
     window.addEventListener('offline', updateNetwork);
-
-    async function refresh() {
-      ready = await findOfflineCache().catch(() => false);
-      if (!stopped && !ready) window.setTimeout(refresh, 1600);
-    }
-    void refresh();
+    navigator.serviceWorker.addEventListener('controllerchange', updateReady);
+    updateReady();
     return () => {
-      stopped = true;
       window.removeEventListener('online', updateNetwork);
       window.removeEventListener('offline', updateNetwork);
+      navigator.serviceWorker.removeEventListener('controllerchange', updateReady);
     };
   });
 
