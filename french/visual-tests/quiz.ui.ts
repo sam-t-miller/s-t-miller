@@ -1,8 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { newZealandPlaceDifficulty } from '../src/quiz/new-zealand/difficulty';
 import { newZealandQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
+
+async function expectTodaySourceSummary(page: Page, summary: string) {
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  await activity.locator('.day[aria-current="date"]').click();
+  const dayDetails = page.getByRole('dialog', { name: 'Today' });
+  await expect(dayDetails.getByText(summary, { exact: true })).toBeVisible();
+  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
+}
 
 for (const width of [320, 1280]) {
   test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {
@@ -383,9 +391,8 @@ test('the tenth correct answer in a quiz shows one passive toast', async ({ page
 
   await page.getByRole('link', { name: 'Geography quiz home' }).click();
   await page.getByRole('button', { name: 'Activity' }).click();
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.getByRole('button', { name: 'Capitals', exact: true }).click();
-  await expect(activity.getByText('Direct 9 · Random 1 · Daily 1')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Capitals', exact: true }).click();
+  await expectTodaySourceSummary(page, 'Direct 9 · Random 1 · Daily 1');
 });
 
 test('Flags keeps 18 first-try answers and shows the toast on the tenth', async ({ page }) => {
@@ -417,9 +424,8 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
 
   await page.getByRole('link', { name: 'Geography quiz home' }).click();
   await page.getByRole('button', { name: 'Activity' }).click();
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.getByRole('button', { name: 'Flags', exact: true }).click();
-  await expect(activity.getByText('Direct 18 · Random 0 · Daily 0')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Flags', exact: true }).click();
+  await expectTodaySourceSummary(page, 'Direct 18 · Random 0 · Daily 0');
 });
 
 test('reopening a quiz after reload draws a different first question', async ({ page }) => {
@@ -474,7 +480,6 @@ test('Guess the country keeps the tenth-answer toast in view as the phone keyboa
   await expect(page.getByRole('heading', { name: 'Your score: 10 out of 10' })).toBeVisible();
   await page.getByRole('link', { name: 'Geography quiz home' }).click();
   await page.getByRole('button', { name: 'Activity' }).click();
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.getByRole('button', { name: 'Guess the country', exact: true }).click();
-  await expect(activity.getByText('Direct 10 · Random 0 · Daily 0')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Guess the country', exact: true }).click();
+  await expectTodaySourceSummary(page, 'Direct 10 · Random 0 · Daily 0');
 });
