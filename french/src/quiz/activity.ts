@@ -1,5 +1,5 @@
-import type { QuizId } from './activity-quizzes';
-export { quizIds, type QuizId } from './activity-quizzes';
+import { quizIds, type QuizId } from './activity-quizzes';
+export { quizIds, type QuizId };
 
 export type ActivityFilter = QuizId | 'all' | 'daily';
 export type AnswerSource = 'direct' | 'random' | 'daily';
@@ -44,8 +44,13 @@ export function correctCount(day: ActivityDay | undefined, filter: ActivityFilte
   return direct + random + daily;
 }
 
+export function goalProgress(day: ActivityDay | undefined, filter: Exclude<ActivityFilter, 'daily'>) {
+  if (filter !== 'all') return correctCount(day, filter);
+  return quizIds.reduce((best, quiz) => Math.max(best, correctCount(day, quiz)), 0);
+}
+
 export function reachedGoal(day: ActivityDay | undefined, filter: ActivityFilter): boolean {
-  return filter === 'daily' ? Boolean(day?.dailyComplete) : correctCount(day, filter) >= dailyGoal;
+  return filter === 'daily' ? Boolean(day?.dailyComplete) : goalProgress(day, filter) >= dailyGoal;
 }
 
 export function currentStreak(days: ReadonlyMap<string, ActivityDay>, today: string, filter: ActivityFilter) {

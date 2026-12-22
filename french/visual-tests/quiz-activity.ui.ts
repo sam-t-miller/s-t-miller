@@ -229,3 +229,34 @@ test('hiding the menu does not start an activity transaction', async ({ page }) 
   });
   expect(reads).toBe(0);
 });
+
+test('All quizzes does not award a patch by combining different quizzes', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(date => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('quiz-activity', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('days', 'readwrite');
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore('days').put({
+        date,
+        correct: {
+          'world-flags': { direct: 7, random: 0, daily: 0 },
+          'country-finder': { direct: 1, random: 0, daily: 2 },
+          presidents: { direct: 4, random: 0, daily: 1 },
+          maori: { direct: 0, random: 0, daily: 1 },
+        },
+        dailyComplete: false,
+      });
+    };
+  }), date);
+  await page.reload();
+  await button(page, 'Activity').click();
+  const activity = page.getByRole('dialog', { name: 'Activity' });
+  const day = activity.getByRole('button', { name: /, 16 correct$/ });
+  await expect(day.locator('.patch')).toHaveCount(0);
+  await expect(day.getByText('7/10', { exact: true })).toBeVisible();
+  await expect(activity.locator('dl dd')).toHaveText(['16', '0', '0']);
+});
