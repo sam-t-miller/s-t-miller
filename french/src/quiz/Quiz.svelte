@@ -954,7 +954,7 @@
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
-    --progress-thickness: clamp(2px, .6vw, 4px);
+    --progress-thickness: .5px;
     position: relative;
     display: grid;
     box-sizing: border-box;
@@ -991,6 +991,7 @@
     outline: none;
     box-shadow: 0 2px 0 var(--tile-edge), inset 0 0 0 2px #fffefa;
   }
+  .tile-progress.untracked .tile-art { width: 100%; }
   .sr-only {
     position: absolute;
     width: 1px;
