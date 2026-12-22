@@ -1,7 +1,9 @@
 <script lang="ts">
   import { submitQuizAnswer } from './quiz-submission';
   import { readActivity, subscribeToActivity } from './activity-storage';
-  import { currentStreak, localDate, type ActivityDay, type QuizId } from './activity';
+  import {
+    correctCount, currentStreak, dailyGoal, localDate, type ActivityDay, type QuizId,
+  } from './activity';
   import { activityQuizzes, standaloneQuizzes } from './activity-quizzes';
   import QuizActivity from './QuizActivity.svelte';
   import OfflineStatus from './OfflineStatus.svelte';
@@ -155,6 +157,10 @@
     if (session.phase === 'finished') return 'Complete';
     return session.firstResults.length || session.step
       ? `Resume · ${session.current + 1} of ${dailyLength}` : `${dailyLength} questions`;
+  }
+
+  function dailyProgress(quiz: QuizId) {
+    return Math.min(correctCount(activity.get(today), quiz), dailyGoal);
   }
 
   onMount(() => {
@@ -585,28 +591,41 @@
             <ul class="quiz-tiles">
               <li>
                 <button class="quiz-tile tile-random" class:tile-highlighted={highlightedQuiz === `random:${group.id}`} type="button" {...quizTrigger(`random:${group.id}`)}>
-                  <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                  <span class="tile-progress untracked" aria-hidden="true">
+                    <span class="tile-art"><img src={randomPatch} alt="" /></span>
+                  </span>
                   <span class="tile-label">Random</span>
                 </button>
               </li>
               {#each quizCategories.filter(category => category.metacategory.id === group.id) as category (category.id)}
+                {@const progress = dailyProgress(category.id)}
                 <li>
-                <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id} type="button" {...quizTrigger(category.id)}>
-                    <span class="tile-art"><img src={activityQuizzes[category.id].art} alt="" /></span>
+                  <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id}
+                    aria-describedby={`daily-progress-${category.id}`} type="button" {...quizTrigger(category.id)}>
+                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
+                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
+                      <span class="tile-art"><img src={activityQuizzes[category.id].art} alt="" /></span>
+                    </span>
                     <StreakFlame {...currentStreak(activity, today, category.id)} badge />
                     <span class="tile-label">{activityQuizzes[category.id].label}</span>
                   </button>
+                  <span id={`daily-progress-${category.id}`} class="sr-only">{progress} of {dailyGoal} correct today</span>
                 </li>
               {/each}
               {#each standaloneQuizzes.filter(quiz => quiz.group === group.id) as quiz (quiz.id)}
+                {@const progress = dailyProgress(quiz.id)}
                 <li>
                   <a class={`quiz-tile ${quiz.tile}`} class:tile-highlighted={highlightedQuiz === quiz.id}
                     style:--tile-bg={'edge' in quiz ? quiz.color : undefined} style:--tile-edge={'edge' in quiz ? quiz.edge : undefined}
-                    href={quiz.href} {...quizTrigger(quiz.id, () => {})}>
-                    <span class="tile-art"><img src={quiz.art} alt="" /></span>
+                    href={quiz.href} aria-describedby={`daily-progress-${quiz.id}`} {...quizTrigger(quiz.id, () => {})}>
+                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
+                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
+                      <span class="tile-art"><img src={quiz.art} alt="" /></span>
+                    </span>
                     <StreakFlame {...currentStreak(activity, today, quiz.id)} badge />
                     <span class="tile-label">{quiz.label}</span>
                   </a>
+                  <span id={`daily-progress-${quiz.id}`} class="sr-only">{progress} of {dailyGoal} correct today</span>
                 </li>
               {/each}
             </ul>
@@ -932,6 +951,54 @@
     box-shadow: 0 3px 0 var(--tile-edge);
   }
   .tile-art img { width: 100%; height: 100%; object-fit: cover; }
+  .tile-progress {
+    --progress-track: #dce2dc;
+    --progress-color: #64776d;
+    --progress-thickness: clamp(2px, .6vw, 4px);
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    aspect-ratio: 1;
+    place-items: center;
+    justify-self: center;
+  }
+  .tile-progress::before,
+  .tile-progress::after {
+    content: "";
+    position: absolute;
+    border-radius: 25%;
+  }
+  .tile-progress::before {
+    inset: 6px;
+    background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
+  }
+  .tile-progress::after {
+    inset: calc(6px + var(--progress-thickness));
+    border-radius: 22%;
+    background: var(--tile-bg);
+  }
+  .tile-progress.untracked::before,
+  .tile-progress.untracked::after { display: none; }
+  .tile-progress.goal-met { --progress-color: #237250; }
+  .tile-progress .tile-art {
+    position: relative;
+    z-index: 1;
+    width: calc(100% - 28px);
+    box-sizing: border-box;
+    border-radius: 21%;
+    outline: none;
+    box-shadow: 0 2px 0 var(--tile-edge), inset 0 0 0 2px #fffefa;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .tile-label {
     display: block;
     min-height: 2.2em;
