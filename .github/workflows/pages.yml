@@ -257,7 +257,8 @@ jobs:
         if: always() && steps.upload-browser-artifacts.outputs.artifact-url != ''
         env:
           ARTIFACT_URL: ${{ steps.upload-browser-artifacts.outputs.artifact-url }}
-        run: echo "Browser test screenshots and traces: [Download artifacts]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Browser test screenshots and traces: [Download artifacts]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
 
   ci-summary:
     if: always()
