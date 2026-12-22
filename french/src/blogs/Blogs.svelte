@@ -272,14 +272,6 @@
     <article ontouchstart={startSwipe}>
       <div class="tools">
         <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
-        <div class="article-nav" role="group" aria-label="Article navigation">
-          <button aria-label="Previous article" title="Previous article" disabled={!previousArticle} onclick={() => moveArticle(-1)}>
-            {@render icon('M15 18l-6-6 6-6M21 12H9', 18)}
-          </button>
-          <button aria-label="Next article" title="Next article" disabled={!nextArticle} onclick={() => moveArticle(1)}>
-            {@render icon('M9 18l6-6-6-6M3 12h12', 18)}
-          </button>
-        </div>
         <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
           {item.read ? 'Mark as unread' : 'Mark as read'}
         </button>

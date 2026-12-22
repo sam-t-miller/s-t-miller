@@ -99,9 +99,6 @@ nav button:nth-of-type(3n + 1) .initial { color: #775213; background: #f6e8c6; }
 .remove { margin: 2rem auto; text-decoration: underline; }
 article { max-width: 42rem; margin: 1.5rem auto; }
 article .tools { margin: 0 -.8rem .45rem; color: var(--muted); }
-article .article-nav { display: flex; gap: .15rem; }
-article .article-nav button { width: 44px; min-width: 44px; padding: 0; color: var(--muted); }
-article .article-nav button:disabled { cursor: default; opacity: .35; }
 article .swipe-hint { color: var(--muted); font-size: .82rem; margin: 0 0 2.2rem; text-align: center; }
 article h1 { margin: .7rem 0 1.2rem; font-size: clamp(2.15rem, 5vw, 3.3rem); outline: none; }
 .original { display: inline-flex; gap: .2rem; color: var(--accent); font-size: .95rem; font-weight: 600; text-underline-offset: .2rem; }
