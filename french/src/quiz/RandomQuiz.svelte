@@ -150,7 +150,8 @@
   function recordDailyTap(target: string, correct: boolean, draft: MapDraft) {
     if (!session || question.kind !== 'country-finder' || isLocked(session)) return;
     const last = !correct || draft.found.length === question.targets.length;
-    const effects = activityEntry('country-finder', Number(correct), `target-${draft.found.length}`);
+    const effects = correct && draft.found.length === question.targets.length
+      ? activityEntry('country-finder', 1, 'grade') : [];
     const mapStep: DailyStep = { kind: 'country-finder', ...draft };
     const first = last ? gradeDaily(mapStep, correct, 'country-finder', effects)
       : commitDaily?.({ ...session, step: mapStep, pendingActivity: [...session.pendingActivity, ...effects] }) && phase === 'first';
@@ -309,7 +310,8 @@
         draft: step?.kind === 'history' ? step : undefined,
         onDraft: session ? year => saveDraft({ kind: 'history', year, revealed: false }) : undefined }} />
     {:else}
-      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt, onAnswer: () => {}, onNext: advance,
+      <CountryGuesser quizStep={{ question, counter, nextLabel, onAttempt: recordCountryAttempt,
+        onAnswer: correct => { if (correct) recordActivity(['country-finder', true]); }, onNext: advance,
         draft: step?.kind === 'country-finder' ? step : undefined, onDailyTap: session ? recordDailyTap : undefined }} />
     {/if}
   {/key}
