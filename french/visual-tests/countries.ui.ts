@@ -1,18 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { countryNames, finderId, regions } from '../src/quiz/country-regions';
 import { progressKey } from '../src/quiz/progress';
 import { allQuizQuestions } from '../src/quiz/questions';
 import { chooseRandomQuizQuestions } from '../src/quiz/random-questions';
+import { expectTodaySourceSummary } from './activity-helpers';
 
 test.use({ hasTouch: true, baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
-
-async function expectTodaySourceSummary(page: Page, summary: string) {
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.locator('.day[aria-current="date"]').click();
-  const dayDetails = page.getByRole('dialog', { name: 'Today' });
-  await expect(dayDetails.getByText(summary, { exact: true })).toBeVisible();
-  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
-}
 
 test('a mobile quiz visits ten different regions and resets on replay', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });

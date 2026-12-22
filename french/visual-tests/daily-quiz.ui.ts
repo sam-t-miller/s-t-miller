@@ -1,22 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { finderId } from '../src/quiz/country-regions';
 import { historyId } from '../src/quiz/history/questions';
 import { maoriStorageKey } from '../src/quiz/maori-course';
 import { progressKey } from '../src/quiz/progress';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
+import { expectTodaySourceSummary } from './activity-helpers';
 
 import { answer } from './quiz-answers';
 
 const baseURL = `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/`;
 test.use({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-
-async function expectTodaySourceSummary(page: Page, summary: string) {
-  const activity = page.getByRole('dialog', { name: 'Activity' });
-  await activity.locator('.day[aria-current="date"]').click();
-  const dayDetails = page.getByRole('dialog', { name: 'Today' });
-  await expect(dayDetails.getByText(summary, { exact: true })).toBeVisible();
-  await dayDetails.getByRole('button', { name: 'Close day details' }).click();
-}
 
 test('retries only missed questions and keeps the first-pass and retry scores', async ({ page }) => {
   test.setTimeout(60_000);
@@ -220,13 +213,12 @@ test('recovering a Daily activity entry after its journal was cleared gives one 
   await page.getByRole('button', { name: /Daily quiz/ }).click();
   await answer(page, question);
   await page.goto('./');
-  const showCredits = async () => {
+  const expectOneCredit = async () => {
     await page.getByRole('button', { name: 'Activity' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Māori', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Māori', exact: true }).click();
+    await expectTodaySourceSummary(page, 'Direct 0 · Random 0 · Daily 1');
   };
-  const oneCredit = page.getByText('Direct 0 · Random 0 · Daily 1', { exact: true });
-  await showCredits();
-  await expect(oneCredit).toBeVisible();
+  await expectOneCredit();
   await expect.poll(() => page.evaluate(() =>
     Object.keys(localStorage).some(key => key.startsWith('quiz-activity:pending:')))).toBe(false);
   await page.evaluate(() => {
@@ -238,8 +230,7 @@ test('recovering a Daily activity entry after its journal was cleared gives one 
     localStorage.setItem(key, JSON.stringify(session));
   });
   await page.reload();
-  await showCredits();
-  await expect(oneCredit).toBeVisible();
+  await expectOneCredit();
 });
 
 test('Languages Random reads saved Māori passes and scores unlocked words', async ({ page }) => {
