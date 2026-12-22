@@ -64,7 +64,7 @@ test('retries only missed questions and keeps the first-pass and retry scores', 
   await activity.getByRole('button', { name: 'Population', exact: true }).click();
   await expect(activity.getByText(`Direct 0 · Random 0 · Daily ${populationCount}`)).toBeVisible();
   await activity.getByRole('button', { name: 'All quizzes', exact: true }).click();
-  await expect(activity.getByRole('button', { name: new RegExp(`\\b${correctAnswers} correct, goal met`) })).toBeVisible();
+  await expect(activity.getByText(`${correctAnswers} correct`, { exact: true })).toBeVisible();
   await activity.getByRole('button', { name: 'Country finder', exact: true }).click();
   const countriesFound = countryCounts.reduce((total, count) => total + count, 0);
   await expect(activity.getByText(`Direct 0 · Random 0 · Daily ${countriesFound}`)).toBeVisible();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { localDate, localNoon, quizIds, dailyGoal, correctCount, reachedGoal, currentStreak, sourceCounts,
+  import { localDate, localNoon, quizIds, dailyGoal, correctCount, goalProgress, reachedGoal, currentStreak, sourceCounts,
     type ActivityDay, type ActivityFilter } from './activity';
   import { activityQuizzes } from './activity-quizzes';
   import StreakFlame from './StreakFlame.svelte';
@@ -56,15 +56,14 @@
   function patchFor(date: string, index: number) {
     if (filter === 'daily') return { art: dailyPatch, color: '#f6e7bf' };
     if (filter !== 'all') return activityQuizzes[filter];
-    const available = quizIds.filter(id => correctCount(days.get(date), id) > 0);
-    const patches = available.length ? available : quizIds;
-    return activityQuizzes[patches[index % patches.length]];
+    const earned = quizIds.filter(id => reachedGoal(days.get(date), id));
+    return activityQuizzes[earned[index % earned.length]];
   }
 
   function status(date: string) {
     if (filter === 'daily') return reachedGoal(days.get(date), filter) ? 'Daily quiz complete' : 'Daily quiz incomplete';
     const total = correctCount(days.get(date), filter);
-    return total + ' correct' + (total >= dailyGoal ? ', goal met' : '');
+    return total + ' correct' + (reachedGoal(days.get(date), filter) ? ', goal met' : '');
   }
 </script>
 
@@ -133,7 +132,7 @@
       <span class="weekday" aria-hidden="true">{weekday}</span>
     {/each}
     {#each dates as date, index (date)}
-      {@const total = correctCount(days.get(date), filter)}
+      {@const total = filter === 'daily' ? 0 : goalProgress(days.get(date), filter)}
       {@const future = date > today}
       <button class="day" type="button" aria-current={date === today ? 'date' : undefined}
         aria-pressed={date === selectedDate} disabled={future}
