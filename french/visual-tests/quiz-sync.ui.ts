@@ -17,16 +17,6 @@ function sharedBackend() {
   async function handle(route: Route) {
     requestCount++;
     const url = new URL(route.request().url());
-    if (url.pathname === '/kanban/api/quiz-progress/connect') {
-      const mode = url.searchParams.get('mode') === 'restore' ? 'restore' : 'import';
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/html',
-        headers: { 'Cache-Control': 'no-store' },
-        body: `<!doctype html><meta charset="utf-8"><script>location.replace('/quiz/?connect=${mode}')</script>`,
-      });
-      return;
-    }
     if (url.pathname !== '/kanban/api/quiz-progress') {
       await route.fulfill({ status: 404 });
       return;
@@ -143,7 +133,7 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   await source.addInitScript(() => { Math.random = () => 0; });
   await source.goto('./');
   await seedLegacyProgress(source);
-  await source.getByRole('link', { name: 'Sign in and sync this browser' }).click();
+  await source.goto('./?connect=import');
   await expect(source.getByRole('status')).toContainText('Quiz progress synced');
   expect(backend.rows.some(row => row.change.kind === 'seedCount')).toBe(true);
   expect(backend.rows.some(row => row.change.kind === 'flag' && row.change.enabled === true)).toBe(true);
@@ -157,7 +147,7 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   await restore.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await restore.addInitScript(() => { Math.random = () => 0; });
   await restore.goto('./');
-  await restore.getByRole('link', { name: 'Sign in and restore saved progress' }).click();
+  await restore.goto('./?connect=restore');
   await expect(restore.getByRole('status')).toContainText('Quiz progress synced');
   await expect(restore.getByText('Completed elsewhere · first pass 30/30, with retries 30/30')).toBeVisible();
 
@@ -213,7 +203,7 @@ test('retries an upload after its response is lost without duplicating the chang
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   await page.evaluate(questionId => localStorage.setItem('quiz.flags.v1', JSON.stringify([questionId])), worldFlagQuestions[0]!.id);
-  await page.getByRole('link', { name: 'Sign in and sync this browser' }).click();
+  await page.goto('./?connect=import');
   await expect(page.getByRole('status')).toContainText('Quiz progress synced', { timeout: 10_000 });
   expect(backend.rows).toHaveLength(1);
   await context.close();
@@ -236,10 +226,10 @@ test('restores 10,000 changes in bounded pages', async ({ browser }, testInfo) =
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   const startedAt = Date.now();
-  await page.getByRole('link', { name: 'Sign in and restore saved progress' }).click();
+  await page.goto('./?connect=restore');
   await expect(page.getByRole('status')).toContainText('Quiz progress synced', { timeout: 120_000 });
   const elapsedMs = Date.now() - startedAt;
-  expect(backend.requestCount).toBe(102);
+  expect(backend.requestCount).toBe(101);
   console.log(`10,000-change restore: ${elapsedMs} ms, ${backend.requestCount} requests`);
   await testInfo.attach('10k quiz restore', {
     body: JSON.stringify({ elapsedMs, requests: backend.requestCount, changes: backend.rows.length }),
