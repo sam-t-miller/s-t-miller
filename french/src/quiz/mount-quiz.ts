@@ -15,6 +15,9 @@ export function mountQuiz(quiz: Component, handlesUpdates = false) {
       app = mount(quiz, { target });
     });
     mount(QuizGoalToast, { target: document.body });
-    if (!handlesUpdates && import.meta.env.PROD) mount(AppUpdate, { target: document.body });
+    if (!handlesUpdates && import.meta.env.PROD) mount(AppUpdate, {
+      target: document.body,
+      props: { showControls: false },
+    });
   });
 }

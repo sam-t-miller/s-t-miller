@@ -56,6 +56,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
     await page.getByRole('button', { name: 'Flags' }).click();
     await expect(page.getByRole('img', { name: 'Country flag' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Refresh app', exact: true })).toHaveCount(0);
   });
 }
 

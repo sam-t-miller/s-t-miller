@@ -814,7 +814,7 @@
 </main>
 {/if}
 
-<AppUpdate safeToReload={!dailyDay && !randomSession && !started && !setup && !quizOptions} />
+<AppUpdate showControls={false} safeToReload={!dailyDay && !randomSession && !started && !setup && !quizOptions} />
 
 <style>
   :global(body) {

@@ -171,7 +171,7 @@
   {/if}
 </main>
 
-<AppUpdate safeToReload={!session && !selectedChapter} />
+<AppUpdate showControls={false} safeToReload={!session && !selectedChapter} />
 
 <style>
   .translation { display: block; margin-top: .3rem; }
