@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +12,11 @@ const apps = ['french', 'quiz'] as const;
 const oldVersion = '1111111111111111';
 const newVersion = '2222222222222222';
 
-function writeDeployment(root: string, version: string) {
+const digest = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
+
+function writeDeployment(root: string, version: string, builtFrench: boolean) {
   mkdirSync(root, { recursive: true });
-  for (const file of ['index.html', 'home.css', 'refresh.js']) {
+  for (const file of ['index.html', 'home.css', 'refresh.js', 'deployment-update.js']) {
     copyFileSync(join(home, file), join(root, file));
   }
 
@@ -22,31 +25,50 @@ function writeDeployment(root: string, version: string) {
     const base = `/${app}/`;
     const script = `assets/app-${version}.js`;
     const cachePrefix = app === 'quiz' ? 'quiz-offline-' : 'french-vocabulary-';
-    const files = ['index.html', script, 'offline-manifest.json'].map(file => base + file);
-    mkdirSync(join(directory, 'assets'), { recursive: true });
-    writeFileSync(join(directory, 'index.html'), `<!doctype html><h1>${app} HTML ${version}</h1><script type="module" src="${base + script}"></script>`);
-    writeFileSync(join(directory, script), `
-      document.body.dataset.scriptVersion = '${version}';
-      navigator.serviceWorker.register('${base}sw.js', { updateViaCache: 'none' });
-    `);
-    writeFileSync(join(directory, 'offline-manifest.json'), JSON.stringify({ version, files }));
-    // Use the same worker wrapper as the Vite build.
-    writeFileSync(join(directory, 'sw.js'), `const OFFLINE_RELEASE = ${JSON.stringify({ base, version, cachePrefix })};\n` +
-      readFileSync(join(frenchRoot, 'offline-worker.js'), 'utf8'));
+    const css = `assets/app-${version}.css`;
+    let files: string[];
+    if (builtFrench && app === 'french') {
+      cpSync(join(frenchRoot, 'dist'), directory, { recursive: true });
+      files = JSON.parse(readFileSync(join(directory, 'offline-manifest.json'), 'utf8')).files;
+      const index = join(directory, 'index.html');
+      writeFileSync(index, readFileSync(index, 'utf8').replace(
+        /data-offline-version="[^"]*"/, `data-offline-version="${version}"`,
+      ));
+    } else {
+      files = ['index.html', script, css].map(file => base + file);
+      mkdirSync(join(directory, 'assets'), { recursive: true });
+      writeFileSync(join(directory, 'index.html'), `<!doctype html><h1>${app} HTML ${version}</h1><link rel="stylesheet" href="${base + css}"><script type="module" src="${base + script}"></script>`);
+      writeFileSync(join(directory, css), `h1 { color: ${version === oldVersion ? 'blue' : 'green'}; }`);
+      writeFileSync(join(directory, script), `
+        document.body.dataset.scriptVersion = '${version}';
+        navigator.serviceWorker.register('${base}sw.js', { updateViaCache: 'none' });
+      `);
+    }
+    const integrity = Object.fromEntries(files.map(path => [path, digest(readFileSync(join(root, path)))]));
+    const manifest = JSON.stringify({ version, files, integrity });
+    writeFileSync(join(directory, 'offline-manifest.json'), manifest);
+    writeFileSync(join(directory, 'sw.js'), `const OFFLINE_RELEASE = ${JSON.stringify({
+      base, version, cachePrefix, manifestDigest: digest(manifest),
+    })};\n` + readFileSync(join(frenchRoot, 'offline-worker.js'), 'utf8'));
   }
 
   execFileSync(process.execPath, [join(home, 'stamp-deployment.mjs'), root, version]);
 }
 
-const test = base.extend<{ site: { url: string; publish: (missingFile?: string) => void } }>({
-  site: async ({}, use, testInfo) => {
+const test = base.extend<{
+  builtFrench: boolean;
+  site: { url: string; publish: (unavailable?: string, stale?: string) => void };
+}>({
+  builtFrench: false,
+  site: async ({ builtFrench }, use, testInfo) => {
     const oldRoot = testInfo.outputPath('old');
     const newRoot = testInfo.outputPath('new');
-    writeDeployment(oldRoot, oldVersion);
-    writeDeployment(newRoot, newVersion);
+    writeDeployment(oldRoot, oldVersion, builtFrench);
+    writeDeployment(newRoot, newVersion, builtFrench);
     let active = oldRoot;
     let unavailable: string | undefined;
-    const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
+    let stale: string | undefined;
+    const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
     const server = createServer((request, response) => {
       const { pathname, search } = new URL(request.url!, 'http://localhost');
       if (pathname === unavailable) {
@@ -59,8 +81,10 @@ const test = base.extend<{ site: { url: string; publish: (missingFile?: string) 
       }
       const file = join(active, pathname.endsWith('/') ? pathname + 'index.html' : pathname);
       try {
-        const body = readFileSync(file);
-        response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'max-age=3600' }).end(body);
+        const body = stale && file.endsWith(stale)
+          ? readFileSync(file.replace(newRoot, oldRoot).replace(newVersion, oldVersion))
+          : readFileSync(file);
+        response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'max-age=3600' }).end(body);
       } catch {
         response.writeHead(404).end();
       }
@@ -71,8 +95,9 @@ const test = base.extend<{ site: { url: string; publish: (missingFile?: string) 
     try {
       await use({
         url: `http://127.0.0.1:${address.port}`,
-        publish(missingFile) {
+        publish(missingFile, staleFile) {
           unavailable = missingFile;
+          stale = staleFile;
           active = newRoot;
         },
       });
@@ -119,6 +144,7 @@ test('refreshes the launcher and the offline HTML and JavaScript together', asyn
       await link.click();
       await expect(page.getByRole('heading')).toHaveText(`${app} HTML ${newVersion}`);
       await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+      await expect(page.getByRole('heading')).toHaveCSS('color', 'rgb(0, 128, 0)');
       expect(await page.evaluate(name => localStorage.getItem(name + '-progress'), app)).toBe('saved');
     } finally {
       await context.setOffline(false);
@@ -155,4 +181,82 @@ test('keeps the working quiz when a release download fails and allows a retry', 
   await expect(page.getByRole('status')).toHaveText(/Updated|Up to date/);
   await page.getByRole('link', { name: 'Quizzes' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+});
+
+for (const stale of ['/quiz/index.html', `assets/app-${newVersion}.css`, `assets/app-${newVersion}.js`]) {
+  test(`rejects a successful HTTP response with stale ${stale}`, async ({ page, site }) => {
+    await openOfflineApp(page, site.url, 'quiz');
+    await page.goto(site.url);
+    const refresh = page.getByRole('button', { name: 'Refresh app content' });
+    await expect(refresh).toBeVisible();
+
+    site.publish(undefined, stale);
+    await refresh.click();
+    await expect(page.getByRole('status')).toHaveText('Couldn’t refresh. Try again.');
+    await expect(page.locator('html')).toHaveAttribute('data-deployment', oldVersion);
+
+    site.publish();
+    await refresh.click();
+    await expect(page.getByRole('status')).toHaveText('Updated');
+    await page.getByRole('link', { name: 'Quizzes' }).click();
+    await expect(page.getByRole('heading')).toHaveText(`quiz HTML ${newVersion}`);
+    await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+    await expect(page.getByRole('heading')).toHaveCSS('color', 'rgb(0, 128, 0)');
+  });
+}
+
+test('repairs missing and stale files in the current release without discarding progress', async ({ page, context, site }) => {
+  await openOfflineApp(page, site.url, 'quiz');
+  await page.evaluate(async version => {
+    const cache = await caches.open('quiz-offline-' + version);
+    await cache.put('/quiz/index.html', new Response('<h1>Stale</h1>', { headers: { 'Content-Type': 'text/html' } }));
+    await cache.delete(`/quiz/assets/app-${version}.js`);
+  }, oldVersion);
+  await page.goto(site.url);
+  await page.getByRole('button', { name: 'Refresh app content' }).click();
+  await expect(page.getByRole('status')).toHaveText('Updated');
+
+  await context.setOffline(true);
+  await page.getByRole('link', { name: 'Quizzes' }).click();
+  await expect(page.getByRole('heading')).toHaveText(`quiz HTML ${oldVersion}`);
+  await expect(page.locator('body')).toHaveAttribute('data-script-version', oldVersion);
+  expect(await page.evaluate(() => localStorage.getItem('quiz-progress'))).toBe('saved');
+});
+
+test('checks for a release when returning to the launcher', async ({ page, site }) => {
+  await openOfflineApp(page, site.url, 'quiz');
+  await page.goto(site.url);
+  const refresh = page.getByRole('button', { name: 'Refresh app content' });
+  await refresh.click();
+  await expect(page.getByRole('status')).toHaveText('Up to date');
+
+  site.publish();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.locator('html')).toHaveAttribute('data-deployment', newVersion);
+  await page.getByRole('link', { name: 'Quizzes' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+});
+
+test.describe('installed French app', () => {
+  test.use({ builtFrench: true });
+
+  test('defers an automatic update during practice and applies it on return to setup', async ({ page, site }) => {
+    await page.goto(site.url + '/french/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10000 });
+    const refresh = page.getByRole('button', { name: 'Refresh app' });
+    await refresh.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Up to date' })).toBeVisible();
+
+    await page.getByRole('button', { name: /start.*quiz/i }).first().click();
+    site.publish();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.getByText(/Update ready/)).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-offline-version', oldVersion);
+    for (let index = 0; index < 10; index++) {
+      await page.locator('.answer-option').first().click();
+      await page.getByRole('button', { name: /Next question|See your score/ }).click();
+    }
+    await page.getByRole('button', { name: 'Back to quiz setup' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-offline-version', newVersion);
+  });
 });

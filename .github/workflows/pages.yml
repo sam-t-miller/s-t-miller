@@ -107,7 +107,7 @@ jobs:
       - name: Stage homepage
         run: |
           mkdir -p _site
-          cp home/index.html home/home.css home/refresh.js _site/
+          cp home/index.html home/home.css home/refresh.js home/deployment-update.js _site/
           cp -R home/home-art _site/
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             cp -R home/previews _site/

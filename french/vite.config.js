@@ -7,6 +7,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
+const sha256 = content => createHash('sha256').update(content).digest('hex');
+
 function offlineAssets(app, configRoot, cachePrefix) {
   return {
     name: app + '-offline-assets',
@@ -26,33 +28,31 @@ function offlineAssets(app, configRoot, cachePrefix) {
         collect(publicRoot);
         const base = `/${app}/`;
         if (!bundle['index.html']) throw new Error(`Missing ${base}index.html in the offline build`);
-        const files = [...new Set([
-          ...Object.keys(bundle),
-          ...publicFiles,
-        ])].filter(file => file !== 'sw.js' && file !== 'offline-manifest.json')
-          .map(file => base + file);
-        const digest = createHash('sha256');
-        digest.update(worker);
-        for (const [name, output] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) {
-          digest.update(name);
-          digest.update(output.type === 'chunk' ? output.code : output.source);
+        const contents = new Map(publicFiles.map(file => [file, readFileSync(resolve(publicRoot, file))]));
+        for (const [file, output] of Object.entries(bundle)) {
+          contents.set(file, output.type === 'chunk' ? output.code : output.source);
         }
-        for (const file of [...publicFiles].sort()) {
-          digest.update(file);
-          digest.update(readFileSync(resolve(publicRoot, file)));
+        contents.delete('sw.js');
+        contents.delete('offline-manifest.json');
+
+        // Derive the release from the unstamped output before adding the ID to the HTML.
+        const files = [...contents.keys()].sort();
+        const version = sha256(JSON.stringify([base, worker, files.map(file => [file, sha256(contents.get(file))])])).slice(0, 16);
+        for (const output of Object.values(bundle)) {
+          if (output.type !== 'asset' || !output.fileName.endsWith('.html')) continue;
+          output.source = String(output.source).replace(/<html\b/, `<html data-offline-version="${version}"`);
+          contents.set(output.fileName, output.source);
         }
-        const version = digest.digest('hex').slice(0, 16);
-        // The browser compares worker bytes before installing a new offline build.
+
+        const integrity = Object.fromEntries(files.map(file => [base + file, sha256(contents.get(file))]));
+        const manifest = JSON.stringify({ version, files: Object.keys(integrity), integrity });
+        // The stable worker URL changes bytes whenever the verified release changes.
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: `const OFFLINE_RELEASE = ${JSON.stringify({ base, cachePrefix, version })};\n${worker}`,
+          source: `const OFFLINE_RELEASE = ${JSON.stringify({ base, cachePrefix, version, manifestDigest: sha256(manifest) })};\n${worker}`,
         });
-        this.emitFile({
-          type: 'asset',
-          fileName: 'offline-manifest.json',
-          source: JSON.stringify({ version, files: [...files, base + 'offline-manifest.json'] }),
-        });
+        this.emitFile({ type: 'asset', fileName: 'offline-manifest.json', source: manifest });
       },
     },
   };

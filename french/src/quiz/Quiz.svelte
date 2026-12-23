@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppUpdate from '../shared/AppUpdate.svelte';
   import { submitQuizAnswer } from './quiz-submission';
   import { readActivity, subscribeToActivity } from './activity-storage';
   import {
@@ -771,6 +772,8 @@
   {/if}
 </main>
 {/if}
+
+<AppUpdate safeToReload={!dailyDay && !randomSession && !started && !setup && !quizOptions} />
 
 <style>
   :global(body) {
