@@ -616,7 +616,7 @@
                 {@const progress = dailyProgress(quiz.id)}
                 <li>
                   <a class={`quiz-tile ${quiz.tile}`} class:tile-highlighted={highlightedQuiz === quiz.id}
-                    style:--tile-bg={'edge' in quiz ? quiz.color : undefined} style:--tile-edge={'edge' in quiz ? quiz.edge : undefined}
+                    style:--tile-bg={quiz.color}
                     href={quiz.href} aria-describedby={`daily-progress-${quiz.id}`} {...quizTrigger(quiz.id, () => {})}>
                     <span class="tile-progress" class:goal-met={progress >= dailyGoal}
                       aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
@@ -911,7 +911,6 @@
   }
   .quiz-tile {
     --tile-bg: #f1dfcd;
-    --tile-edge: #b7896e;
     position: relative;
     isolation: isolate;
     display: grid;
@@ -930,68 +929,38 @@
     cursor: pointer;
     transition: translate 160ms ease;
   }
-  .tile-random { --tile-bg: #eee3f4; --tile-edge: #9c82ad; }
-  .tile-world-flags { --tile-bg: #f6dfd2; --tile-edge: #be8970; }
-  .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; }
-  .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
-  .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
-  .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
-  .tile-art {
-    position: relative;
-    display: grid;
-    min-width: 0;
-    width: 100%;
-    aspect-ratio: 1;
-    place-items: center;
-    overflow: hidden;
-    border-radius: 22%;
-    outline: 1.5px solid var(--tile-edge);
-    outline-offset: -1.5px;
-    background: var(--tile-bg);
-    box-shadow: 0 3px 0 var(--tile-edge);
-  }
-  .tile-art img { width: 100%; height: 100%; object-fit: cover; }
+  .tile-random { --tile-bg: #eee3f4; }
+  .tile-world-flags { --tile-bg: #f6dfd2; }
+  .tile-world-countries { --tile-bg: #e2eadb; }
+  .tile-world-capitals { --tile-bg: #eee8c8; }
+  .tile-new-zealand { --tile-bg: #dbe9ef; }
+  .tile-presidents { --tile-bg: #dbe6f0; }
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
-    --progress-thickness: .5px;
+    --progress-thickness: .75mm;
+    --tile-corner-ratio: .22;
     position: relative;
-    display: grid;
-    box-sizing: border-box;
-    min-width: 0;
+    display: block;
+    container-type: inline-size;
     width: 100%;
     aspect-ratio: 1;
-    place-items: center;
-    justify-self: center;
+    border-radius: calc(100% * var(--tile-corner-ratio));
   }
-  .tile-progress::before,
-  .tile-progress::after {
-    content: "";
-    position: absolute;
-    border-radius: 25%;
-  }
-  .tile-progress::before {
-    inset: 6px;
+  .tile-progress:not(.untracked) {
     background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
   }
-  .tile-progress::after {
-    inset: calc(6px + var(--progress-thickness));
-    border-radius: 22%;
+  .tile-progress.untracked { --progress-thickness: 0px; }
+  .tile-progress.goal-met { --progress-color: #237250; }
+  .tile-art {
+    position: absolute;
+    inset: var(--progress-thickness);
+    overflow: hidden;
+    /* Match the outer corner radius minus the inset to keep the corners concentric. */
+    border-radius: calc(100cqi * var(--tile-corner-ratio) - var(--progress-thickness));
     background: var(--tile-bg);
   }
-  .tile-progress.untracked::before,
-  .tile-progress.untracked::after { display: none; }
-  .tile-progress.goal-met { --progress-color: #237250; }
-  .tile-progress .tile-art {
-    position: relative;
-    z-index: 1;
-    width: calc(100% - 28px);
-    box-sizing: border-box;
-    border-radius: 21%;
-    outline: none;
-    box-shadow: 0 2px 0 var(--tile-edge), inset 0 0 0 2px #fffefa;
-  }
-  .tile-progress.untracked .tile-art { width: 100%; }
+  .tile-art img { width: 100%; height: 100%; object-fit: cover; }
   .sr-only {
     position: absolute;
     width: 1px;
@@ -1052,7 +1021,6 @@
   }
   @media (hover: hover) {
     .quiz-tile:hover { translate: 0 -3px; }
-    .quiz-tile:hover .tile-art { box-shadow: 0 6px 0 var(--tile-edge); }
     button.header-random:enabled:hover { background: #f1d292; }
   }
   @media (min-width: 44rem) {

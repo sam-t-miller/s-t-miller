@@ -78,16 +78,28 @@ test('quiz tiles share equal square frames and labels underneath on mobile and d
     expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
     const layout = await grid.locator('.quiz-tile').evaluateAll(tiles =>
       tiles.map(tile => {
-        const frame = tile.querySelector('.tile-progress')!.getBoundingClientRect();
-        const art = tile.querySelector('.tile-art')!.getBoundingClientRect();
+        const progress = tile.querySelector('.tile-progress')!;
+        const frame = progress.getBoundingClientRect();
+        const artwork = tile.querySelector('.tile-art')!;
+        const art = artwork.getBoundingClientRect();
         const image = tile.querySelector('.tile-art img')!.getBoundingClientRect();
         const label = tile.querySelector('.tile-label')!.getBoundingClientRect();
+        const frameStyle = getComputedStyle(progress);
+        const artStyle = getComputedStyle(artwork);
+        const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'] as const;
         return {
           frame: { width: Math.round(frame.width), height: Math.round(frame.height) },
           art: { width: Math.round(art.width), height: Math.round(art.height), bottom: art.bottom },
           image: { width: Math.round(image.width), height: Math.round(image.height) },
           labelTop: label.top,
-          untracked: tile.querySelector('.tile-progress')!.classList.contains('untracked'),
+          untracked: progress.classList.contains('untracked'),
+          insets: [art.left - frame.left, art.top - frame.top, frame.right - art.right, frame.bottom - art.bottom],
+          cornerWidths: corners.map(corner => {
+            const radius = frameStyle[corner];
+            const outerRadius = parseFloat(radius) * (radius.endsWith('%') ? frame.width / 100 : 1);
+            return outerRadius - parseFloat(artStyle[corner]);
+          }),
+          frameShadow: frameStyle.boxShadow,
         };
       }),
     );
@@ -97,9 +109,14 @@ test('quiz tiles share equal square frames and labels underneath on mobile and d
     expect(layout.every(item => item.labelTop >= item.art.bottom)).toBe(true);
     const random = layout.find(item => item.untracked)!;
     const tracked = layout.filter(item => !item.untracked);
-    expect(random.art.width).toBe(random.frame.width);
-    expect(random.art.height).toBe(random.frame.height);
-    expect(tracked.every(item => item.art.width === tracked[0].art.width && item.art.height === tracked[0].art.height)).toBe(true);
+    expect(random.insets).toEqual([0, 0, 0, 0]);
+    const ringWidth = 0.75 * 96 / 25.4;
+    for (const tile of tracked) {
+      for (const width of [...tile.insets, ...tile.cornerWidths]) {
+        expect(Math.abs(width - ringWidth)).toBeLessThan(0.05);
+      }
+      expect(tile.frameShadow).toBe('none');
+    }
   }
 });
 
