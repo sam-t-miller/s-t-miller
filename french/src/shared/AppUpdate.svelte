@@ -87,7 +87,7 @@
 {#if ready}
   <footer class="app-update">
     <button type="button" onclick={refresh} aria-disabled={busy}>Refresh app</button>
-    <span role="status">
+    <span aria-live="polite" aria-atomic="true">
       {#if navigating}Applying update…
       {:else if busy || status}{status}
       {:else if pending}Update ready. Reopen this page when you’re finished.

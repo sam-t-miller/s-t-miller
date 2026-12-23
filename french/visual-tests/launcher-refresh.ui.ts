@@ -245,7 +245,7 @@ test.describe('installed French app', () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10000 });
     const refresh = page.getByRole('button', { name: 'Refresh app' });
     await refresh.click();
-    await expect(page.getByRole('status').filter({ hasText: 'Up to date' })).toBeVisible();
+    await expect(page.getByText('Up to date', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: /start.*quiz/i }).first().click();
     site.publish();
