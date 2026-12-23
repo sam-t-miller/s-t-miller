@@ -53,9 +53,14 @@ export async function prepareOfflineApp(scope, version, signal, verify = false) 
   const registration = await navigator.serviceWorker?.getRegistration(scope);
   if (!registration || new URL(registration.scope).pathname !== scope) return;
   const previous = registration.active;
-  if (!verify && previous?.state === 'activated'
-    && await workerMessage(previous, { type: 'offline-version' }, signal, 2500) === version) {
-    return { registration, worker: previous, version, repaired: false, changed: false };
+  if (!verify && previous?.state === 'activated') {
+    // Older offline workers don't answer version messages. Still ask the
+    // browser to install the announced release when such a worker is active.
+    const activeVersion = await workerMessage(previous, { type: 'offline-version' }, signal, 2500)
+      .catch(() => signal.throwIfAborted());
+    if (activeVersion === version) {
+      return { registration, worker: previous, version, repaired: false, changed: false };
+    }
   }
 
   await registration.update();

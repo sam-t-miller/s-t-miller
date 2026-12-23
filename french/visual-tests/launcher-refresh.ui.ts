@@ -57,14 +57,22 @@ function writeDeployment(root: string, version: string, builtFrench: boolean) {
 
 const test = base.extend<{
   builtFrench: boolean;
+  legacyWorker: boolean;
   site: { url: string; publish: (unavailable?: string, stale?: string) => void };
 }>({
   builtFrench: false,
-  site: async ({ builtFrench }, use, testInfo) => {
+  legacyWorker: false,
+  site: async ({ builtFrench, legacyWorker }, use, testInfo) => {
     const oldRoot = testInfo.outputPath('old');
     const newRoot = testInfo.outputPath('new');
     writeDeployment(oldRoot, oldVersion, builtFrench);
     writeDeployment(newRoot, newVersion, builtFrench);
+    if (legacyWorker) {
+      const workerFile = join(oldRoot, 'quiz/sw.js');
+      writeFileSync(workerFile, readFileSync(workerFile, 'utf8').replace(
+        "event.data?.type === 'offline-version'", 'false',
+      ));
+    }
     let active = oldRoot;
     let unavailable: string | undefined;
     let stale: string | undefined;
@@ -235,6 +243,35 @@ test('checks for a release when returning to the launcher', async ({ page, site 
   await expect(page.locator('html')).toHaveAttribute('data-deployment', newVersion);
   await page.getByRole('link', { name: 'Quizzes' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+});
+
+test.describe('upgrade from a legacy worker', () => {
+  test.use({ legacyWorker: true });
+
+  test('automatically updates workers that cannot report a version', async ({ page, context, site }) => {
+    await openOfflineApp(page, site.url, 'quiz');
+    site.publish();
+    await page.goto(site.url);
+    await expect.poll(() => page.evaluate(async () => {
+      const worker = (await navigator.serviceWorker.getRegistration('/quiz/'))?.active;
+      if (worker?.state !== 'activated') return;
+      return new Promise(resolve => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => { channel.port1.close(); resolve(undefined); }, 250);
+        channel.port1.onmessage = event => {
+          clearTimeout(timer);
+          channel.port1.close();
+          resolve(event.data);
+        };
+        worker.postMessage({ type: 'offline-version' }, [channel.port2]);
+      });
+    }), { timeout: 10000 }).toBe(newVersion);
+    const link = page.getByRole('link', { name: 'Quizzes' });
+    await expect(link).toHaveAttribute('href', `/quiz/?v=${newVersion}`);
+    await context.setOffline(true);
+    await link.click();
+    await expect(page.locator('body')).toHaveAttribute('data-script-version', newVersion);
+  });
 });
 
 test.describe('installed French app', () => {
