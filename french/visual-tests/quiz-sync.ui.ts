@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { worldFlagQuestions } from '../src/quiz/questions';
 import { createDailySession } from '../src/quiz/daily-session';
 import { expectTodaySourceSummary } from './activity-helpers';
@@ -7,6 +7,8 @@ const baseURL = `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/
 test.use({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
 
 type Change = Record<string, unknown> & { id: string; kind: string };
+type MockRequest = { url: string; method: string; body?: string };
+type MockResponse = { status: number; json: unknown } | { connectionLost: true };
 
 function sharedBackend() {
   const rows: { seq: number; change: Change }[] = [];
@@ -14,24 +16,23 @@ function sharedBackend() {
   let requestCount = 0;
   let loseNextPostResponse = false;
 
-  async function handle(route: Route) {
+  async function handle(request: MockRequest): Promise<MockResponse> {
     requestCount++;
-    const url = new URL(route.request().url());
+    const url = new URL(request.url);
     if (url.pathname !== '/kanban/api/quiz-progress') {
-      await route.fulfill({ status: 404 });
-      return;
+      return { status: 404, json: { error: 'not_found' } };
     }
-    if (route.request().method() === 'POST') {
-      const batch = route.request().postDataJSON() as { version: number; changes: Change[] };
+    if (request.method.toUpperCase() === 'POST') {
+      let batch: { version: number; changes: Change[] };
+      try { batch = JSON.parse(request.body ?? '') as typeof batch; }
+      catch { return { status: 400, json: { error: 'invalid_batch' } }; }
       if (batch.version !== 1 || !Array.isArray(batch.changes) || !batch.changes.length || batch.changes.length > 50) {
-        await route.fulfill({ status: 400, json: { error: 'invalid_batch' } });
-        return;
+        return { status: 400, json: { error: 'invalid_batch' } };
       }
       for (const change of batch.changes) {
         const previous = byId.get(change.id);
         if (previous && JSON.stringify(previous) !== JSON.stringify(change)) {
-          await route.fulfill({ status: 409, json: { error: 'change_conflict' } });
-          return;
+          return { status: 409, json: { error: 'change_conflict' } };
         }
       }
       const accepted: string[] = [];
@@ -44,23 +45,46 @@ function sharedBackend() {
       }
       if (loseNextPostResponse) {
         loseNextPostResponse = false;
-        await route.abort('connectionreset');
-        return;
+        return { connectionLost: true };
       }
-      await route.fulfill({ status: 200, json: { accepted }, headers: { 'Cache-Control': 'no-store' } });
-      return;
+      return { status: 200, json: { accepted } };
     }
     const after = Number(url.searchParams.get('after'));
     const page = rows.filter(row => row.seq > after).slice(0, 100);
-    await route.fulfill({
+    return {
       status: 200,
       json: { version: 1, rows: page, more: rows.filter(row => row.seq > after).length > page.length },
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    };
   }
 
-  async function attach(context: BrowserContext) {
-    await context.route('**/kanban/api/quiz-progress**', handle);
+  async function attach(page: Page) {
+    await page.exposeFunction('__quizProgressRequest', (request: MockRequest) => handle(request));
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      const bridge = window as Window & {
+        __quizProgressRequest: (request: { url: string; method: string; body?: string }) => Promise<
+          { status: number; json: unknown } | { connectionLost: true }
+        >;
+      };
+      window.fetch = async (input, init) => {
+        const requestUrl = new URL(input instanceof Request ? input.url : input.toString(), location.href);
+        if (requestUrl.origin !== location.origin || requestUrl.pathname !== '/kanban/api/quiz-progress') {
+          return originalFetch(input, init);
+        }
+        const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+        const requestBody = init?.body ?? (input instanceof Request ? await input.clone().text() : undefined);
+        const response = await bridge.__quizProgressRequest({
+          url: requestUrl.href,
+          method,
+          body: typeof requestBody === 'string' ? requestBody : undefined,
+        });
+        if ('connectionLost' in response) throw new TypeError('Failed to fetch');
+        return new Response(JSON.stringify(response.json), {
+          status: response.status,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        });
+      };
+    });
   }
 
   function seed(changes: Change[]) {
@@ -127,8 +151,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   test.setTimeout(60_000);
   const backend = sharedBackend();
   const sourceContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(sourceContext);
   const source = await sourceContext.newPage();
+  await backend.attach(source);
   await source.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await source.addInitScript(() => { Math.random = () => 0; });
   await source.goto('./');
@@ -142,8 +166,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   await sourceContext.close();
 
   const restoreContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(restoreContext);
   const restore = await restoreContext.newPage();
+  await backend.attach(restore);
   await restore.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await restore.addInitScript(() => { Math.random = () => 0; });
   await restore.goto('./');
@@ -183,8 +207,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   const requestsBeforeGuest = backend.requestCount;
   const rowsBeforeGuest = backend.rows.length;
   const guestContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(guestContext);
   const guest = await guestContext.newPage();
+  await backend.attach(guest);
   await guest.goto('./');
   expect(backend.requestCount).toBe(requestsBeforeGuest);
   await guest.getByRole('button', { name: 'Flags', exact: true }).click();
@@ -198,8 +222,8 @@ test('retries an upload after its response is lost without duplicating the chang
   const backend = sharedBackend();
   backend.loseNextPostResponse();
   const context = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(context);
   const page = await context.newPage();
+  await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   await page.evaluate(questionId => localStorage.setItem('quiz.flags.v1', JSON.stringify([questionId])), worldFlagQuestions[0]!.id);
@@ -221,8 +245,8 @@ test('restores 10,000 changes in bounded pages', async ({ browser }, testInfo) =
     source: 'direct',
   })));
   const context = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(context);
   const page = await context.newPage();
+  await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   const startedAt = Date.now();
