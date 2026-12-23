@@ -32,6 +32,8 @@
   });
 
   let current = $state<Article>();
+  let articleOrder = $state<string[]>([]);
+  let currentIndex = $derived(current ? articleOrder.indexOf(current.id) : -1);
   let story = $state<string>();
   let pending = $state<string[]>([]);
   let dialog: HTMLDialogElement;
@@ -40,6 +42,7 @@
   let formError = $state('');
   let challengedUrl = $state('');
   let scroll = 0;
+  let swipeStart: { x: number; y: number; id: number } | undefined;
 
   function choose(id: string) {
     feedId = id;
@@ -138,8 +141,13 @@
   }
 
   async function open(article: Article, push = true) {
+    if (push && !current) {
+      articleOrder = articles.map(item => item.id);
+    } else if (!articleOrder.includes(article.id)) {
+      articleOrder = [...articles.map(item => item.id).filter(id => id !== article.id), article.id];
+    }
     if (push) history.pushState({ article: article.id }, '');
-    scroll = window.scrollY;
+    if (push && !current) scroll = window.scrollY;
     current = article;
     story = undefined;
     window.scrollTo(0, 0);
@@ -156,6 +164,39 @@
         error = message(cause);
       }
     }
+  }
+
+  function moveArticle(direction: -1 | 1) {
+    if (currentIndex < 0) return;
+    const id = articleOrder[currentIndex + direction];
+    const article = library.articles.find(item => item.id === id);
+    if (article) void open(article);
+  }
+
+  function startSwipe(event: TouchEvent) {
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('a, button, input, select, textarea, video, iframe, table, pre, [contenteditable="true"]')) {
+      swipeStart = undefined;
+      return;
+    }
+    swipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier };
+  }
+
+  function finishSwipe(event: TouchEvent) {
+    const start = swipeStart;
+    swipeStart = undefined;
+    const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
+    if (!start || !touch || window.getSelection()?.toString()) return;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 56 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+    moveArticle(deltaX < 0 ? 1 : -1);
+  }
+
+  function cancelSwipe() {
+    swipeStart = undefined;
   }
 
   async function navigate() {
@@ -190,7 +231,12 @@
   </span>
 {/snippet}
 
-<svelte:window onkeydown={event => { if (current && event.key === 'Escape') history.back(); }} onpopstate={navigate} />
+<svelte:window
+  onkeydown={event => { if (current && event.key === 'Escape') history.back(); }}
+  ontouchend={finishSwipe}
+  ontouchcancel={cancelSwipe}
+  onpopstate={navigate}
+/>
 <svelte:document onvisibilitychange={() => {
   if (!document.hidden && !current && !dialog.open) void sync();
 }} />
@@ -217,7 +263,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if current}
     {@const item = current}
-    <article>
+    <article ontouchstart={startSwipe}>
       <div class="tools">
         <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
         <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
