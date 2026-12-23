@@ -19,7 +19,12 @@ function sharedBackend() {
     const url = new URL(route.request().url());
     if (url.pathname === '/kanban/api/quiz-progress/connect') {
       const mode = url.searchParams.get('mode') === 'restore' ? 'restore' : 'import';
-      await route.fulfill({ status: 303, headers: { Location: `/quiz/?connect=${mode}`, 'Cache-Control': 'no-store' } });
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        headers: { 'Cache-Control': 'no-store' },
+        body: `<!doctype html><meta charset="utf-8"><script>location.replace('/quiz/?connect=${mode}')</script>`,
+      });
       return;
     }
     if (url.pathname !== '/kanban/api/quiz-progress') {
