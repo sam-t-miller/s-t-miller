@@ -1,49 +1,77 @@
-const { base, cachePrefix, version } = OFFLINE_RELEASE;
+const { base, cachePrefix, version, manifestDigest } = OFFLINE_RELEASE;
 const cacheName = cachePrefix + version;
 const indexPath = base + 'index.html';
 const manifestPath = base + 'offline-manifest.json';
 
-function versionedURL(path) {
+async function matchesDigest(response, expected) {
+  if (!response?.ok) return false;
+  const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('') === expected;
+}
+
+async function download(path, expected) {
   const url = new URL(path, self.location.origin);
   url.searchParams.set('v', version);
-  return url;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) url.searchParams.set('retry', Date.now().toString());
+    try {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (new URL(response.url).origin !== self.location.origin || !await matchesDigest(response.clone(), expected)) {
+        throw new Error(`Files for this release are unavailable: ${path}`);
+      }
+      // Pages redirects index.html to the directory URL. A redirected response
+      // cannot be returned for a navigation with redirect mode manual.
+      return response.redirected
+        ? new Response(response.body, { headers: response.headers, status: response.status, statusText: response.statusText })
+        : response;
+    } catch (error) {
+      if (attempt) throw error;
+    }
+  }
+}
+
+async function readManifest(cache) {
+  const cached = await cache.match(manifestPath);
+  const response = await matchesDigest(cached?.clone(), manifestDigest)
+    ? cached
+    : await download(manifestPath, manifestDigest);
+  return { response, manifest: await response.clone().json() };
+}
+
+async function verifyAndRepair() {
+  const cache = await caches.open(cacheName);
+  const { response, manifest } = await readManifest(cache);
+  const replacements = [];
+  // Keep the number of simultaneous downloads bounded for the quiz artwork.
+  for (let offset = 0; offset < manifest.files.length; offset += 16) {
+    const results = await Promise.all(manifest.files.slice(offset, offset + 16).map(async path => {
+      const expected = manifest.integrity[path];
+      if (await matchesDigest(await cache.match(path), expected)) return;
+      return [path, await download(path, expected)];
+    }));
+    replacements.push(...results.filter(Boolean));
+  }
+  // Publish only verified replacements after all downloads succeed. An
+  // interrupted write can leave work for the next retry, but every replacement
+  // improves the cache and existing valid entries are kept.
+  for (const [path, asset] of replacements) await cache.put(path, asset);
+  await cache.put(manifestPath, response);
+  return replacements.length > 0;
+}
+
+let ongoingVerification;
+function ensureVerified() {
+  ongoingVerification ??= verifyAndRepair().finally(() => { ongoingVerification = undefined; });
+  return ongoingVerification;
 }
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const response = await fetch(versionedURL(manifestPath), { cache: 'no-store' });
-    if (!response.ok) throw new Error('The offline file list is unavailable');
-    const manifest = await response.clone().json();
-    if (manifest.version !== version) throw new Error('The offline file list is from another build');
-
-    const cache = await caches.open(cacheName);
-    // A completed copy of this build can be reused on a rollback. The file list
-    // is the final write, so an interrupted install will be filled in on retry.
-    if (await cache.match(manifestPath)) return;
-
+    const existing = await caches.has(cacheName);
     try {
-      const files = manifest.files.filter(path => path !== manifestPath);
-      // Bound the parallel downloads so the quiz artwork does not exhaust connections.
-      for (let offset = 0; offset < files.length; offset += 24) {
-        const results = await Promise.allSettled(files.slice(offset, offset + 24).map(async path => {
-          if (await cache.match(path)) return;
-          const asset = await fetch(versionedURL(path), { cache: 'no-store' });
-          if (!asset.ok || new URL(asset.url).origin !== self.location.origin) {
-            throw new Error(`Offline download failed for ${path}`);
-          }
-          // Hosts can redirect index.html to the directory URL. A redirected
-          // network response cannot be used for a navigation with redirect mode manual.
-          await cache.put(path, asset.redirected
-            ? new Response(asset.body, { headers: asset.headers, status: asset.status, statusText: asset.statusText })
-            : asset);
-        }));
-        const failure = results.find(result => result.status === 'rejected');
-        if (failure) throw failure.reason;
-      }
-      await cache.put(manifestPath, response);
+      await ensureVerified();
     } catch (error) {
-      console.warn('Offline install failed', error);
-      await caches.delete(cacheName);
+      if (!existing) await caches.delete(cacheName);
       throw error;
     }
   })());
@@ -52,7 +80,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const older = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
-    // Keep one previous build for pages that still import one of its hashed chunks.
+    // Keep one previous build for open pages that still import its hashed chunks.
     await Promise.all(older.slice(0, -1).map(name => caches.delete(name)));
     await self.clients.claim();
   })());
@@ -61,6 +89,15 @@ self.addEventListener('activate', event => {
 self.addEventListener('message', event => {
   if (event.data?.type === 'offline-version') {
     event.ports[0]?.postMessage(version);
+  }
+  if (event.data?.type === 'verify-offline-version' && event.data.version === version && event.ports[0]) {
+    event.waitUntil(ensureVerified().then(
+      repaired => event.ports[0].postMessage({ verified: true, repaired }),
+      error => {
+        console.warn('Offline verification failed', error);
+        event.ports[0].postMessage({ verified: false });
+      },
+    ));
   }
   if (event.data?.type === 'activate-offline-version' && event.data.version === version) {
     event.waitUntil(self.skipWaiting());

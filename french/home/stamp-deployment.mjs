@@ -20,4 +20,6 @@ const html = readFileSync(homepage, 'utf8').replaceAll('__SITE_VERSION__', versi
   .replace(/href="(\/(?:french|quiz|kanban|kanban\/blogs)\/)"/g, (_match, path) =>
     `href="${path}?v=${offlineApps[path] ?? version}"`);
 writeFileSync(homepage, html);
+const refresh = join(site, 'refresh.js');
+writeFileSync(refresh, readFileSync(refresh, 'utf8').replace("'./deployment-update.js'", `'./deployment-update.js?v=${version}'`));
 writeFileSync(join(site, 'version.json'), JSON.stringify({ version, offlineApps }) + '\n');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppUpdate from '../shared/AppUpdate.svelte';
   import { submitQuizAnswer } from './quiz-submission';
   import { recordRecentAnswer } from './answer-history';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -156,6 +157,8 @@
     {/each}
   {/if}
 </main>
+
+<AppUpdate safeToReload={!session && !selectedChapter} />
 
 <style>
   .translation { display: block; margin-top: .3rem; }

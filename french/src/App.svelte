@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppUpdate from './shared/AppUpdate.svelte';
   import HomeLink from './shared/HomeLink.svelte';
   import { recordAnswer } from './vocabulary/mastery';
   import { buildQuizSession, gradeAnswer, type QuizMode, type QuizQuestion } from './vocabulary/quiz';
@@ -246,3 +247,5 @@
     {/if}
   </section>
 </main>
+
+<AppUpdate safeToReload={!sessionStarted} />
