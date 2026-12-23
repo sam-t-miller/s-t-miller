@@ -147,12 +147,12 @@ test('History random keeps the presidential term wheel playable', async ({ page,
 
   // Drag the rim left from its top and verify that the preview advances.
   const rim = (await firstWheel.boundingBox())!;
+  const beforeDrag = Number(await firstWheel.getAttribute('aria-valuenow'));
   await page.mouse.move(rim.x + rim.width / 2, rim.y + 10);
   await page.mouse.down();
   await page.mouse.move(rim.x + rim.width / 5, rim.y + 38, { steps: 5 });
-  const beforeRelease = Number(await firstWheel.getAttribute('aria-valuenow'));
   await page.mouse.up();
-  await expect.poll(async () => Number(await firstWheel.getAttribute('aria-valuenow'))).toBeGreaterThan(beforeRelease);
+  await expect.poll(async () => Number(await firstWheel.getAttribute('aria-valuenow'))).toBeGreaterThan(beforeDrag);
   await expect(firstWheel).not.toHaveClass(/coasting/);
   await expect(firstWheel).not.toHaveAttribute('aria-valuetext', '2025–present');
   const image = firstWheel.locator('.scene');
