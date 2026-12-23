@@ -9,6 +9,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 const storage = await mkdtemp(join(tmpdir(), 'kanban-agent-'));
 const origin = 'https://stmiller.me';
 const boardPath = '/kanban/api/tickets';
+const quizProgressPath = '/kanban/api/quiz-progress';
 const readyPath = '/kanban/agent-api/ready';
 const claimPath = '/kanban/agent-api/claim-next';
 const registryPath = '/kanban/api/agent-tokens';
@@ -256,9 +257,60 @@ try {
     method: 'POST', headers: { ...authorization(agentA), 'Idempotency-Key': 'same-key' },
   });
 
+  const quizChange = {
+    id: 'test-credit-1', kind: 'credit', at: Date.now(), date: '2026-12-23',
+    quiz: 'maori', source: 'direct',
+  };
+  const quizWrite = () => requireStatus(200, quizProgressPath, ownerWrite('POST', { version: 1, changes: [quizChange] }));
+  assert.deepEqual(await quizWrite(), { accepted: ['test-credit-1'] });
+  assert.deepEqual(await quizWrite(), { accepted: ['test-credit-1'] });
+  const quizPage = await requireStatus(200, quizProgressPath + '?after=0');
+  assert.equal(quizPage.version, 1);
+  assert.equal(quizPage.rows.filter(row => row.change.id === quizChange.id).length, 1);
+  assert.equal(quizPage.rows.find(row => row.change.id === quizChange.id).change.quiz, 'maori');
+  const importedChanges = Array.from({ length: 101 }, (_, index) => ({
+    ...quizChange, id: `import-${index}`, at: Date.now() + index, source: 'random',
+  }));
+  for (let index = 0; index < importedChanges.length; index += 50) {
+    const changes = importedChanges.slice(index, index + 50);
+    await requireStatus(200, quizProgressPath, ownerWrite('POST', { version: 1, changes }));
+  }
+  const firstImportPage = await requireStatus(200, quizProgressPath + '?after=1');
+  assert.equal(firstImportPage.rows.length, 100);
+  assert.equal(firstImportPage.more, true);
+  const secondImportPage = await requireStatus(200, quizProgressPath + `?after=${firstImportPage.rows.at(-1).seq}`);
+  assert.equal(secondImportPage.rows.length, 1);
+  assert.equal(secondImportPage.more, false);
+  const importedRetry = importedChanges.slice(50, 100);
+  await requireStatus(200, quizProgressPath, ownerWrite('POST', { version: 1, changes: importedRetry }));
+  const afterRetry = await requireStatus(200, quizProgressPath + '?after=1');
+  assert.equal(afterRetry.rows.length, 100);
+  assert.equal((await requireStatus(400, quizProgressPath, ownerWrite('POST', {
+    version: 1, changes: [{ ...quizChange, id: 'invalid-credit', source: 'other' }],
+  }))).error, 'invalid_change');
+  assert.equal((await requireStatus(400, quizProgressPath, ownerWrite('POST', {
+    version: 1, changes: [{ id: 'oversized-change', kind: 'answer', at: Date.now(), questionId: 'x'.repeat(2500), correct: true, practice: false }],
+  }))).error, 'invalid_change');
+  assert.equal((await requireStatus(409, quizProgressPath, ownerWrite('POST', {
+    version: 1, changes: [{ ...quizChange, quiz: 'world-flags' }],
+  }))).error, 'change_conflict');
+  assert.equal((await requireStatus(400, quizProgressPath + '?after=-1')).error, 'invalid_cursor');
+  assert.equal((await requireStatus(400, quizProgressPath + '?after=9223372036854775808')).error, 'invalid_cursor');
+  assert.equal((await requireStatus(413, quizProgressPath, ownerWrite('POST', {
+    version: 1, changes: [{ ...quizChange, pad: 'x'.repeat(70_000) }],
+  }))).error, 'body_too_large');
+  const currentCursor = secondImportPage.rows.at(-1).seq;
+  assert.deepEqual(await requireStatus(200, quizProgressPath + `?after=${currentCursor}`), {
+    version: 1, rows: [], more: false,
+  });
+  assert.deepEqual(await requireStatus(200, quizProgressPath + `?after=${currentCursor + 1}`), {
+    version: 1, rows: [], more: false, reset: true,
+  });
+
   await runtime.dispose();
   runtime = localRuntime('board-member@example.com');
   await requireStatus(403, reader);
+  assert.equal((await requireStatus(403, quizProgressPath + '?after=0')).error, 'owner_required');
   assert.equal((await requireStatus(403, registryPath, { headers: { 'Cf-Access-Authenticated-User-Email': adminEmail } })).error, 'agent_admin_required');
   assert.equal((await requireStatus(403, registryPath, ownerWrite('POST', { agent_id: 'member', scopes }))).error, 'agent_admin_required');
   assert.equal((await ownerAction(gamma.id, 'resume', 403)).error, 'agent_admin_required');
@@ -270,7 +322,8 @@ try {
   assert.equal((await requireStatus(403, boardPath + '/' + gamma.id + '/resume', {
     ...ownerWrite('POST', {}), headers: { Origin: origin, ...authorization(agentB) },
   })).error, 'sign_in_required');
-  console.log('PASS: migration, owner identity, scoped issuance and rotation, claim replay, concurrent capacity, renewal, expiry, release, resume, and review through Done.');
+  assert.equal((await requireStatus(403, quizProgressPath + '?after=0', { headers: authorization(agentB) })).error, 'sign_in_required');
+  console.log('PASS: Kanban lifecycle and authenticated quiz progress append, retry, validation, conflict handling, and paging.');
 } finally {
   await runtime?.dispose();
   await rm(storage, { force: true, recursive: true });

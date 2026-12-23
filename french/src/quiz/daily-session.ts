@@ -31,6 +31,7 @@ export interface DailySession {
   day: string;
   attemptId: string;
   revision: number;
+  resultAt?: number;
   questions: SavedQuestion[];
   phase: 'first' | 'offer' | 'retry' | 'finished';
   current: number;
@@ -167,6 +168,7 @@ export function parseDailySession(value: unknown, day: string): DailySession | u
   if (!object(value) || value.version !== 1 || value.day !== day || !isDateKey(day)
     || typeof value.attemptId !== 'string' || !/^[\da-f-]{36}$/i.test(value.attemptId)
     || !integer(value.revision, 0, Number.MAX_SAFE_INTEGER - 1)
+    || (value.resultAt !== undefined && !integer(value.resultAt, 0, Number.MAX_SAFE_INTEGER))
     || !Array.isArray(value.questions) || value.questions.length !== dailyLength
     || !Array.isArray(value.firstResults) || !Array.isArray(value.retryResults)
     || ![...value.firstResults, ...value.retryResults].every(result => typeof result === 'boolean')
@@ -174,7 +176,8 @@ export function parseDailySession(value: unknown, day: string): DailySession | u
     || !Array.isArray(value.pendingActivity) || !value.pendingActivity.every(effect => object(effect)
       && typeof effect.id === 'string' && effect.id.startsWith(value.attemptId + ':')
       && isDateKey(effect.date) && quizIds.some(quiz => quiz === effect.quiz)
-      && integer(effect.credits, 0, 1) && typeof effect.dailyComplete === 'boolean')) return;
+      && integer(effect.credits, 0, 1) && typeof effect.dailyComplete === 'boolean'
+      && (effect.at === undefined || integer(effect.at, 0, Number.MAX_SAFE_INTEGER)))) return;
 
   const questions = value.questions.map(decodeQuestion);
   if (questions.some(question => !question)) return;
@@ -188,11 +191,14 @@ export function parseDailySession(value: unknown, day: string): DailySession | u
     if (session.phase === 'retry') {
       if (session.current >= misses || session.retryResults.length < session.current
         || session.retryResults.length > session.current + 1) return;
-    } else if (session.phase === 'offer' || session.phase === 'finished') {
+    } else if (session.phase === 'offer') {
       if (session.current !== 0 || session.step !== null) return;
-      if (session.phase === 'offer' && misses && !session.retryResults.length) return session;
-      if (session.phase === 'finished' && (!session.retryResults.length || session.retryResults.length === misses)) return session;
-      return;
+      if (!misses || session.retryResults.length) return;
+      return session;
+    } else if (session.phase === 'finished') {
+      if (session.current !== 0 || session.step !== null
+        || (session.retryResults.length !== 0 && session.retryResults.length !== misses)) return;
+      return session.resultAt === undefined ? { ...session, resultAt: 0 } : session;
     } else return;
   }
   const question = questions[questionIndex(session)];

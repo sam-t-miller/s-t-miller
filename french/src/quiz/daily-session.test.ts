@@ -44,3 +44,17 @@ test('restores a grade before Next and keeps one grade per question', () => {
   expect(parseDailySession({ ...graded, current: 80 }, day)).toBeUndefined();
   expect(parseDailySession({ ...graded, version: 2 }, day)).toBeUndefined();
 });
+
+test('accepts perfect, skipped-retry and completed-retry sessions with a recoverable result time', () => {
+  const day = '2026-12-22';
+  const base = createDailySession(day);
+  const perfect = { ...base, phase: 'finished' as const, firstResults: Array(30).fill(true), resultAt: 123 };
+  expect(parseDailySession(perfect, day)).toMatchObject({ phase: 'finished', resultAt: 123 });
+
+  const missed = [false, ...Array(29).fill(true)];
+  const skipped = { ...base, phase: 'finished' as const, firstResults: missed };
+  expect(parseDailySession(skipped, day)).toMatchObject({ phase: 'finished', resultAt: 0 });
+  const retried = { ...skipped, retryResults: [true] };
+  expect(parseDailySession(retried, day)).toMatchObject({ phase: 'finished', retryResults: [true] });
+  expect(parseDailySession({ ...skipped, retryResults: [true, false] }, day)).toBeUndefined();
+});

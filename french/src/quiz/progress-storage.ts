@@ -2,6 +2,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { appError, type AppError } from '../shared/app-error';
 import { logger } from '../shared/logger';
 import { recordRecentAnswer } from './answer-history';
+import { getQuizProgress, isQuizOwner } from './sync/store';
 import { attemptLimit, progressKey, type Attempts } from './progress';
 
 function load(): Result<Attempts, AppError> {
@@ -36,6 +37,10 @@ export function createQuizProgress() {
 
   // Refresh before each round and answer so other quiz tabs can share progress.
   function read(): Attempts {
+    if (isQuizOwner()) {
+      attempts = getQuizProgress().attempts;
+      return attempts;
+    }
     if (!inMemory) {
       const saved = load();
       if (saved.isOk()) attempts = saved.value;
@@ -45,12 +50,16 @@ export function createQuizProgress() {
   }
 
   function record(id: string, correct: boolean) {
+    if (isQuizOwner()) {
+      recordRecentAnswer(id, correct, Date.now(), true);
+      return;
+    }
     const previous = read()[id] ?? [];
     attempts = { ...attempts, [id]: [...previous, correct].slice(-attemptLimit) };
     if (inMemory) return;
     try {
       localStorage.setItem(progressKey, JSON.stringify(attempts));
-      recordRecentAnswer(id, correct);
+      recordRecentAnswer(id, correct, Date.now(), true);
     } catch {
       useMemory(appError('STORAGE_UNAVAILABLE', 'Cannot save quiz progress'));
     }

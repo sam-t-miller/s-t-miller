@@ -5,6 +5,8 @@
   import { decodeQuestion, gradeDailyStep, isLocked, missedIndices, nextDailyStep, scoreOf,
     type DailySession, type DailyStep, type Feedback, type MapDraft } from './daily-session';
   import { recordRecentAnswer } from './answer-history';
+  import { isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
+  import { readFlags as refreshFlags } from './flag-storage';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
   import HomeLink from '../shared/HomeLink.svelte';
@@ -104,7 +106,7 @@
 
   function activityEntry(quiz: DailyActivity['quiz'], credits: number, part: string): DailyActivity[] {
     if (!credits || !session || phase !== 'first') return [];
-    return [{ id: `${session.attemptId}:${current}:${part}`, date: localDate(), quiz, credits, dailyComplete: false }];
+    return [{ id: `${session.attemptId}:${current}:${part}`, date: localDate(), quiz, credits, dailyComplete: false, at: Date.now() }];
   }
 
   function gradeDaily(draft: DailyStep, correct: boolean, quiz: DailyActivity['quiz'], credits: DailyActivity[]) {
@@ -112,7 +114,7 @@
     const effects = [...credits];
     if (phase === 'first' && current + 1 === dailyLength) {
       effects.push({
-        id: `${session.attemptId}:${current}:complete`, date: session.day, quiz, credits: 0, dailyComplete: true,
+        id: `${session.attemptId}:${current}:complete`, date: session.day, quiz, credits: 0, dailyComplete: true, at: Date.now(),
       });
     }
     const graded = gradeDailyStep(session, draft, correct, effects);
@@ -158,7 +160,13 @@
     if (first) progress.record(finderId(target), correct);
   }
 
-  onMount(() => { if (session) void focusDailyPrompt(true); });
+  onMount(() => {
+    const unsubscribe = subscribeToQuizProgress(() => {
+      if (isQuizOwner()) flagged = refreshFlags();
+    });
+    if (session) void focusDailyPrompt(true);
+    return unsubscribe;
+  });
 
   function restart() {
     if (session) return replayDaily?.();

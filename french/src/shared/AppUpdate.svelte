@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { activateOfflineApp, monitorDeployment, prepareOfflineApp, readDeployment } from '../../home/deployment-update.js';
 
-  let { safeToReload = false }: { safeToReload?: boolean } = $props();
+  let { safeToReload = false, showControls = true }: { safeToReload?: boolean; showControls?: boolean } = $props();
   let monitor: ReturnType<typeof monitorDeployment> | undefined;
   let ready = $state(false);
   let busy = $state(false);
@@ -84,7 +84,7 @@
   }
 </script>
 
-{#if ready}
+{#if ready && showControls}
   <footer class="app-update">
     <button type="button" onclick={refresh} aria-disabled={busy}>Refresh app</button>
     <span aria-live="polite" aria-atomic="true">

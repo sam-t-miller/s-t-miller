@@ -5,8 +5,9 @@
 Choose **Languages → Māori** to study two themed chapters of 100 words each.
 Groups unlock in order after perfect English-to-Māori and Māori-to-English
 rounds. Each chapter ends with a full 100-word assessment in both directions.
-Progress is saved separately in this browser. Answers are typed, and macrons
-are required. A row of accessible vowel buttons can insert ā, ē, ī, ō and ū.
+Progress stays in this browser unless the owner signs in to sync. Answers are
+typed, and macrons are required. A row of accessible vowel buttons can insert
+ā, ē, ī, ō and ū.
 
 Course vocabulary is bundled in `src/quiz/maori-course.ts`, with Te Aka Māori
 Dictionary used to check word forms and senses. The separate course grader
@@ -24,19 +25,30 @@ The quiz downloads its pages, question data, maps, illustrations, fonts, and
 flags after the first online visit. The home page shows when the download is
 ready. Once it is ready, all quiz types can be opened and played without a
 connection, including after closing and reopening the browser. The first
-download needs to finish while online.
+download needs to finish while online. Visitors stay on local progress storage.
 You can also add the quiz to your phone's home screen from the browser menu.
 
-Answers, question history, lesson unlocks, revision flags, and the activity
-calendar are saved locally in the browser. They continue to update offline.
+The quiz checks for an existing owner session through Cloudflare Access when
+it opens. The owner's progress comes from the private quiz-progress API,
+including when the backend has no records. Guest progress stays in the
+browser and is never imported. IndexedDB caches the owner's progress and
+queues new changes during an offline session. This includes correct-answer
+activity, practice history, recent answers, Māori lesson passes, revision flags
+and removals, and completed Daily Quiz scores. Streaks, badges, practice weights
+and lesson availability are derived from the merged changes. Guests keep using
+the existing local storage. Unfinished rounds, typed responses, generated
+question sets, retry state and question order stay on the device.
+
 New quiz files download in the background on a later online visit. An
 incomplete download leaves the last complete offline version available.
 
 Choose **Daily quiz** for 30 shuffled questions with at least two from each
 category, including previously mastered questions. A new quiz opens at midnight
-New Zealand time. Your questions and progress save automatically in this browser,
-including offline. Open Daily quiz again to resume the same question. If you
-started yesterday's quiz, the menu also offers a way to resume it.
+New Zealand time. Your questions and unfinished progress save automatically in
+this browser, including offline. Open Daily quiz again to resume the same
+question. A fresh device restores completed scores but not an unfinished round.
+If you started yesterday's quiz, the menu also offers a way to resume it on the
+original device.
 
 After the first pass, you can retry each missed question once or skip to the
 results. The results show your first-pass score and your score with retries,

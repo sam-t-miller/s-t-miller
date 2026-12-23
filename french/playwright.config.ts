@@ -28,7 +28,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testMatch: ['**/quiz-activity.ui.ts', '**/daily-quiz.ui.ts', '**/launcher-refresh.ui.ts'],
+      testMatch: ['**/quiz-activity.ui.ts', '**/daily-quiz.ui.ts', '**/quiz-sync.ui.ts', '**/launcher-refresh.ui.ts'],
       use: { browserName: 'webkit' },
     },
   ],
