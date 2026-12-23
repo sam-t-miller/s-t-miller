@@ -31,10 +31,13 @@
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
   import { readFlags, toggleFlag } from './flag-storage';
+  import { getQuizProgress, isSyncEnrolled, subscribeToQuizProgress } from './sync/store';
+  import { recordQuizProgressChange } from './sync/store';
+  import SyncStatus from './SyncStatus.svelte';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
   import RevisionQuizSheet from './RevisionQuizSheet.svelte';
   import { dailyDate, dailyDateLabel, nextDailyMidnight, previousDate } from './daily-date';
-  import { createDailySession, missedIndices, type DailySession } from './daily-session';
+  import { createDailySession, missedIndices, scoreOf, type DailySession } from './daily-session';
   import { handOffDailyActivity, isDailyStorageKey, readDailySession, refreshSavedDailySessions,
     requestDailyLock, writeDailySession, type SavedDailySession } from './daily-session-storage';
   import { readMaoriProgress } from './maori-course';
@@ -50,6 +53,7 @@
   let nzToday = $state(dailyDate());
   const yesterday = $derived(previousDate(nzToday));
   let activityUnavailable = $state(false);
+  let dailyResults = $state(getQuizProgress().dailyResults);
   const dailyComplete = $derived(Boolean(activity.get(nzToday)?.dailyComplete));
   let todaySave = $state.raw<SavedDailySession>({ status: 'missing' });
   let yesterdaySave = $state.raw<SavedDailySession>({ status: 'missing' });
@@ -128,6 +132,29 @@
     void tick().then(() => document.querySelector<HTMLButtonElement>('.daily-button')?.focus());
   }
 
+  function recoverFinishedDailyResults() {
+    if (!isSyncEnrolled()) return;
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!isDailyStorageKey(key)) continue;
+        const day = key.slice('quiz.daily.'.length);
+        const saved = readDailySession(day);
+        if (saved.status !== 'saved' || saved.session.phase !== 'finished') continue;
+        const session = saved.session;
+        recordQuizProgressChange({
+          id: `daily-result-${session.attemptId}`,
+          kind: 'dailyResult',
+          at: session.resultAt ?? 0,
+          day: session.day,
+          attemptId: session.attemptId,
+          first: scoreOf(session.firstResults),
+          final: scoreOf(session.firstResults) + scoreOf(session.retryResults),
+          total: dailyLength,
+        });
+      }
+    } catch { /* Keep local sessions available when browser storage is restricted. */ }
+  }
+
   function commitDaily(next: DailySession) {
     if (!dailyAvailable || next.day !== dailyDay) return false;
     const current = readDailySession(next.day);
@@ -138,8 +165,24 @@
       dailyIssue = 'busy';
       return false;
     }
-    const changed = { ...next, revision: next.revision + 1 };
+    const changed = {
+      ...next,
+      revision: next.revision + 1,
+      ...(next.phase === 'finished' ? { resultAt: next.resultAt ?? Date.now() } : {}),
+    };
     dailySaved = writeDailySession(changed);
+    if (isSyncEnrolled() && changed.phase === 'finished') {
+      recordQuizProgressChange({
+        id: `daily-result-${changed.attemptId}`,
+        kind: 'dailyResult',
+        at: changed.resultAt ?? 0,
+        day: changed.day,
+        attemptId: changed.attemptId,
+        first: scoreOf(changed.firstResults),
+        final: scoreOf(changed.firstResults) + scoreOf(changed.retryResults),
+        total: dailyLength,
+      });
+    }
     if (dailySaved) {
       savedRevision = changed.revision;
       savedAttemptId = changed.attemptId;
@@ -222,6 +265,15 @@
     }
 
     const unsubscribe = subscribeToActivity(refreshWhenVisible);
+    const unsubscribeProgress = subscribeToQuizProgress(() => {
+      if (isSyncEnrolled()) {
+        flagged = readFlags();
+        activity = getQuizProgress().activityDays;
+        dailyResults = getQuizProgress().dailyResults;
+        refreshWhenVisible();
+      }
+    });
+    recoverFinishedDailyResults();
     window.addEventListener('focus', resume);
     window.addEventListener('pageshow', resume);
     window.addEventListener('pagehide', releaseDailyLock);
@@ -233,6 +285,7 @@
       visible.abort();
       clearTimeout(midnight);
       unsubscribe();
+      unsubscribeProgress();
       releaseDailyLock();
       window.removeEventListener('focus', resume);
       window.removeEventListener('pageshow', resume);
@@ -599,10 +652,16 @@
           <QuizActivity days={activity} {today} {nzToday} unavailable={activityUnavailable} />
         </div>
         <OfflineStatus />
+        <SyncStatus />
         <button class="quiz-button daily-button" type="button" onclick={() => openDaily()}>
           Daily quiz
           <span class:daily-stamp={dailyStatus(todaySave) === 'Complete'}>{dailyStatus(todaySave)}</span>
         </button>
+        {#if todaySave.status === 'missing' && dailyResults.get(nzToday)}
+          {@const result = dailyResults.get(nzToday)!}
+          <p class="daily-date">Completed elsewhere · first pass {result.first}/{result.total}, with retries {result.final}/{result.total}</p>
+          <button class="daily-again" type="button" onclick={() => openDaily()}>Play again here</button>
+        {/if}
         <p class="daily-date">{dailyDateLabel(nzToday)} NZ time</p>
         {#if yesterdaySave.status === 'saved' && yesterdaySave.session.phase !== 'finished'}
           <button class="quiz-button daily-button" type="button" onclick={() => openDaily(yesterday)}>
@@ -855,6 +914,7 @@
   }
   .daily-button span { font-size: .85rem; font-weight: 500; }
   .daily-date { margin: .35rem 0; font-size: .85rem; color: #52665c; }
+  .daily-again { border: 0; padding: .2rem 0; background: transparent; color: #1d6250; font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
   .daily-message { position: relative; z-index: 4; width: min(100% - 2rem, 46rem); margin: 1rem auto; }
   aside.daily-message { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
   .quiz-breadcrumb { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }

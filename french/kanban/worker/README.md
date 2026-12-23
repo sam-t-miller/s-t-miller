@@ -188,6 +188,34 @@ view. Done history is loaded only when requested, ten records at a time, through
 `updated_at` first, with ticket ID as a stable tie-breaker. The board starts
 with the `first` cursor and advances from the last ticket returned.
 
+### Owner quiz progress API
+
+The quiz uses the same Cloudflare Access identity as the owner board. Only the
+configured owner can use `/kanban/api/quiz-progress`; agent Bearer tokens do
+not grant access. The Worker stores quiz changes in the separate SQLite Durable
+Object instance `personal-quiz-progress`, leaving `kanban-board` ticket data
+untouched.
+
+`GET /kanban/api/quiz-progress/connect?mode=import` and `?mode=restore` return
+a fixed same-origin redirect to `/quiz/?connect=import` or `/quiz/?connect=restore`.
+The quiz then makes an authenticated read to confirm Access before it enrolls
+the browser. Import sends the current browser's local progress; restore only
+downloads progress already on the server.
+
+`POST /kanban/api/quiz-progress` accepts a version 1 batch of 1–50 changes.
+The Worker validates each tagged change, identifier, date and field, then
+stores the entire batch transactionally. A repeated ID with identical content
+is acknowledged again; the same ID with different content returns `409`.
+Bodies are limited to 64 KiB and changes to 2 KiB. All responses set
+`Cache-Control: no-store`.
+
+`GET /kanban/api/quiz-progress?after={sequence}` returns the next 100 changes
+in ascending sequence order and a `more` flag. The cursor is exclusive; a new
+browser starts with `after=0`. Changes cover correct-answer credit, Daily
+completion and finished scores, practice and recent answers, Māori passes,
+revision flag changes, and legacy import baselines. Incomplete rounds,
+responses and generated question sets remain in the browser.
+
 Save one line in a private file outside this repository, with
 `Authorization: Bearer <token>` using the owner-issued token. Set
 `KANBAN_AGENT_HEADER_FILE` to its path. Reuse the request key when retrying a

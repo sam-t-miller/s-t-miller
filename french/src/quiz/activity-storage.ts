@@ -1,7 +1,9 @@
 import { correctCount, dailyGoal, emptyCounts, localDate, type ActivityDay, type AnswerSource, type QuizId } from './activity';
+import { getQuizProgress, isSyncEnrolled, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
 
 const storeName = 'days';
 const pendingPrefix = 'quiz-activity:pending:';
+const syncedDailyReceiptsKey = 'quiz.sync.daily-receipts.v1';
 let database: Promise<IDBDatabase> | undefined;
 let channel: BroadcastChannel | undefined;
 const listeners = new Set<() => void>();
@@ -9,6 +11,10 @@ const goalListeners = new Set<(quiz: QuizId) => void>();
 const submissions = new Set<string>();
 const pendingInMemory = new Map<string, Submission>();
 const writes = new Map<string, Promise<void>>();
+
+subscribeToQuizProgress(() => {
+  for (const listener of listeners) listener();
+});
 
 interface Submission {
   quiz: QuizId;
@@ -19,7 +25,7 @@ interface Submission {
   id?: string;
 }
 
-export type DailyActivity = Omit<Submission, 'source' | 'id'> & { id: string };
+export type DailyActivity = Omit<Submission, 'source' | 'id'> & { id: string; at?: number };
 
 interface StoredDay extends ActivityDay {
   applied?: string[];
@@ -167,6 +173,9 @@ function flush(key: string, entry: Submission, announce: boolean) {
 }
 
 export async function readActivity(signal: AbortSignal) {
+  if (isSyncEnrolled()) {
+    return { days: getQuizProgress().activityDays, unavailable: false };
+  }
   try {
     const db = await openDatabase();
     if (signal.aborted) return;
@@ -204,11 +213,54 @@ export async function readActivity(signal: AbortSignal) {
 
 export function saveQuizSubmission(entry: Omit<Submission, 'date'>) {
   if (!entry.credits && !entry.dailyComplete) return;
+  if (isSyncEnrolled()) {
+    const date = localDate();
+    const id = crypto.randomUUID();
+    if (entry.credits) recordQuizProgressChange({
+      id: `${id}:credit`, kind: 'credit', at: Date.now(), date, quiz: entry.quiz, source: entry.source,
+    });
+    if (entry.dailyComplete) recordQuizProgressChange({
+      id: `${id}:complete`, kind: 'dailyComplete', at: Date.now(), day: date,
+    });
+    return;
+  }
   enqueueSubmission({ ...entry, date: localDate() });
 }
 
 export function saveDailyActivity(entry: DailyActivity) {
+  if (isSyncEnrolled()) {
+    const receipts = readSyncedDailyReceipts();
+    if (receipts.has(entry.id)) return true;
+    const at = entry.at ?? 0;
+    let durable = true;
+    if (entry.credits) durable = recordQuizProgressChange({
+      id: `${entry.id}:credit`, kind: 'credit', at, date: entry.date, quiz: entry.quiz, source: 'daily',
+    }) && durable;
+    if (entry.dailyComplete) durable = recordQuizProgressChange({
+      id: `${entry.id}:complete`, kind: 'dailyComplete', at, day: entry.date,
+    }) && durable;
+    if (durable) {
+      receipts.add(entry.id);
+      try { localStorage.setItem(syncedDailyReceiptsKey, JSON.stringify([...receipts])); }
+      catch { return false; }
+    }
+    return durable;
+  }
   return enqueueSubmission({ ...entry, source: 'daily' });
+}
+
+export function saveSyncedDailyReceipts(ids: readonly string[]) {
+  try {
+    localStorage.setItem(syncedDailyReceiptsKey, JSON.stringify([...new Set(ids)]));
+    return true;
+  } catch { return false; }
+}
+
+function readSyncedDailyReceipts() {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(syncedDailyReceiptsKey) ?? '[]');
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+  } catch { return new Set<string>(); }
 }
 
 function enqueueSubmission(submission: Submission) {

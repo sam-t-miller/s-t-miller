@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import AppUpdate from '../shared/AppUpdate.svelte';
   import { submitQuizAnswer } from './quiz-submission';
   import { recordRecentAnswer } from './answer-history';
@@ -9,6 +10,8 @@
     maoriStorageKey, passedMaoriDirection, readMaoriProgress,
     type MaoriDirection, type MaoriGroup, type MaoriProgress, type MaoriWord,
   } from './maori-course';
+  import { getQuizProgress, isSyncEnrolled, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
+  import SyncStatus from './SyncStatus.svelte';
 
   const translations = new Intl.ListFormat('en', { type: 'disjunction' });
   type Session = { title: string; groupId: string; direction: MaoriDirection; words: MaoriWord[]; index: number; score: number; answered: boolean; correct?: boolean; response: string };
@@ -20,6 +23,10 @@
   let session = $state<Session>();
   let input = $state<HTMLInputElement>();
   let failed = $state(false);
+
+  onMount(() => subscribeToQuizProgress(() => {
+    if (isSyncEnrolled()) saved = { version: 1, passed: getQuizProgress().maoriPasses };
+  }));
 
   function persist() {
     try { localStorage.setItem(maoriStorageKey, JSON.stringify(saved)); }
@@ -45,7 +52,13 @@
     if (session.answered) {
       if (session.index + 1 === session.words.length) {
         const won = session.score === session.words.length;
-        if (won) { saved = { ...saved, passed: { ...saved.passed, [`${session.groupId}:${session.direction}`]: true } }; persist(); }
+        if (won) {
+          saved = { ...saved, passed: { ...saved.passed, [`${session.groupId}:${session.direction}`]: true } };
+          persist();
+          if (isSyncEnrolled()) recordQuizProgressChange({
+            id: crypto.randomUUID(), kind: 'pass', at: Date.now(), scope: session.groupId, direction: session.direction,
+          });
+        }
         failed = !won;
         session = undefined;
         return;
@@ -56,7 +69,7 @@
     }
     const current = session.words[session.index];
     const correct = gradeMaoriAnswer(current, session.direction, session.response);
-    recordRecentAnswer(maoriQuestionId(current, session.direction), correct);
+    recordRecentAnswer(maoriQuestionId(current, session.direction), correct, Date.now(), true);
     submitQuizAnswer('direct', ['maori', correct]);
     session = { ...session, answered: true, correct, score: session.score + Number(correct) };
   }
@@ -149,6 +162,7 @@
       <div class="actions">{#each ['mi-en','en-mi'] as direction}{@const d = direction as MaoriDirection}<button disabled={!groupsPassed} class:passed={passed(`${chapter.id}:final`,d)} onclick={() => startFinal(chapterIndex,d)}>{label(d)} {passed(`${chapter.id}:final`,d) ? '✓' : ''}</button>{/each}</div>
     </article>
   {:else}
+    <SyncStatus />
     <p class="eyebrow">Typed answers · macrons count</p><h1>Choose a chapter</h1>
     {#if storageWarning}<p class="notice">Progress could not be saved. You can keep learning during this visit.</p>{/if}
     {#each maoriChapters as chapter, index (chapter.id)}
@@ -163,5 +177,5 @@
 <style>
   .translation { display: block; margin-top: .3rem; }
   .context { display: block; color: #536c60; }
-  :global(body){margin:0;background:#f6f5ef;color:#173c33;font:1rem/1.55 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:auto;padding:2rem 0 4rem}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem}.crumb{color:inherit;text-decoration:none;font-weight:650}.crumb span{padding:0 .4rem;color:#829187}h1{font:500 clamp(2rem,7vw,3rem)/1.1 Georgia,serif;letter-spacing:-.035em;margin:.4rem 0 1.5rem}h2{font:500 1.55rem/1.2 Georgia,serif;margin:.2rem 0 .5rem}.eyebrow,.count{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:#536c60;font-weight:700}.group,article{background:#fffefa;border-radius:1rem;padding:1.25rem;margin:1rem 0;box-shadow:0 1px 3px #173c3312}.group p:not(.eyebrow){margin:.4rem 0}.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}button,input{font:inherit;border:1px solid #869c92;border-radius:.65rem;padding:.75rem 1rem;color:inherit;background:#fff}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}.actions button{flex:1;min-width:11rem}.passed{background:#e4eee5}.primary{width:100%;margin-top:1rem;background:#173c33;color:#fff;border:0;font-weight:700}.chapter{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin:.7rem 0;background:#fffefa}.chapter span:first-child{display:grid}.chapter small{color:#536c60}.back{border:0;background:transparent;padding:.5rem 0;color:#245f51}.final{border:2px solid #c39354}label{display:block;font-weight:650;margin:.5rem 0}input{box-sizing:border-box;width:100%;font-size:1.1rem}.macrons{display:flex;gap:.35rem;margin-top:.6rem}.macrons button{min-width:2.8rem;padding:.45rem}.word-list{padding-left:1.2rem;max-height:16rem;overflow:auto}.word-list li{display:flex;justify-content:space-between;gap:1rem;padding:.25rem 0}.good{color:#205b3d}.bad,.notice{color:#8c352d}.notice{padding:.8rem;background:#f8e9e4;border-radius:.6rem}@media(min-width:40rem){.group{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1rem}.actions{margin:0}}
+  :global(body){margin:0;background:#f6f5ef;color:#173c33;font:1rem/1.55 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:auto;padding:2rem 0 4rem}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem}.crumb{color:inherit;text-decoration:none;font-weight:650}.crumb span{padding:0 .4rem;color:#829187}h1{font:500 clamp(2rem,7vw,3rem)/1.1 Georgia,serif;letter-spacing:-.035em;margin:.4rem 0 1.5rem}h2{font:500 1.55rem/1.2 Georgia,serif;margin:.2rem 0 .5rem}.eyebrow,.count{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:#536c60;font-weight:700}.group,article{background:#fffefa;border-radius:1rem;padding:1.25rem;margin:1rem 0;box-shadow:0 1px 3px #173c3312}.group p:not(.eyebrow){margin:.4rem 0}.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}button,input{font:inherit;border:1px solid #869c92;border-radius:.65rem;padding:.75rem 1rem;color:inherit;background:#fff}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}.actions button{flex:1;min-width:11rem}.passed{background:#e4eee5}.primary{width:100%;margin-top:1rem;background:#173c33;color:#fff;border:0;font-weight:700}.chapter{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin:.7rem 0;background:#fffefa}.chapter span:first-child{display:grid}.chapter small{color:#536c60}.back{border:0;background:transparent;padding:.5rem 0;color:#245f51}.final{border:2px solid #c39354}input{box-sizing:border-box;width:100%;font-size:1.1rem}.macrons{display:flex;gap:.35rem;margin-top:.6rem}.macrons button{min-width:2.8rem;padding:.45rem}.word-list{padding-left:1.2rem;max-height:16rem;overflow:auto}.word-list li{display:flex;justify-content:space-between;gap:1rem;padding:.25rem 0}.good{color:#205b3d}.bad,.notice{color:#8c352d}.notice{padding:.8rem;background:#f8e9e4;border-radius:.6rem}@media(min-width:40rem){.group{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1rem}.actions{margin:0}}
 </style>

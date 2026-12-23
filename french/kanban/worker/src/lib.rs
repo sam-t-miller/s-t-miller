@@ -8,6 +8,7 @@ use worker::*;
 mod agent;
 mod blogs;
 mod owner;
+mod quiz_progress;
 
 const IN_PROGRESS_LIMIT: i64 = 5;
 
@@ -37,7 +38,7 @@ fn api_error(status: u16, code: &str, message: &str) -> Result<Response> {
 
 #[event(fetch)]
 pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
-    let request_path = req.path();
+    let request_path = req.path().split('?').next().unwrap_or_default().to_string();
     let preview = env.var("KANBAN_PREVIEW").is_ok_and(|value| value.to_string() == "1");
     if let Some(path) = request_path.strip_prefix("/kanban/agent-api/") {
         return agent::route(req, &env, path, preview).await;
@@ -66,7 +67,8 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         }
     }
     let blogs_route = blogs::is_route(&request_path);
-    if owner_route || blogs_route {
+    let quiz_progress_route = quiz_progress::is_route(&request_path);
+    if owner_route || blogs_route || quiz_progress_route {
         let admin = if let Some(email) = preview_email {
             env.var("KANBAN_AGENT_ADMIN_EMAIL").is_ok_and(|admin| {
                 email.eq_ignore_ascii_case(admin.to_string().trim())
@@ -74,8 +76,8 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         } else {
             owner::is_admin(&env, &ctx).await?
         };
-        if !admin && blogs_route {
-            return api_error(403, "owner_required", "Only the owner can access this reader.");
+        if !admin && (blogs_route || quiz_progress_route) {
+            return api_error(403, "owner_required", "Only the owner can access this feature.");
         }
         if !admin {
             return api_error(403, "agent_admin_required", "Only the configured Kanban administrator can manage agent tokens and claims.");
@@ -83,6 +85,9 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
     }
     if blogs_route {
         return blogs::route(req, &env).await;
+    }
+    if quiz_progress_route {
+        return quiz_progress::route(req, &env).await;
     }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.
@@ -235,9 +240,12 @@ impl DurableObject for Board {
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
-        let path = req.path();
+        let path = req.path().split('?').next().unwrap_or_default().to_string();
         if blogs::is_route(&path) {
             return self.blogs_request(&mut req).await;
+        }
+        if path == "/quiz-progress" || path == "/quiz-progress/connect" {
+            return self.quiz_progress_request(&mut req).await;
         }
         self.migrate()?;
         if let Some(path) = path.strip_prefix("/agent/") {
