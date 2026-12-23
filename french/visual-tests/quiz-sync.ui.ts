@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { worldFlagQuestions } from '../src/quiz/questions';
 import { createDailySession } from '../src/quiz/daily-session';
 import { expectTodaySourceSummary } from './activity-helpers';
@@ -69,8 +69,8 @@ function sharedBackend() {
     });
   }
 
-  async function attach(context: BrowserContext) {
-    await context.route('**/kanban/api/quiz-progress**', handle);
+  async function attach(page: Page) {
+    await page.route('**/kanban/api/quiz-progress**', handle);
   }
 
   function seed(changes: Change[]) {
@@ -137,8 +137,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   test.setTimeout(60_000);
   const backend = sharedBackend();
   const sourceContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(sourceContext);
   const source = await sourceContext.newPage();
+  await backend.attach(source);
   await source.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await source.addInitScript(() => { Math.random = () => 0; });
   await source.goto('./');
@@ -152,8 +152,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   await sourceContext.close();
 
   const restoreContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(restoreContext);
   const restore = await restoreContext.newPage();
+  await backend.attach(restore);
   await restore.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await restore.addInitScript(() => { Math.random = () => 0; });
   await restore.goto('./');
@@ -193,8 +193,8 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   const requestsBeforeGuest = backend.requestCount;
   const rowsBeforeGuest = backend.rows.length;
   const guestContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(guestContext);
   const guest = await guestContext.newPage();
+  await backend.attach(guest);
   await guest.goto('./');
   expect(backend.requestCount).toBe(requestsBeforeGuest);
   await guest.getByRole('button', { name: 'Flags', exact: true }).click();
@@ -208,8 +208,8 @@ test('retries an upload after its response is lost without duplicating the chang
   const backend = sharedBackend();
   backend.loseNextPostResponse();
   const context = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(context);
   const page = await context.newPage();
+  await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   await page.evaluate(questionId => localStorage.setItem('quiz.flags.v1', JSON.stringify([questionId])), worldFlagQuestions[0]!.id);
@@ -231,8 +231,8 @@ test('restores 10,000 changes in bounded pages', async ({ browser }, testInfo) =
     source: 'direct',
   })));
   const context = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  await backend.attach(context);
   const page = await context.newPage();
+  await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await page.goto('./');
   const startedAt = Date.now();
