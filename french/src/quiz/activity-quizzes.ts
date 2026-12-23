@@ -13,18 +13,18 @@ type QuizMetadata = {
   label: string;
   art: string;
   color: string;
-} & ({ group: string; href: string; tile: string; edge?: string } | { group?: never; href?: never; tile?: never; edge?: never });
+} & ({ group: string; href: string; tile: string } | { group?: never; href?: never; tile?: never });
 
 export const activityQuizzes = {
   'world-flags': { scoring: 'answer', label: 'Flags', art: flags, color: '#f6dfd2' },
   'world-countries': { scoring: 'answer', label: 'Guess the country', art: map, color: '#e2eadb' },
   'world-capitals': { scoring: 'answer', label: 'Capitals', art: capitals, color: '#eee8c8' },
   'new-zealand': { scoring: 'answer', label: 'New Zealand', art: newZealand, color: '#dbe9ef' },
-  'country-finder': { scoring: 'target', label: 'Country finder', art: countries, group: 'geography', href: '/quiz/countries.html', tile: 'tile-country-finder', edge: '#789995', color: '#dcebea' },
-  population: { scoring: 'ranking', label: 'Population', art: population, group: 'geography', href: '/quiz/population.html', tile: 'tile-population', edge: '#bb945a', color: '#fae9c9' },
+  'country-finder': { scoring: 'target', label: 'Country finder', art: countries, group: 'geography', href: '/quiz/countries.html', tile: 'tile-country-finder', color: '#dcebea' },
+  population: { scoring: 'ranking', label: 'Population', art: population, group: 'geography', href: '/quiz/population.html', tile: 'tile-population', color: '#fae9c9' },
   presidents: { scoring: 'answer', label: 'Presidents', art: presidents, color: '#dbe6f0' },
-  headlines: { scoring: 'answer', label: 'Headlines', art: newspaper, group: 'history', href: '/quiz/history.html', tile: 'tile-history-headlines', edge: '#9b8652', color: '#efe6cf' },
-  timeline: { scoring: 'ranking', label: 'Timeline', art: newspaper, group: 'history', href: '/quiz/timeline.html', tile: 'tile-history-timeline', edge: '#829071', color: '#e4e9d8' },
+  headlines: { scoring: 'answer', label: 'Headlines', art: newspaper, group: 'history', href: '/quiz/history.html', tile: 'tile-history-headlines', color: '#efe6cf' },
+  timeline: { scoring: 'ranking', label: 'Timeline', art: newspaper, group: 'history', href: '/quiz/timeline.html', tile: 'tile-history-timeline', color: '#e4e9d8' },
   maori: { scoring: 'answer', label: 'Māori', art: maori, group: 'languages', href: '/quiz/maori.html', tile: 'tile-maori', color: '#d6e9df' },
 } satisfies Record<string, QuizMetadata>;
 

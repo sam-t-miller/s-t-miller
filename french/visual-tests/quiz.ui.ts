@@ -59,7 +59,7 @@ for (const width of [320, 1280]) {
   });
 }
 
-test('quiz icons fill four equal squares with labels underneath on mobile and desktop', async ({ page }) => {
+test('quiz tiles share equal square frames and labels underneath on mobile and desktop', async ({ page }) => {
   await page.goto('./');
 
   const grid = page.locator('.quiz-tiles').first();
@@ -78,20 +78,43 @@ test('quiz icons fill four equal squares with labels underneath on mobile and de
     expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(4);
     const layout = await grid.locator('.quiz-tile').evaluateAll(tiles =>
       tiles.map(tile => {
+        const progress = tile.querySelector('.tile-progress')!;
+        const frame = progress.getBoundingClientRect();
         const art = tile.querySelector('.tile-art')!.getBoundingClientRect();
         const image = tile.querySelector('.tile-art img')!.getBoundingClientRect();
         const label = tile.querySelector('.tile-label')!.getBoundingClientRect();
+        const track = progress.querySelector<SVGRectElement>('.tile-ring-track');
+        const ring = track?.getBoundingClientRect();
+        const trackStyle = track && getComputedStyle(track);
         return {
+          frame: { width: Math.round(frame.width), height: Math.round(frame.height) },
           art: { width: Math.round(art.width), height: Math.round(art.height), bottom: art.bottom },
           image: { width: Math.round(image.width), height: Math.round(image.height) },
           labelTop: label.top,
+          untracked: progress.classList.contains('untracked'),
+          insets: [art.left - frame.left, art.top - frame.top, frame.right - art.right, frame.bottom - art.bottom],
+          ring: ring && trackStyle ? {
+            insets: [ring.left - frame.left, ring.top - frame.top, frame.right - ring.right, frame.bottom - ring.bottom],
+            width: parseFloat(trackStyle.strokeWidth),
+          } : null,
         };
       }),
     );
-    expect(layout.every(item => item.art.width === layout[0].art.width && item.art.height === layout[0].art.height)).toBe(true);
-    expect(layout.every(item => item.art.width === item.art.height)).toBe(true);
+    expect(layout.every(item => item.frame.width === layout[0].frame.width && item.frame.height === layout[0].frame.height)).toBe(true);
+    expect(layout.every(item => item.frame.width === item.frame.height)).toBe(true);
     expect(layout.every(item => item.image.width === item.art.width && item.image.height === item.art.height)).toBe(true);
     expect(layout.every(item => item.labelTop >= item.art.bottom)).toBe(true);
+    const random = layout.find(item => item.untracked)!;
+    const tracked = layout.filter(item => !item.untracked);
+    expect(random.insets).toEqual([0, 0, 0, 0]);
+    expect(random.ring).toBeNull();
+    const ringWidth = 0.75 * 96 / 25.4;
+    for (const tile of tracked) {
+      expect(tile.ring!.width).toBeCloseTo(ringWidth);
+      for (const inset of [...tile.insets, ...tile.ring!.insets]) {
+        expect(Math.abs(inset - ringWidth / 2)).toBeLessThan(0.05);
+      }
+    }
   }
 });
 

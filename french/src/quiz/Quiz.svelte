@@ -39,6 +39,11 @@
   import { readMaoriProgress } from './maori-course';
   import { dailyLength } from './random-questions';
 
+  const tileCornerRadius = 0.22;
+  const tilePerimeter = 4 * (1 - 2 * tileCornerRadius) + 2 * Math.PI * tileCornerRadius;
+  // The SVG rectangle starts at the first corner tangent. Move the fill start to the top center.
+  const tileRingOffset = -100 * (0.5 - tileCornerRadius) / tilePerimeter;
+
   let activity = $state.raw<ReadonlyMap<string, ActivityDay>>(new Map());
   let today = $state(localDate());
   let nzToday = $state(dailyDate());
@@ -482,6 +487,24 @@
   }
 </script>
 
+{#snippet tileArtwork(art: string, progress?: number)}
+  <span class="tile-progress" class:untracked={progress === undefined} class:goal-met={progress === dailyGoal}
+    style:--tile-corner={`${tileCornerRadius * 100}%`} aria-hidden="true">
+    <span class="tile-art"><img src={art} alt="" /></span>
+    {#if progress !== undefined}
+      {@const percent = 100 * progress / dailyGoal}
+      <svg class="tile-ring" focusable="false">
+        <rect class="tile-ring-track" width="100%" height="100%" rx={`${tileCornerRadius * 100}%`} />
+        {#if progress > 0}
+          <rect class="tile-ring-fill" width="100%" height="100%" rx={`${tileCornerRadius * 100}%`} pathLength="100"
+            stroke-dasharray={progress < dailyGoal ? `${percent} ${100 - percent}` : undefined}
+            stroke-dashoffset={tileRingOffset} />
+        {/if}
+      </svg>
+    {/if}
+  </span>
+{/snippet}
+
 <svelte:window onblur={cancelTilePress} onclickcapture={suppressReleaseClick}
   onpointerdowncapture={event => { if (event.isPrimary) suppressTileClick = false; }} />
 
@@ -591,9 +614,7 @@
             <ul class="quiz-tiles">
               <li>
                 <button class="quiz-tile tile-random" class:tile-highlighted={highlightedQuiz === `random:${group.id}`} type="button" {...quizTrigger(`random:${group.id}`)}>
-                  <span class="tile-progress untracked" aria-hidden="true">
-                    <span class="tile-art"><img src={randomPatch} alt="" /></span>
-                  </span>
+                  {@render tileArtwork(randomPatch)}
                   <span class="tile-label">Random</span>
                 </button>
               </li>
@@ -602,10 +623,7 @@
                 <li>
                   <button class={`quiz-tile tile-${category.id}`} class:tile-highlighted={highlightedQuiz === category.id}
                     aria-describedby={`daily-progress-${category.id}`} type="button" {...quizTrigger(category.id)}>
-                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
-                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
-                      <span class="tile-art"><img src={activityQuizzes[category.id].art} alt="" /></span>
-                    </span>
+                    {@render tileArtwork(activityQuizzes[category.id].art, progress)}
                     <StreakFlame {...currentStreak(activity, today, category.id)} badge />
                     <span class="tile-label">{activityQuizzes[category.id].label}</span>
                   </button>
@@ -616,12 +634,9 @@
                 {@const progress = dailyProgress(quiz.id)}
                 <li>
                   <a class={`quiz-tile ${quiz.tile}`} class:tile-highlighted={highlightedQuiz === quiz.id}
-                    style:--tile-bg={'edge' in quiz ? quiz.color : undefined} style:--tile-edge={'edge' in quiz ? quiz.edge : undefined}
+                    style:--tile-bg={quiz.color}
                     href={quiz.href} aria-describedby={`daily-progress-${quiz.id}`} {...quizTrigger(quiz.id, () => {})}>
-                    <span class="tile-progress" class:goal-met={progress >= dailyGoal}
-                      aria-hidden="true" style:--progress={`${progress / dailyGoal * 100}%`}>
-                      <span class="tile-art"><img src={quiz.art} alt="" /></span>
-                    </span>
+                    {@render tileArtwork(quiz.art, progress)}
                     <StreakFlame {...currentStreak(activity, today, quiz.id)} badge />
                     <span class="tile-label">{quiz.label}</span>
                   </a>
@@ -911,7 +926,6 @@
   }
   .quiz-tile {
     --tile-bg: #f1dfcd;
-    --tile-edge: #b7896e;
     position: relative;
     isolation: isolate;
     display: grid;
@@ -930,67 +944,46 @@
     cursor: pointer;
     transition: translate 160ms ease;
   }
-  .tile-random { --tile-bg: #eee3f4; --tile-edge: #9c82ad; }
-  .tile-world-flags { --tile-bg: #f6dfd2; --tile-edge: #be8970; }
-  .tile-world-countries { --tile-bg: #e2eadb; --tile-edge: #869b7b; }
-  .tile-world-capitals { --tile-bg: #eee8c8; --tile-edge: #aaa06a; }
-  .tile-new-zealand { --tile-bg: #dbe9ef; --tile-edge: #7797a6; }
-  .tile-presidents { --tile-bg: #dbe6f0; --tile-edge: #7797a6; }
-  .tile-art {
-    position: relative;
-    display: grid;
-    min-width: 0;
-    width: 100%;
-    aspect-ratio: 1;
-    place-items: center;
-    overflow: hidden;
-    border-radius: 22%;
-    outline: 1.5px solid var(--tile-edge);
-    outline-offset: -1.5px;
-    background: var(--tile-bg);
-    box-shadow: 0 3px 0 var(--tile-edge);
-  }
-  .tile-art img { width: 100%; height: 100%; object-fit: cover; }
+  .tile-random { --tile-bg: #eee3f4; }
+  .tile-world-flags { --tile-bg: #f6dfd2; }
+  .tile-world-countries { --tile-bg: #e2eadb; }
+  .tile-world-capitals { --tile-bg: #eee8c8; }
+  .tile-new-zealand { --tile-bg: #dbe9ef; }
+  .tile-presidents { --tile-bg: #dbe6f0; }
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
-    --progress-thickness: clamp(2px, .6vw, 4px);
+    --progress-thickness: .75mm;
+    --ring-inset: calc(var(--progress-thickness) / 2);
     position: relative;
-    display: grid;
-    box-sizing: border-box;
-    min-width: 0;
+    display: block;
     width: 100%;
     aspect-ratio: 1;
-    place-items: center;
-    justify-self: center;
   }
-  .tile-progress::before,
-  .tile-progress::after {
-    content: "";
+  .tile-progress.untracked { --progress-thickness: 0px; }
+  .tile-progress.goal-met { --progress-color: #237250; }
+  .tile-art {
     position: absolute;
-    border-radius: 25%;
-  }
-  .tile-progress::before {
-    inset: 6px;
-    background: conic-gradient(var(--progress-color) var(--progress), var(--progress-track) 0);
-  }
-  .tile-progress::after {
-    inset: calc(6px + var(--progress-thickness));
-    border-radius: 22%;
+    inset: var(--ring-inset);
+    overflow: hidden;
+    border-radius: var(--tile-corner);
     background: var(--tile-bg);
   }
-  .tile-progress.untracked::before,
-  .tile-progress.untracked::after { display: none; }
-  .tile-progress.goal-met { --progress-color: #237250; }
-  .tile-progress .tile-art {
-    position: relative;
-    z-index: 1;
-    width: calc(100% - 28px);
-    box-sizing: border-box;
-    border-radius: 21%;
-    outline: none;
-    box-shadow: 0 2px 0 var(--tile-edge), inset 0 0 0 2px #fffefa;
+  .tile-art img { width: 100%; height: 100%; object-fit: cover; }
+  .tile-ring {
+    position: absolute;
+    inset: var(--ring-inset);
+    width: calc(100% - var(--progress-thickness));
+    height: calc(100% - var(--progress-thickness));
+    overflow: visible;
+    pointer-events: none;
   }
+  .tile-ring rect {
+    fill: none;
+    stroke-width: var(--progress-thickness);
+  }
+  .tile-ring-track { stroke: var(--progress-track); }
+  .tile-ring-fill { stroke: var(--progress-color); }
   .sr-only {
     position: absolute;
     width: 1px;
@@ -1051,7 +1044,6 @@
   }
   @media (hover: hover) {
     .quiz-tile:hover { translate: 0 -3px; }
-    .quiz-tile:hover .tile-art { box-shadow: 0 6px 0 var(--tile-edge); }
     button.header-random:enabled:hover { background: #f1d292; }
   }
   @media (min-width: 44rem) {
