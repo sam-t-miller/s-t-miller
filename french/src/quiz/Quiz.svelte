@@ -31,9 +31,7 @@
   import PresidentialTermPicker from './history/PresidentialTermPicker.svelte';
   import type { PresidentialTermRange } from './history/president-questions';
   import { readFlags, toggleFlag } from './flag-storage';
-  import { getQuizProgress, isSyncEnrolled, subscribeToQuizProgress } from './sync/store';
-  import { recordQuizProgressChange } from './sync/store';
-  import SyncStatus from './SyncStatus.svelte';
+  import { getQuizProgress, isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
   import RevisionQuizSheet from './RevisionQuizSheet.svelte';
   import { dailyDate, dailyDateLabel, nextDailyMidnight, previousDate } from './daily-date';
@@ -70,8 +68,16 @@
 
   function updateDailyMenu(now = new Date()) {
     nzToday = dailyDate(now);
-    todaySave = readDailySession(nzToday);
-    yesterdaySave = readDailySession(yesterday);
+    todaySave = playableDailySave(readDailySession(nzToday));
+    yesterdaySave = playableDailySave(readDailySession(yesterday));
+  }
+
+  function playableDailySave(saved: SavedDailySession): SavedDailySession {
+    if (isQuizOwner() && saved.status === 'saved' && saved.session.phase === 'finished'
+      && getQuizProgress().dailyResults.get(saved.session.day)?.attemptId !== saved.session.attemptId) {
+      return { status: 'missing' };
+    }
+    return saved;
   }
 
   function releaseDailyLock() {
@@ -93,7 +99,7 @@
         return;
       }
       releaseDaily = release;
-      const saved = readDailySession(day);
+      const saved = playableDailySave(readDailySession(day));
       if (saved.status === 'invalid' && !reset) {
         dailyIssue = 'invalid';
         releaseDailyLock();
@@ -132,29 +138,6 @@
     void tick().then(() => document.querySelector<HTMLButtonElement>('.daily-button')?.focus());
   }
 
-  function recoverFinishedDailyResults() {
-    if (!isSyncEnrolled()) return;
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (!isDailyStorageKey(key)) continue;
-        const day = key.slice('quiz.daily.'.length);
-        const saved = readDailySession(day);
-        if (saved.status !== 'saved' || saved.session.phase !== 'finished') continue;
-        const session = saved.session;
-        recordQuizProgressChange({
-          id: `daily-result-${session.attemptId}`,
-          kind: 'dailyResult',
-          at: session.resultAt ?? 0,
-          day: session.day,
-          attemptId: session.attemptId,
-          first: scoreOf(session.firstResults),
-          final: scoreOf(session.firstResults) + scoreOf(session.retryResults),
-          total: dailyLength,
-        });
-      }
-    } catch { /* Keep local sessions available when browser storage is restricted. */ }
-  }
-
   function commitDaily(next: DailySession) {
     if (!dailyAvailable || next.day !== dailyDay) return false;
     const current = readDailySession(next.day);
@@ -170,8 +153,7 @@
       revision: next.revision + 1,
       ...(next.phase === 'finished' ? { resultAt: next.resultAt ?? Date.now() } : {}),
     };
-    dailySaved = writeDailySession(changed);
-    if (isSyncEnrolled() && changed.phase === 'finished') {
+    if (isQuizOwner() && changed.phase === 'finished') {
       recordQuizProgressChange({
         id: `daily-result-${changed.attemptId}`,
         kind: 'dailyResult',
@@ -183,6 +165,7 @@
         total: dailyLength,
       });
     }
+    dailySaved = writeDailySession(changed);
     if (dailySaved) {
       savedRevision = changed.revision;
       savedAttemptId = changed.attemptId;
@@ -266,14 +249,14 @@
 
     const unsubscribe = subscribeToActivity(refreshWhenVisible);
     const unsubscribeProgress = subscribeToQuizProgress(() => {
-      if (isSyncEnrolled()) {
+      if (isQuizOwner()) {
         flagged = readFlags();
         activity = getQuizProgress().activityDays;
         dailyResults = getQuizProgress().dailyResults;
+        updateDailyMenu();
         refreshWhenVisible();
       }
     });
-    recoverFinishedDailyResults();
     window.addEventListener('focus', resume);
     window.addEventListener('pageshow', resume);
     window.addEventListener('pagehide', releaseDailyLock);
@@ -652,7 +635,6 @@
           <QuizActivity days={activity} {today} {nzToday} unavailable={activityUnavailable} />
         </div>
         <OfflineStatus />
-        <SyncStatus />
         <button class="quiz-button daily-button" type="button" onclick={() => openDaily()}>
           Daily quiz
           <span class:daily-stamp={dailyStatus(todaySave) === 'Complete'}>{dailyStatus(todaySave)}</span>

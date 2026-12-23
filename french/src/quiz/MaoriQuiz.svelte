@@ -10,8 +10,7 @@
     maoriStorageKey, passedMaoriDirection, readMaoriProgress,
     type MaoriDirection, type MaoriGroup, type MaoriProgress, type MaoriWord,
   } from './maori-course';
-  import { getQuizProgress, isSyncEnrolled, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
-  import SyncStatus from './SyncStatus.svelte';
+  import { getQuizProgress, isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
 
   const translations = new Intl.ListFormat('en', { type: 'disjunction' });
   type Session = { title: string; groupId: string; direction: MaoriDirection; words: MaoriWord[]; index: number; score: number; answered: boolean; correct?: boolean; response: string };
@@ -25,7 +24,7 @@
   let failed = $state(false);
 
   onMount(() => subscribeToQuizProgress(() => {
-    if (isSyncEnrolled()) saved = { version: 1, passed: getQuizProgress().maoriPasses };
+    if (isQuizOwner()) saved = { version: 1, passed: getQuizProgress().maoriPasses };
   }));
 
   function persist() {
@@ -54,10 +53,11 @@
         const won = session.score === session.words.length;
         if (won) {
           saved = { ...saved, passed: { ...saved.passed, [`${session.groupId}:${session.direction}`]: true } };
-          persist();
-          if (isSyncEnrolled()) recordQuizProgressChange({
-            id: crypto.randomUUID(), kind: 'pass', at: Date.now(), scope: session.groupId, direction: session.direction,
-          });
+          if (isQuizOwner()) {
+            recordQuizProgressChange({
+              id: crypto.randomUUID(), kind: 'pass', at: Date.now(), scope: session.groupId, direction: session.direction,
+            });
+          } else persist();
         }
         failed = !won;
         session = undefined;
@@ -162,7 +162,6 @@
       <div class="actions">{#each ['mi-en','en-mi'] as direction}{@const d = direction as MaoriDirection}<button disabled={!groupsPassed} class:passed={passed(`${chapter.id}:final`,d)} onclick={() => startFinal(chapterIndex,d)}>{label(d)} {passed(`${chapter.id}:final`,d) ? '✓' : ''}</button>{/each}</div>
     </article>
   {:else}
-    <SyncStatus />
     <p class="eyebrow">Typed answers · macrons count</p><h1>Choose a chapter</h1>
     {#if storageWarning}<p class="notice">Progress could not be saved. You can keep learning during this visit.</p>{/if}
     {#each maoriChapters as chapter, index (chapter.id)}

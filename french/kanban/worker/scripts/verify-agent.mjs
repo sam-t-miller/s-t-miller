@@ -299,10 +299,13 @@ try {
   assert.equal((await requireStatus(413, quizProgressPath, ownerWrite('POST', {
     version: 1, changes: [{ ...quizChange, pad: 'x'.repeat(70_000) }],
   }))).error, 'body_too_large');
-  const connect = await runtime.dispatchFetch(origin + quizProgressPath + '/connect?mode=restore', { redirect: 'manual' });
-  const connectBody = await connect.text();
-  assert.equal(connect.status, 303, connectBody);
-  assert.equal(connect.headers.get('location'), '/quiz/?connect=restore');
+  const currentCursor = secondImportPage.rows.at(-1).seq;
+  assert.deepEqual(await requireStatus(200, quizProgressPath + `?after=${currentCursor}`), {
+    version: 1, rows: [], more: false,
+  });
+  assert.deepEqual(await requireStatus(200, quizProgressPath + `?after=${currentCursor + 1}`), {
+    version: 1, rows: [], more: false, reset: true,
+  });
 
   await runtime.dispose();
   runtime = localRuntime('board-member@example.com');

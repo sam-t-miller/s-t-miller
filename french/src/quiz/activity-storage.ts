@@ -1,5 +1,5 @@
 import { correctCount, dailyGoal, emptyCounts, localDate, type ActivityDay, type AnswerSource, type QuizId } from './activity';
-import { getQuizProgress, isSyncEnrolled, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
+import { getQuizProgress, isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
 
 const storeName = 'days';
 const pendingPrefix = 'quiz-activity:pending:';
@@ -173,7 +173,7 @@ function flush(key: string, entry: Submission, announce: boolean) {
 }
 
 export async function readActivity(signal: AbortSignal) {
-  if (isSyncEnrolled()) {
+  if (isQuizOwner()) {
     return { days: getQuizProgress().activityDays, unavailable: false };
   }
   try {
@@ -213,7 +213,7 @@ export async function readActivity(signal: AbortSignal) {
 
 export function saveQuizSubmission(entry: Omit<Submission, 'date'>) {
   if (!entry.credits && !entry.dailyComplete) return;
-  if (isSyncEnrolled()) {
+  if (isQuizOwner()) {
     const date = localDate();
     const id = crypto.randomUUID();
     if (entry.credits) recordQuizProgressChange({
@@ -228,7 +228,7 @@ export function saveQuizSubmission(entry: Omit<Submission, 'date'>) {
 }
 
 export function saveDailyActivity(entry: DailyActivity) {
-  if (isSyncEnrolled()) {
+  if (isQuizOwner()) {
     const receipts = readSyncedDailyReceipts();
     if (receipts.has(entry.id)) return true;
     const at = entry.at ?? 0;
@@ -247,13 +247,6 @@ export function saveDailyActivity(entry: DailyActivity) {
     return durable;
   }
   return enqueueSubmission({ ...entry, source: 'daily' });
-}
-
-export function saveSyncedDailyReceipts(ids: readonly string[]) {
-  try {
-    localStorage.setItem(syncedDailyReceiptsKey, JSON.stringify([...new Set(ids)]));
-    return true;
-  } catch { return false; }
 }
 
 function readSyncedDailyReceipts() {

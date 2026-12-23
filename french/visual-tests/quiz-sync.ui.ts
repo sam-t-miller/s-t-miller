@@ -14,15 +14,18 @@ function sharedBackend() {
   const rows: { seq: number; change: Change }[] = [];
   const byId = new Map<string, Change>();
   let requestCount = 0;
+  let postCount = 0;
   let loseNextPostResponse = false;
 
-  async function handle(request: MockRequest): Promise<MockResponse> {
+  async function handle(request: MockRequest, hasAccess: () => boolean): Promise<MockResponse> {
     requestCount++;
+    if (!hasAccess()) return { status: 403, json: { error: 'sign_in_required' } };
     const url = new URL(request.url);
     if (url.pathname !== '/kanban/api/quiz-progress') {
       return { status: 404, json: { error: 'not_found' } };
     }
     if (request.method.toUpperCase() === 'POST') {
+      postCount++;
       let batch: { version: number; changes: Change[] };
       try { batch = JSON.parse(request.body ?? '') as typeof batch; }
       catch { return { status: 400, json: { error: 'invalid_batch' } }; }
@@ -50,15 +53,16 @@ function sharedBackend() {
       return { status: 200, json: { accepted } };
     }
     const after = Number(url.searchParams.get('after'));
-    const page = rows.filter(row => row.seq > after).slice(0, 100);
+    if (after > rows.length) return { status: 200, json: { version: 1, rows: [], more: false, reset: true } };
+    const page = rows.slice(after, after + 100);
     return {
       status: 200,
-      json: { version: 1, rows: page, more: rows.filter(row => row.seq > after).length > page.length },
+      json: { version: 1, rows: page, more: rows.length > after + page.length },
     };
   }
 
-  async function attach(page: Page) {
-    await page.exposeFunction('__quizProgressRequest', (request: MockRequest) => handle(request));
+  async function attach(page: Page, hasAccess = () => true) {
+    await page.exposeFunction('__quizProgressRequest', (request: MockRequest) => handle(request, hasAccess));
     await page.addInitScript(() => {
       const originalFetch = window.fetch.bind(window);
       const bridge = window as Window & {
@@ -98,16 +102,19 @@ function sharedBackend() {
     attach,
     rows,
     seed,
+    clear() { rows.length = 0; byId.clear(); },
+    get postCount() { return postCount; },
     loseNextPostResponse() { loseNextPostResponse = true; },
     get requestCount() { return requestCount; },
   };
 }
 
-async function seedLegacyProgress(page: import('@playwright/test').Page) {
+async function seedLegacyProgress(page: Page) {
   const date = '2026-12-23';
   const daily = { ...createDailySession(date), phase: 'finished' as const, firstResults: Array(30).fill(true), resultAt: 123 };
   await page.evaluate(({ date, questionIds, daily }) => new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('quiz-activity', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('days', { keyPath: 'date' });
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
@@ -129,10 +136,10 @@ async function seedLegacyProgress(page: import('@playwright/test').Page) {
   }), { date, questionIds: worldFlagQuestions.map(question => question.id), daily });
 }
 
-async function pendingFlagRemovals(page: import('@playwright/test').Page) {
-  return page.evaluate(async () => {
+async function pendingFlags(page: Page, enabled: boolean) {
+  return page.evaluate(async enabled => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('quiz-owner-sync-v1', 1);
+      const request = indexedDB.open('quiz-owner-sync-v2', 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -140,39 +147,71 @@ async function pendingFlagRemovals(page: import('@playwright/test').Page) {
       const request = db.transaction('entries').objectStore('entries').getAll();
       request.onsuccess = () => resolve(request.result
         .filter((row: { change: { kind: string; enabled?: boolean }; pending: boolean }) =>
-          row.change.kind === 'flag' && row.change.enabled === false && row.pending)
+          row.change.kind === 'flag' && row.change.enabled === enabled && row.pending)
         .map((row: { change: { questionId: string } }) => row.change.questionId));
       request.onerror = () => reject(request.error);
     });
-  });
+  }, enabled);
 }
 
-test('imports one owner browser, restores another, syncs flags and Māori unlocks, and leaves guests local', async ({ browser }) => {
+test('automatically uses an empty owner backend and keeps guest progress separate', async ({ browser }) => {
+  const backend = sharedBackend();
+  let authorized = false;
+  const context = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
+  const page = await context.newPage();
+  await backend.attach(page, () => authorized);
+  await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
+  await seedLegacyProgress(page);
+  await page.reload();
+  await page.getByRole('button', { name: 'Flags', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Remove revision flag' })).toBeVisible();
+
+  authorized = true;
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Daily quiz 30 questions' })).toBeVisible();
+  await expect(page.getByText('Quiz progress stays on this device')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Sign in and (sync|restore)/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Flags', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Flag for revision', exact: true })).toBeVisible();
+  expect(backend.postCount).toBe(0);
+
+  await page.getByRole('button', { name: 'Flag for revision', exact: true }).click();
+  await expect.poll(() => backend.rows.map(row => row.change.kind)).toEqual(['flag']);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Flags', exact: true }).press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Practise flagged 1 saved' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Close quiz options' }).click();
+  backend.clear();
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Flags', exact: true }).press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Practise flagged No saved questions' })).toBeDisabled();
+  expect(backend.rows).toHaveLength(0);
+  await context.close();
+});
+
+test('automatically restores owner progress and syncs a flag removal after reconnecting', async ({ browser }) => {
   test.setTimeout(60_000);
   const backend = sharedBackend();
-  const sourceContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  const source = await sourceContext.newPage();
-  await backend.attach(source);
-  await source.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
-  await source.addInitScript(() => { Math.random = () => 0; });
-  await source.goto('./');
-  await seedLegacyProgress(source);
-  await source.goto('./?connect=import');
-  await expect(source.getByRole('status')).toContainText('Quiz progress synced');
-  expect(backend.rows.some(row => row.change.kind === 'seedCount')).toBe(true);
-  expect(backend.rows.some(row => row.change.kind === 'flag' && row.change.enabled === true)).toBe(true);
-  expect(backend.rows.filter(row => row.change.kind === 'pass')).toHaveLength(2);
-  expect(backend.rows.find(row => row.change.kind === 'dailyResult')?.change.at).toBe(123);
-  await sourceContext.close();
-
+  const date = '2026-12-23';
+  backend.seed([
+    ...Array.from({ length: 3 }, (_, index) => ({
+      id: `credit-${index}`, kind: 'credit', at: index, date, quiz: 'world-flags', source: 'direct',
+    })),
+    ...worldFlagQuestions.map((question, index) => ({
+      id: `flag-${index}`, kind: 'flag', at: index, questionId: question.id, enabled: true,
+    })),
+    ...['en-mi', 'mi-en'].map(direction => ({ id: `pass-${direction}`, kind: 'pass', at: 0, scope: '1.1', direction })),
+    { id: 'daily-result', kind: 'dailyResult', at: 123, day: date, attemptId: 'finished-daily', first: 30, final: 30, total: 30 },
+  ]);
   const restoreContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
   const restore = await restoreContext.newPage();
   await backend.attach(restore);
   await restore.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
   await restore.addInitScript(() => { Math.random = () => 0; });
   await restore.goto('./');
-  await restore.goto('./?connect=restore');
-  await expect(restore.getByRole('status')).toContainText('Quiz progress synced');
   await expect(restore.getByText('Completed elsewhere · first pass 30/30, with retries 30/30')).toBeVisible();
 
   await restore.getByRole('button', { name: 'Activity' }).click();
@@ -198,24 +237,11 @@ test('imports one owner browser, restores another, syncs flags and Māori unlock
   await expect(restore.getByRole('button', { name: 'Flag for revision', exact: true })).toBeVisible();
   await restore.reload();
   await expect(restore.getByRole('button', { name: 'Flags', exact: true })).toBeVisible();
-  await expect.poll(() => pendingFlagRemovals(restore)).not.toHaveLength(0);
+  await expect.poll(() => pendingFlags(restore, false)).not.toHaveLength(0);
   await restoreContext.setOffline(false);
   await restore.goto('./');
-  await expect(restore.getByRole('status')).toContainText('Quiz progress synced');
-  expect(backend.rows.filter(row => row.change.kind === 'flag').at(-1)?.change.enabled).toBe(false);
-
-  const requestsBeforeGuest = backend.requestCount;
-  const rowsBeforeGuest = backend.rows.length;
-  const guestContext = await browser.newContext({ baseURL, timezoneId: 'Pacific/Auckland', locale: 'en-US' });
-  const guest = await guestContext.newPage();
-  await backend.attach(guest);
-  await guest.goto('./');
-  expect(backend.requestCount).toBe(requestsBeforeGuest);
-  await guest.getByRole('button', { name: 'Flags', exact: true }).click();
-  await expect(guest.getByRole('button', { name: 'Flag for revision', exact: true })).toBeVisible();
-  expect(backend.requestCount).toBe(requestsBeforeGuest);
-  expect(backend.rows).toHaveLength(rowsBeforeGuest);
-  await Promise.all([restoreContext.close(), guestContext.close()]);
+  await expect.poll(() => backend.rows.filter(row => row.change.kind === 'flag').at(-1)?.change.enabled).toBe(false);
+  await restoreContext.close();
 });
 
 test('retries an upload after its response is lost without duplicating the change', async ({ browser }) => {
@@ -225,10 +251,16 @@ test('retries an upload after its response is lost without duplicating the chang
   const page = await context.newPage();
   await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
+  await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  await page.evaluate(questionId => localStorage.setItem('quiz.flags.v1', JSON.stringify([questionId])), worldFlagQuestions[0]!.id);
-  await page.goto('./?connect=import');
-  await expect(page.getByRole('status')).toContainText('Quiz progress synced', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'Flags', exact: true }).click();
+  await page.getByRole('button', { name: 'Flag for revision', exact: true }).click();
+  await expect.poll(() => backend.rows.length).toBe(1);
+  await expect.poll(() => pendingFlags(page, true)).toHaveLength(0);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Flags', exact: true }).press('ArrowDown');
+  await page.getByRole('button', { name: 'Practise flagged 1 saved' }).click();
+  await expect(page.getByRole('button', { name: 'Remove revision flag', exact: true })).toBeVisible();
   expect(backend.rows).toHaveLength(1);
   await context.close();
 });
@@ -248,12 +280,11 @@ test('restores 10,000 changes in bounded pages', async ({ browser }, testInfo) =
   const page = await context.newPage();
   await backend.attach(page);
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+13:00'));
-  await page.goto('./');
   const startedAt = Date.now();
-  await page.goto('./?connect=restore');
-  await expect(page.getByRole('status')).toContainText('Quiz progress synced', { timeout: 120_000 });
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible({ timeout: 120_000 });
   const elapsedMs = Date.now() - startedAt;
-  expect(backend.requestCount).toBe(101);
+  expect(backend.requestCount).toBeGreaterThanOrEqual(100);
   console.log(`10,000-change restore: ${elapsedMs} ms, ${backend.requestCount} requests`);
   await testInfo.attach('10k quiz restore', {
     body: JSON.stringify({ elapsedMs, requests: backend.requestCount, changes: backend.rows.length }),

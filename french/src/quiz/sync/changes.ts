@@ -21,6 +21,7 @@ export interface QuizProgressChangePage {
   version: 1;
   rows: { seq: number; change: QuizProgressChange }[];
   more: boolean;
+  reset?: true;
 }
 
 export interface QuizProgressChangeBatch {

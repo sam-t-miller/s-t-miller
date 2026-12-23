@@ -244,7 +244,7 @@ impl DurableObject for Board {
         if blogs::is_route(&path) {
             return self.blogs_request(&mut req).await;
         }
-        if path == "/quiz-progress" || path == "/quiz-progress/connect" {
+        if path == "/quiz-progress" {
             return self.quiz_progress_request(&mut req).await;
         }
         self.migrate()?;

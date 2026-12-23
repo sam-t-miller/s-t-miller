@@ -28,12 +28,11 @@ connection, including after closing and reopening the browser. The first
 download needs to finish while online. Visitors stay on local progress storage.
 You can also add the quiz to your phone's home screen from the browser menu.
 
-The owner can choose **Sign in and sync this browser** on the quiz home or
-Māori page. Cloudflare Access checks the existing owner sign-in before the
-browser imports its saved progress. **Sign in and restore saved progress**
-links a new browser without importing its local records. For a linked owner
-browser, quiz changes are saved to the private quiz-progress API and mirrored
-in IndexedDB so play and recovery work offline. This includes correct-answer
+The quiz checks for an existing owner session through Cloudflare Access when
+it opens. The owner's progress comes from the private quiz-progress API,
+including when the backend has no records. Guest progress stays in the
+browser and is never imported. IndexedDB caches the owner's progress and
+queues new changes during an offline session. This includes correct-answer
 activity, practice history, recent answers, Māori lesson passes, revision flags
 and removals, and completed Daily Quiz scores. Streaks, badges, practice weights
 and lesson availability are derived from the merged changes. Guests keep using

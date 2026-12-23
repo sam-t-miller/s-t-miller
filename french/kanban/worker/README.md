@@ -196,11 +196,10 @@ not grant access. The Worker stores quiz changes in the separate SQLite Durable
 Object instance `personal-quiz-progress`, leaving `kanban-board` ticket data
 untouched.
 
-`GET /kanban/api/quiz-progress/connect?mode=import` and `?mode=restore` return
-a fixed same-origin redirect to `/quiz/?connect=import` or `/quiz/?connect=restore`.
-The quiz then makes an authenticated read to confirm Access before it enrolls
-the browser. Import sends the current browser's local progress; restore only
-downloads progress already on the server.
+The quiz makes a same-origin read on startup using the browser's existing
+Cloudflare Access session. It accepts owner progress only after an authorized
+JSON response and keeps guest quiz data separate. Requests from the quiz do
+not follow Access redirects.
 
 `POST /kanban/api/quiz-progress` accepts a version 1 batch of 1–50 changes.
 The Worker validates each tagged change, identifier, date and field, then
@@ -210,8 +209,10 @@ Bodies are limited to 64 KiB and changes to 2 KiB. All responses set
 `Cache-Control: no-store`.
 
 `GET /kanban/api/quiz-progress?after={sequence}` returns the next 100 changes
-in ascending sequence order and a `more` flag. The cursor is exclusive; a new
-browser starts with `after=0`. Changes cover correct-answer credit, Daily
+in ascending sequence order and a `more` flag. A new browser starts with
+`after=0`. If the cursor is ahead of the backend, the response also sets
+`reset: true` so the browser discards its confirmed cache and reads from zero.
+Changes cover correct-answer credit, Daily
 completion and finished scores, practice and recent answers, Māori passes,
 revision flag changes, and legacy import baselines. Incomplete rounds,
 responses and generated question sets remain in the browser.

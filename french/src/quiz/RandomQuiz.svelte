@@ -5,7 +5,7 @@
   import { decodeQuestion, gradeDailyStep, isLocked, missedIndices, nextDailyStep, scoreOf,
     type DailySession, type DailyStep, type Feedback, type MapDraft } from './daily-session';
   import { recordRecentAnswer } from './answer-history';
-  import { isSyncEnrolled, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
+  import { isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
   import { readFlags as refreshFlags } from './flag-storage';
   import { onMount, tick, untrack } from 'svelte';
   import './quiz-button.css';
@@ -162,7 +162,7 @@
 
   onMount(() => {
     const unsubscribe = subscribeToQuizProgress(() => {
-      if (isSyncEnrolled()) flagged = refreshFlags();
+      if (isQuizOwner()) flagged = refreshFlags();
     });
     if (session) void focusDailyPrompt(true);
     return unsubscribe;

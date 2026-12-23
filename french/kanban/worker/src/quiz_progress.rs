@@ -11,7 +11,7 @@ const MAX_BATCH: usize = 50;
 const PAGE_SIZE: usize = 100;
 
 pub(super) fn is_route(path: &str) -> bool {
-    path == API_PATH || path == format!("{API_PATH}/connect")
+    path == API_PATH
 }
 
 pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
@@ -141,16 +141,6 @@ fn valid_scope(value: &str) -> bool {
 impl Board {
     pub(super) async fn quiz_progress_request(&self, req: &mut Request) -> Result<Response> {
         let path = req.path();
-        if path == "/quiz-progress/connect" && req.method() == Method::Get {
-            let mut response = Response::empty()?.with_status(303);
-            let mode = req.url()?.query().is_some_and(|query| query == "mode=restore");
-            response.headers_mut().set("Location", if mode {
-                "/quiz/?connect=restore"
-            } else {
-                "/quiz/?connect=import"
-            })?;
-            return no_store(response);
-        }
         if path != "/quiz-progress" { return api_error(404, "not_found", "Quiz progress route not found."); }
         self.quiz_progress_migrate()?;
         match req.method() {
@@ -197,6 +187,18 @@ impl Board {
             "SELECT seq, payload FROM quiz_changes WHERE seq > ? ORDER BY seq LIMIT ?",
             Some(vec![(after as i64).into(), ((PAGE_SIZE + 1) as i64).into()]),
         )?.to_array()?;
+        if rows.is_empty() && after > 0 {
+            #[derive(Deserialize)]
+            struct Head { seq: u64 }
+            let head: Head = self.sql.exec(
+                "SELECT COALESCE(MAX(seq), 0) AS seq FROM quiz_changes", None,
+            )?.one()?;
+            if after > head.seq {
+                return no_store(Response::from_json(&serde_json::json!({
+                    "version": 1, "rows": [], "more": false, "reset": true,
+                }))?);
+            }
+        }
         let more = rows.len() > PAGE_SIZE;
         let rows = rows.into_iter().take(PAGE_SIZE).map(|row| {
             let change = serde_json::from_str::<Change>(&row.payload)

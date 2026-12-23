@@ -1,4 +1,4 @@
-import { getQuizProgress, isSyncEnrolled } from './sync/store';
+import { getQuizProgress, isQuizOwner } from './sync/store';
 
 export type MaoriDirection = 'en-mi' | 'mi-en';
 export interface MaoriWord {
@@ -79,7 +79,7 @@ export type MaoriProgress = { version: 1; passed: MaoriPasses };
 export const maoriStorageKey = 'quiz.maori.progress.v1';
 
 export function readMaoriProgress(): MaoriProgress | undefined {
-  if (isSyncEnrolled()) return { version: 1, passed: getQuizProgress().maoriPasses };
+  if (isQuizOwner()) return { version: 1, passed: getQuizProgress().maoriPasses };
   try {
     const data: unknown = JSON.parse(localStorage.getItem(maoriStorageKey) ?? 'null');
     if (data && typeof data === 'object' && 'version' in data && data.version === 1

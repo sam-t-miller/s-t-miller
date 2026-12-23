@@ -1,4 +1,4 @@
-import { getQuizProgress, isSyncEnrolled, recordQuizProgressChange } from './sync/store';
+import { getQuizProgress, isQuizOwner, recordQuizProgressChange } from './sync/store';
 
 export interface RecentAnswer {
   correct: boolean;
@@ -22,11 +22,14 @@ export function readStoredAnswers(): Record<string, RecentAnswer> {
 }
 
 export function recordRecentAnswer(id: string, correct: boolean, answeredAt = Date.now(), practice = false) {
+  if (isQuizOwner()) {
+    recordQuizProgressChange({
+      id: crypto.randomUUID(), kind: 'answer', at: answeredAt, questionId: id, correct, practice,
+    });
+    return;
+  }
   const answer = { correct, answeredAt };
   memory.set(id, answer);
-  if (isSyncEnrolled()) recordQuizProgressChange({
-    id: crypto.randomUUID(), kind: 'answer', at: answeredAt, questionId: id, correct, practice,
-  });
   try {
     const saved = readStoredAnswers();
     saved[id] = answer;
@@ -37,7 +40,7 @@ export function recordRecentAnswer(id: string, correct: boolean, answeredAt = Da
 }
 
 export function recentAnswerIds(limit = 100): string[] {
-  if (isSyncEnrolled()) {
+  if (isQuizOwner()) {
     return Object.entries(getQuizProgress().recentAnswers)
       .sort(([, left], [, right]) => right.answeredAt - left.answeredAt)
       .slice(0, limit)
