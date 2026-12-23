@@ -80,13 +80,12 @@ test('quiz tiles share equal square frames and labels underneath on mobile and d
       tiles.map(tile => {
         const progress = tile.querySelector('.tile-progress')!;
         const frame = progress.getBoundingClientRect();
-        const artwork = tile.querySelector('.tile-art')!;
-        const art = artwork.getBoundingClientRect();
+        const art = tile.querySelector('.tile-art')!.getBoundingClientRect();
         const image = tile.querySelector('.tile-art img')!.getBoundingClientRect();
         const label = tile.querySelector('.tile-label')!.getBoundingClientRect();
-        const frameStyle = getComputedStyle(progress);
-        const artStyle = getComputedStyle(artwork);
-        const corners = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'] as const;
+        const track = progress.querySelector<SVGRectElement>('.tile-ring-track');
+        const ring = track?.getBoundingClientRect();
+        const trackStyle = track && getComputedStyle(track);
         return {
           frame: { width: Math.round(frame.width), height: Math.round(frame.height) },
           art: { width: Math.round(art.width), height: Math.round(art.height), bottom: art.bottom },
@@ -94,12 +93,10 @@ test('quiz tiles share equal square frames and labels underneath on mobile and d
           labelTop: label.top,
           untracked: progress.classList.contains('untracked'),
           insets: [art.left - frame.left, art.top - frame.top, frame.right - art.right, frame.bottom - art.bottom],
-          cornerWidths: corners.map(corner => {
-            const radius = frameStyle[corner];
-            const outerRadius = parseFloat(radius) * (radius.endsWith('%') ? frame.width / 100 : 1);
-            return outerRadius - parseFloat(artStyle[corner]);
-          }),
-          frameShadow: frameStyle.boxShadow,
+          ring: ring && trackStyle ? {
+            insets: [ring.left - frame.left, ring.top - frame.top, frame.right - ring.right, frame.bottom - ring.bottom],
+            width: parseFloat(trackStyle.strokeWidth),
+          } : null,
         };
       }),
     );
@@ -110,12 +107,13 @@ test('quiz tiles share equal square frames and labels underneath on mobile and d
     const random = layout.find(item => item.untracked)!;
     const tracked = layout.filter(item => !item.untracked);
     expect(random.insets).toEqual([0, 0, 0, 0]);
+    expect(random.ring).toBeNull();
     const ringWidth = 0.75 * 96 / 25.4;
     for (const tile of tracked) {
-      for (const width of [...tile.insets, ...tile.cornerWidths]) {
-        expect(Math.abs(width - ringWidth)).toBeLessThan(0.05);
+      expect(tile.ring!.width).toBeCloseTo(ringWidth);
+      for (const inset of [...tile.insets, ...tile.ring!.insets]) {
+        expect(Math.abs(inset - ringWidth / 2)).toBeLessThan(0.05);
       }
-      expect(tile.frameShadow).toBe('none');
     }
   }
 });
