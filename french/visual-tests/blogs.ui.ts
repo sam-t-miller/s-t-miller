@@ -3,6 +3,83 @@ import { expect, test } from '@playwright/test';
 
 const url = 'http://127.0.0.1:' + (process.env.PLAYWRIGHT_BLOGS_PORT ?? '4175') + '/kanban/blogs/';
 
+test('touch swipe reveals the read action before a wide release dismisses the article', async ({ page }) => {
+  const feed = { id: 'swipes', title: 'Reading list', updated: Date.now() };
+  const articles = ['Partial swipe', 'Full swipe'].map(title => ({
+    id: title, feed: feed.id, title, published: Date.now(),
+    preview: 'Article preview', read: 0, paid: 0, link: 'https://example.org/article',
+  }));
+  const dismissed: string[] = [];
+  await page.route('**/kanban/api/blogs', async route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { feeds: [feed], articles: articles.filter(item => !dismissed.includes(item.id)) } });
+    }
+    const { action, id } = route.request().postDataJSON();
+    if (action === 'read') dismissed.push(id);
+    await route.fulfill({ json: { ok: true } });
+  });
+
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const start = async (title: string) => {
+    const row = page.getByRole('group', { name: 'Article ' + title });
+    await expect(row).toBeVisible();
+    const bounds = (await row.boundingBox())!;
+    const x = bounds.x + bounds.width - 55;
+    const y = bounds.y + bounds.height / 2;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    return {
+      row,
+      move: (distance: number) => touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: x - distance, y }],
+      }),
+    };
+  };
+  const release = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  await page.goto(url);
+  let gesture = await start(articles[0].title);
+  await gesture.move(25);
+  await release();
+  await expect(gesture.row).not.toHaveClass(/revealed/);
+
+  gesture = await start(articles[0].title);
+  await gesture.move(105);
+  await expect(gesture.row.locator('.row-content')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, -105, 0)');
+  await gesture.move(260);
+  await expect(gesture.row).toHaveClass(/armed/);
+  expect(dismissed).toEqual([]);
+  await gesture.move(105);
+  await release();
+  await expect(gesture.row).toHaveClass(/revealed/);
+  expect(dismissed).toEqual([]);
+
+  gesture = await start(articles[0].title);
+  await gesture.move(-70);
+  await release();
+  await expect(gesture.row).not.toHaveClass(/revealed/);
+
+  gesture = await start(articles[0].title);
+  await gesture.move(105);
+  await release();
+  await expect(gesture.row).toHaveClass(/revealed/);
+  const action = gesture.row.getByRole('button', { name: 'Mark as read · ' + articles[0].title });
+  await action.click();
+  await expect(gesture.row).toHaveCount(0);
+
+  gesture = await start(articles[1].title);
+  await gesture.move(105);
+  await expect(gesture.row).toHaveClass(/dragging/);
+  await gesture.move(260);
+  await expect(gesture.row).toHaveClass(/armed/);
+  expect(dismissed).toEqual([articles[0].id]);
+  await release();
+  await expect(gesture.row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Refresh feeds' }).click();
+  await expect(page.getByText('You’re all caught up.')).toBeVisible();
+  expect(dismissed).toEqual(articles.map(item => item.id));
+});
+
 test('one tap adds and refreshes a public feed when Worker syndication fails', async ({ page }) => {
   const publisher = 'https://publisher.example/feed.xml';
   const feed = { id: 'daily', title: 'Daily publication', updated: Date.now() };

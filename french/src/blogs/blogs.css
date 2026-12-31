@@ -97,11 +97,36 @@ nav button:nth-of-type(3n + 1) .initial { color: #775213; background: #f6e8c6; }
 .show-paid { margin: .3rem auto; color: var(--accent); text-decoration: underline; }
 .filter { border: 1px solid var(--line); border-radius: 2rem; min-height: 38px; font-size: .85rem; }
 .dot { background: var(--accent); width: .52rem; height: .52rem; display: block; border-radius: 50%; }
-.row { position: relative; overflow: hidden; border-top: 1px solid var(--line); touch-action: pan-y; }
-.row-content { position: relative; z-index: 1; display: flex; align-items: start; width: 100%; background: #fcfaf5; transition: transform 160ms ease; }
-.row-content.swiped { transform: translateX(-6.25rem); }
-.swipe-action { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 6.25rem; background: var(--accent); }
-.swipe-action button { height: 100%; padding: .5rem; color: white; font-size: .8rem; }
+.row {
+  --action-width: 6.25rem;
+  --row-offset: 0px;
+  position: relative;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--accent);
+  touch-action: pan-y pinch-zoom;
+}
+.row.revealed { --row-offset: calc(-1 * var(--action-width)); }
+.row.armed { background: #873419; }
+.row-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: start;
+  width: 100%;
+  background: #fcfaf5;
+  transform: translateX(var(--drag-offset, var(--row-offset)));
+  transition: transform 160ms ease;
+}
+.row.dragging .row-content { transition: none; }
+.swipe-action { position: absolute; inset: 0 0 0 auto; width: var(--action-width); }
+.swipe-action button { width: 100%; height: 100%; padding: .5rem; color: white; font-size: .8rem; }
+.swipe-action button:hover { background: #873419; }
+.swipe-action button:focus-visible { outline-offset: -4px; }
+.row.revealed .mark { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .row-content { transition: none; }
+}
 .entry { display: grid; gap: .48rem; justify-content: stretch; flex: 1; min-width: 0; padding: 1.55rem 0 1.65rem; text-align: left; }
 .entry:hover { background: transparent; }
 .entry:hover strong { color: var(--accent); }

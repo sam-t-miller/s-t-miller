@@ -39,7 +39,7 @@
   let story = $state<string>();
   let pending = $state<string[]>([]);
   let swipedId = $state('');
-  let suppressArticleClick = false;
+  let listDrag = $state<{ articleId: string; offset: number; armed: boolean }>();
   let dialog: HTMLDialogElement;
   let removing = $state<Feed>();
   let url = $state('');
@@ -47,7 +47,10 @@
   let challengedUrl = $state('');
   let scroll = 0;
   let swipeStart: { x: number; y: number; id: number } | undefined;
-  let listSwipeStart: { x: number; y: number; id: number; articleId: string } | undefined;
+  let listSwipeStart: {
+    x: number; y: number; pointerId: number; startOffset: number;
+    actionWidth: number; rowWidth: number; dismissAt: number;
+  } | undefined;
   let swipe = $state<{ offset: number; progress: number; direction: -1 | 1 }>();
   let slide = $state<{ article: Article; direction: -1 | 1; offset: number; started: boolean }>();
   const swipeThreshold = 120;
@@ -253,57 +256,59 @@
     };
   }
 
-  function startListSwipe(event: TouchEvent, articleId: string) {
-    const touch = event.changedTouches[0];
-    if (!touch) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest('a, .mark, .swipe-action button, input, select, textarea, video, iframe, table, pre, [contenteditable="true"]')) {
-      listSwipeStart = undefined;
-      return;
-    }
-    listSwipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier, articleId };
+  function startListSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }, article: Article) {
+    if (event.pointerType !== 'touch' || !event.isPrimary || pending.includes(article.id)) return;
+    const row = event.currentTarget;
+    const actionWidth = row.querySelector<HTMLElement>('.swipe-action')!.offsetWidth;
+    const rowWidth = row.clientWidth;
+    listSwipeStart = {
+      x: event.clientX,
+      y: event.clientY,
+      pointerId: event.pointerId,
+      startOffset: swipedId === article.id ? actionWidth : 0,
+      actionWidth,
+      rowWidth,
+      dismissAt: Math.max(actionWidth + 48, rowWidth * 0.65),
+    };
   }
 
-  function finishListSwipe(event: TouchEvent) {
+  function trackListSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }, articleId: string) {
     const start = listSwipeStart;
+    if (!start || event.pointerId !== start.pointerId) return;
+    const distance = start.x - event.clientX;
+    if (!listDrag) {
+      const vertical = Math.abs(event.clientY - start.y);
+      if (vertical >= 8 && vertical >= Math.abs(distance)) {
+        cancelListSwipe(event);
+        return;
+      }
+      if (Math.abs(distance) < 8 || Math.abs(distance) < vertical * 1.25) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (swipedId !== articleId) swipedId = '';
+    }
+    const offset = Math.min(start.rowWidth, Math.max(0, start.startOffset + distance));
+    listDrag = { articleId, offset, armed: offset >= start.dismissAt };
+  }
+
+  function finishListSwipe(event: PointerEvent, article: Article) {
+    const start = listSwipeStart;
+    if (!start || event.pointerId !== start.pointerId) return;
+    const dragged = listDrag?.articleId === article.id;
+    cancelListSwipe(event);
+    if (!dragged) return;
+
+    const offset = start.startOffset + start.x - event.clientX;
+    swipedId = offset >= start.actionWidth / 2 ? article.id : '';
+    if (offset >= start.dismissAt) void mark(article);
+  }
+
+  function cancelListSwipe(event: PointerEvent) {
+    if (event.pointerId !== listSwipeStart?.pointerId) return;
     listSwipeStart = undefined;
-    const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
-    if (!start || !touch || window.getSelection()?.toString()) return false;
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return false;
-    suppressArticleClick = true;
-    window.setTimeout(() => { suppressArticleClick = false; }, 0);
-    if (deltaX <= -120) {
-      const article = library.articles.find(item => item.id === start.articleId);
-      if (article && !article.read) void mark(article);
-      swipedId = '';
-    } else if (deltaX < 0) {
-      swipedId = start.articleId;
-    } else if (swipedId === start.articleId) {
-      swipedId = '';
-    }
-    return true;
-  }
-
-  function openFromList(event: MouseEvent, article: Article) {
-    if (suppressArticleClick) {
-      event.preventDefault();
-      return;
-    }
-    void open(article);
-  }
-
-  function markFromSwipe(event: MouseEvent, article: Article) {
-    if (suppressArticleClick) {
-      event.preventDefault();
-      return;
-    }
-    void mark(article);
+    listDrag = undefined;
   }
 
   function finishSwipe(event: TouchEvent) {
-    if (finishListSwipe(event)) return;
     const start = swipeStart;
     swipeStart = undefined;
     const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
@@ -322,7 +327,6 @@
 
   function cancelSwipe() {
     swipeStart = undefined;
-    listSwipeStart = undefined;
     swipe = undefined;
   }
 
@@ -487,15 +491,22 @@
           </div>
         </div>
         {#each articles as item (item.id)}
+          {@const drag = listDrag?.articleId === item.id ? listDrag : undefined}
+          {@const revealed = swipedId === item.id}
           <div class="row" class:read={!!item.read} role="group" aria-label={'Article ' + item.title}
-            ontouchstart={event => startListSwipe(event, item.id)}>
-            {#if swipedId === item.id}
-              <div class="swipe-action">
-                <button aria-label={'Mark as read · ' + item.title} onclick={event => markFromSwipe(event, item)}>Mark as read</button>
-              </div>
-            {/if}
-            <div class="row-content" class:swiped={swipedId === item.id}>
-              <button class="entry" onclick={event => openFromList(event, item)}>
+            class:revealed class:dragging={!!drag} class:armed={drag?.armed}
+            style:--drag-offset={drag ? `-${drag.offset}px` : null}
+            onpointerdown={event => startListSwipe(event, item)}
+            onpointermove={event => trackListSwipe(event, item.id)}
+            onpointerup={event => finishListSwipe(event, item)}
+            onpointercancel={cancelListSwipe}
+            onlostpointercapture={event => { if (event.target === event.currentTarget) cancelListSwipe(event); }}>
+            <div class="swipe-action" inert={!revealed || !!drag} aria-hidden={!revealed || !!drag}>
+              <button aria-label={'Mark as read · ' + item.title} disabled={pending.includes(item.id)}
+                onclick={() => mark(item)}>Mark as read</button>
+            </div>
+            <div class="row-content">
+              <button class="entry" onclick={() => open(item)}>
                 {@render byline(item)}
                 <strong>{item.title}</strong>
                 <span class="preview">{feedText(item.preview)}</span>
