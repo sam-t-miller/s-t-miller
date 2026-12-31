@@ -3,11 +3,13 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { renderStory } from './story';
   import { onMount, tick } from 'svelte';
-  import { dateLabel, feedText, importFeed, message, ReaderError, request, type Article, type Library } from './reader';
+  import { dateLabel, feedText, importFeed, message, ReaderError, request, type Article, type Feed, type Library } from './reader';
 
   let library = $state<Library>({ feeds: [], articles: [] });
   let loaded = $state(false);
-  let busy = $state(false);
+  let syncing = $state(false);
+  let refreshing = $state(false);
+  let saving = $state(false);
   let error = $state('');
   let feedId = $state('');
   let unreadOnly = $state(false);
@@ -37,7 +39,7 @@
   let story = $state<string>();
   let pending = $state<string[]>([]);
   let dialog: HTMLDialogElement;
-  let removing = $state(false);
+  let removing = $state<Feed>();
   let url = $state('');
   let formError = $state('');
   let challengedUrl = $state('');
@@ -50,77 +52,94 @@
     window.scrollTo(0, 0);
   }
 
-  // Preserve read changes that finish while a library snapshot is in flight.
-  const saved = new Map<string, number>();
+  // A refresh and a feed edit can both request a snapshot while reads are being saved.
+  const snapshots = new Set<Map<string, number>>();
+  let nextSnapshot = 0;
+  let appliedSnapshot = 0;
   async function loadLibrary() {
-    saved.clear();
-    const snapshot = await request<Library>();
-    for (const item of snapshot.articles) item.read = saved.get(item.id) ?? item.read;
-    library = snapshot;
-    if (!selected) feedId = '';
+    const version = ++nextSnapshot;
+    const readChanges = new Map<string, number>();
+    snapshots.add(readChanges);
+    try {
+      const snapshot = await request<Library>();
+      if (version < appliedSnapshot) return;
+      for (const item of snapshot.articles) item.read = readChanges.get(item.id) ?? item.read;
+      appliedSnapshot = version;
+      library = snapshot;
+      if (!selected) feedId = '';
+    } finally {
+      snapshots.delete(readChanges);
+    }
   }
 
   async function sync(force = false) {
-    if (busy || pending.length) return;
-    busy = true;
+    if (syncing) return;
+    syncing = true;
     error = '';
     try {
       await loadLibrary();
-      loaded = true;
+      if (!loaded) {
+        loaded = true;
+        if (history.state?.article && !current) void navigate();
+      }
       const due = library.feeds.filter(feed => force || Date.now() - feed.updated > 15 * 60_000);
-      if (due.length) {
-        const failures: string[] = [];
-        async function refresh() {
-          while (due.length) {
-            const feed = due.shift()!;
-            try {
-              await importFeed({ action: 'refresh', id: feed.id });
-            } catch {
-              failures.push(feed.title);
-            }
+      if (!due.length) return;
+
+      refreshing = true;
+      const failures: Feed[] = [];
+      async function refresh() {
+        while (due.length) {
+          const feed = due.shift()!;
+          if (!library.feeds.some(item => item.id === feed.id)) continue;
+          try {
+            await importFeed({ action: 'refresh', id: feed.id });
+          } catch {
+            failures.push(feed);
           }
         }
-        await Promise.all([refresh(), refresh(), refresh()]);
-        await loadLibrary();
-        if (failures.length) error = 'Couldn’t refresh ' + failures.join(', ') + '. Showing saved articles.';
       }
+      await Promise.all([refresh(), refresh(), refresh()]);
+      await loadLibrary();
+      const failedTitles = failures.filter(feed => library.feeds.some(item => item.id === feed.id))
+        .map(feed => feed.title);
+      if (failedTitles.length) error = 'Couldn’t refresh ' + failedTitles.join(', ') + '. Showing saved articles.';
     } catch (cause) {
       error = message(cause);
     } finally {
-      busy = false;
+      refreshing = false;
+      syncing = false;
     }
   }
 
   function openForm(remove = false) {
-    removing = remove;
+    removing = remove ? selected : undefined;
     formError = url = challengedUrl = '';
     dialog.showModal();
     tick().then(() => dialog.querySelector('input')?.focus());
   }
 
   async function save(allowSyndication = false) {
-    if (busy) return;
+    if (saving) return;
     const feedUrl = url.trim();
     if (!allowSyndication) challengedUrl = '';
-    busy = true;
+    saving = true;
     formError = '';
     try {
       const result = removing
-        ? await request<{ id?: string }>({ action: 'remove', id: feedId })
+        ? await request<{ id?: string }>({ action: 'remove', id: removing.id })
         : await importFeed({ action: 'subscribe', url: feedUrl, allow_syndication: allowSyndication });
-      dialog.close();
-      choose(result.id ?? '');
-      error = '';
       try {
         await loadLibrary();
+        choose(result.id ?? '');
       } catch (cause) {
         error = message(cause);
       }
+      dialog.close();
     } catch (cause) {
       formError = message(cause);
       if (cause instanceof ReaderError && cause.code === 'feed_challenge') challengedUrl = feedUrl;
     } finally {
-      busy = false;
+      saving = false;
     }
   }
 
@@ -130,7 +149,7 @@
     try {
       await request({ action: 'read', id: article.id, read });
       article.read = Number(read);
-      saved.set(article.id, article.read);
+      for (const readChanges of snapshots) readChanges.set(article.id, article.read);
       const row = library.articles.find(item => item.id === article.id);
       if (row) row.read = article.read;
     } catch (cause) {
@@ -210,7 +229,7 @@
   onMount(() => {
     try { hidePaid = localStorage.getItem(paidPreference) === 'true'; } catch { /* Use the default. */ }
     history.scrollRestoration = 'manual';
-    void sync().then(() => { if (history.state?.article && !current) void navigate(); });
+    void sync();
   });
 </script>
 
@@ -249,10 +268,10 @@
       Blogs
     </a>
     {#if !current}
-      <button class="refresh" title="Refresh feeds" aria-label="Refresh feeds" disabled={busy || !!pending.length} onclick={() => sync(true)}>
+      <button class="refresh" title="Refresh feeds" aria-label="Refresh feeds" class:refreshing disabled={syncing} onclick={() => sync(true)}>
         {@render icon('M20 4v6h-6M4 20v-6h6M20 10a8 8 0 0 0-15-2M4 14a8 8 0 0 0 15 2')}
       </button>
-      <button class="primary" disabled={!loaded || busy} onclick={() => openForm()}>
+      <button class="primary" disabled={!loaded || saving} onclick={() => openForm()}>
         {@render icon('M12 5v14M5 12h14')} Add feed
       </button>
     {/if}
@@ -260,6 +279,7 @@
 </header>
 
 <main>
+  <span class="refresh-status" role="status">{refreshing ? 'Refreshing feeds…' : ''}</span>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if current}
     {@const item = current}
@@ -289,13 +309,13 @@
       {/if}
     </article>
   {:else if !loaded}
-    {#if busy}<p class="center" role="status">Loading feeds…</p>{/if}
+    {#if syncing}<p class="center" role="status">Loading feeds…</p>{/if}
   {:else if !library.feeds.length}
     <section class="empty">
       <img src={illustration} alt="" width="220" height="185" />
       <h1>Your reading list starts here</h1>
       <p>Add an RSS or Atom feed to see the latest articles from your favourite writers.</p>
-      <button class="primary" disabled={busy} onclick={() => openForm()}>Add your first feed {@render icon('M4 12h16m-7-7 7 7-7 7')}</button>
+      <button class="primary" disabled={saving} onclick={() => openForm()}>Add your first feed {@render icon('M4 12h16m-7-7 7 7-7 7')}</button>
     </section>
   {:else}
     <div class="layout">
@@ -325,7 +345,6 @@
             </button>
           </div>
         </div>
-        {#if busy}<p role="status">Refreshing feeds…</p>{/if}
         {#each articles as item (item.id)}
           {@const label = item.read ? 'Mark as unread' : 'Mark as read'}
           <div class="row" class:read={!!item.read}>
@@ -347,30 +366,30 @@
           {/if}
         {/each}
         {#if selected}
-          <button class="remove" disabled={busy} onclick={() => openForm(true)}>Remove feed</button>
+          <button class="remove" disabled={saving} onclick={() => openForm(true)}>Remove feed</button>
         {/if}
       </section>
     </div>
   {/if}
 </main>
 
-<dialog bind:this={dialog} aria-labelledby="form-title" oncancel={event => { if (busy) event.preventDefault(); }}>
+<dialog bind:this={dialog} aria-labelledby="form-title" oncancel={event => { if (saving) event.preventDefault(); }}>
   <form onsubmit={event => { event.preventDefault(); void save(); }}>
     <h2 id="form-title">{removing ? 'Remove feed?' : 'Add a feed'}</h2>
     {#if removing}
-      <p>Remove {selected?.title} and its saved articles from all your devices?</p>
+      <p>Remove {removing.title} and its saved articles from all your devices?</p>
     {:else}
       <label for="url">RSS or Atom feed URL</label>
-      <input id="url" type="url" required readonly={busy} maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
+      <input id="url" type="url" required readonly={saving} maxlength="2048" placeholder="https://example.substack.com/feed" bind:value={url} />
     {/if}
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
     {#if !removing && challengedUrl && url.trim() === challengedUrl}
       <p id="syndication-help" class="feed-help">For public feeds, RSS2JSON can supply the feed when the publisher challenges direct requests. RSS2JSON will receive this feed URL.</p>
-      <button class="feed-alternative" type="button" disabled={busy} aria-describedby="syndication-help" onclick={() => save(true)}>Add via RSS2JSON</button>
+      <button class="feed-alternative" type="button" disabled={saving} aria-describedby="syndication-help" onclick={() => save(true)}>Add via RSS2JSON</button>
     {/if}
     <div class="actions">
-      <button type="button" disabled={busy} onclick={() => dialog.close()}>Cancel</button>
-      <button class="primary" disabled={busy}>{busy ? 'Saving…' : removing ? 'Remove' : 'Add feed'}</button>
+      <button type="button" disabled={saving} onclick={() => dialog.close()}>Cancel</button>
+      <button class="primary" disabled={saving}>{saving ? 'Saving…' : removing ? 'Remove' : 'Add feed'}</button>
     </div>
   </form>
 </dialog>

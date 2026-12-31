@@ -245,3 +245,104 @@ for (const width of [320, 1200]) {
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   });
 }
+
+test('retries temporary feed failures and keeps saved articles when refresh fails', async ({ page }) => {
+  const feeds = [
+    { id: 'recover', title: 'Letters' },
+    { id: 'offline', title: 'Offline feed' },
+    { id: 'denied', title: 'Private feed' },
+    { id: 'limited', title: 'Rate-limited feed' },
+  ].map(feed => ({ ...feed, updated: Date.now() }));
+  const attempts = new Map<string, number>();
+  const article = {
+    id: 'saved', feed: 'offline', title: 'Saved article', published: Date.now(),
+    preview: 'Saved text', read: 1, paid: 0, link: 'https://example.org/saved',
+  };
+  await page.route('**/kanban/api/blogs', async route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { feeds, articles: [article] } });
+    }
+    const { id } = route.request().postDataJSON();
+    const attempt = (attempts.get(id) ?? 0) + 1;
+    attempts.set(id, attempt);
+    if (id === 'recover' && attempt === 3) return route.fulfill({ json: { id } });
+    return route.fulfill({
+      status: 422,
+      headers: id === 'limited' ? { 'Retry-After': '120' } : {},
+      json: { error: id === 'denied' ? 'feed_error' : 'feed_unavailable' },
+    });
+  });
+  await page.goto(url);
+  await expect(page.getByText(article.title)).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh feeds' }).click();
+  const alert = page.getByRole('alert');
+  for (const feed of feeds.slice(1)) await expect(alert).toContainText(feed.title);
+  await expect(alert).not.toContainText('Letters');
+  expect(Object.fromEntries(attempts)).toEqual({ recover: 3, offline: 3, denied: 1, limited: 1 });
+  await expect(page.getByRole('button', { name: 'Mark as unread · Saved article' })).toBeEnabled();
+});
+
+test('manages feeds and restores an article while refresh runs in the background', async ({ page }) => {
+  const slow = { id: 'slow', title: 'Slow feed', updated: Date.now() };
+  const added = { id: 'added', title: 'New feed', updated: Date.now() };
+  let feeds = [slow];
+  let due = false;
+  let release = () => {};
+  const refresh = new Promise<void>(resolve => { release = resolve; });
+  const article = {
+    id: 'saved', feed: 'slow', title: 'Saved article', published: Date.now(),
+    preview: 'Saved text', read: 0, paid: 0, link: 'https://example.org/saved',
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/kanban/api/blogs**', async route => {
+    const request = route.request();
+    if (request.url().endsWith('/saved')) return route.fulfill({ json: { body: 'Saved text' } });
+    if (request.method() === 'GET') {
+      return route.fulfill({ json: {
+        feeds: feeds.map(feed => ({ ...feed, updated: due && feed.id === 'slow' ? 0 : feed.updated })),
+        articles: feeds.includes(slow) ? [article] : [],
+      } });
+    }
+    const data = request.postDataJSON();
+    if (data.action === 'subscribe') {
+      feeds.push(added);
+      return route.fulfill({ json: { id: added.id } });
+    }
+    if (data.action === 'read') article.read = Number(data.read);
+    if (data.action === 'remove') feeds = feeds.filter(feed => feed.id !== data.id);
+    if (data.action === 'refresh') {
+      await refresh;
+      if (!feeds.some(feed => feed.id === data.id)) return route.fulfill({ status: 404, json: { error: 'not_found' } });
+    }
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const icon = button('Refresh feeds').locator('svg');
+  await page.goto(url);
+  await page.getByText(article.title, { exact: true }).click();
+  await expect(button('Mark as unread')).toBeEnabled();
+  due = true;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
+  await expect(button('Mark as unread')).toBeEnabled();
+  await button('Back').click();
+  await expect(icon).toHaveCSS('animation-name', 'refresh-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(icon).toHaveCSS('animation-name', 'none');
+
+  await button('Add feed').click();
+  await page.getByLabel('RSS or Atom feed URL').fill('https://example.org/feed');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add feed' }).click();
+  await expect(page.getByRole('heading', { name: added.title })).toBeVisible();
+  await page.getByRole('navigation').getByText(slow.title).click();
+  await expect(button('Mark as unread · Saved article')).toBeEnabled();
+  await button('Remove feed').click();
+  await button('Remove').click();
+  await expect(page.getByRole('navigation').getByText(slow.title)).toHaveCount(0);
+  await expect(button('Refresh feeds')).toBeDisabled();
+  release();
+  await expect(button('Refresh feeds')).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('navigation').getByText(added.title)).toBeVisible();
+});
