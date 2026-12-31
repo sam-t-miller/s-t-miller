@@ -34,6 +34,8 @@ pub enum FetchError {
     Temporary {
         message: &'static str,
         retry_after: Option<String>,
+        failure_kind: &'static str,
+        upstream_status: Option<u16>,
     },
 }
 
@@ -84,6 +86,8 @@ pub async fn fetch(url: Url, allow_syndication: bool) -> Result<Feed, FetchError
             return Err(FetchError::Temporary {
                 message: "The feed request timed out. Try refreshing later.",
                 retry_after: None,
+                failure_kind: "timeout",
+                upstream_status: None,
             });
         }
     };
@@ -132,6 +136,13 @@ fn temporary(response: Option<&Response>) -> FetchError {
     FetchError::Temporary {
         message: UNAVAILABLE,
         retry_after,
+        failure_kind: match response.map(Response::status_code) {
+            Some(429) => "rate_limited",
+            Some(408) => "upstream_timeout",
+            Some(_) => "upstream_server_error",
+            None => "network_error",
+        },
+        upstream_status: response.map(Response::status_code),
     }
 }
 

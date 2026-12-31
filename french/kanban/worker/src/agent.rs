@@ -4,7 +4,7 @@ use worker::{Env, Error, Headers, Method, Request, RequestInit, Response, Result
 
 use super::{
     api_error, forward_to_board, is_ticket_id, no_store, now_ms, read_small_json, valid_pr_url, Board, IdRow,
-    Ticket,
+    PositionRow, Ticket,
 };
 
 const TOKEN_DIGEST_HEADER: &str = "X-Kanban-Token-Digest";
@@ -72,6 +72,7 @@ struct StatusUpdate {
 enum AgentStatus {
     Blocked,
     Review,
+    InProgress,
 }
 
 impl AgentStatus {
@@ -79,11 +80,18 @@ impl AgentStatus {
         match self {
             Self::Blocked => "blocked",
             Self::Review => "review",
+            Self::InProgress => "in_progress",
         }
     }
 }
 
-pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: bool) -> Result<Response> {
+pub(super) async fn route(
+    mut request: Request,
+    env: &Env,
+    path: &str,
+    preview: bool,
+    request_id: &str,
+) -> Result<Response> {
     if !preview && request.url()?.origin().ascii_serialization() != "https://stmiller.me" {
         return api_error(404, "not_found", "Agent API route not found.");
     }
@@ -97,6 +105,7 @@ pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: 
     };
     let headers = Headers::new();
     headers.set(TOKEN_DIGEST_HEADER, &token_digest(token))?;
+    headers.set("X-Kanban-Request-Id", request_id)?;
     if let Some(key) = request
         .headers()
         .get(IDEMPOTENCY_HEADER)?
@@ -122,7 +131,7 @@ pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: 
     let mut init = RequestInit::new();
     init.with_method(request.method());
     init.with_headers(headers);
-    forward_to_board(env, &format!("/agent/{path}"), &init).await
+    forward_to_board(env, &format!("/agent/{path}"), &init, request_id).await
 }
 
 pub(super) fn token_digest(token: &str) -> String {
@@ -209,10 +218,19 @@ impl Board {
                 Operation::Renew(id) => board.renew_lease(&agent.agent_id, &id, now),
                 Operation::CompleteMerged(id) => board.complete_merged(&id, now),
                 Operation::UpdateStatus(id) => {
-                    let Some(status @ ("blocked" | "review")) = destination.as_deref() else {
-                        return api_error(400, "invalid_status", "Send a status of blocked or review.");
-                    };
-                    board.finish_claim(&agent.agent_id, &id, status, pr_url.as_deref(), now)
+                    match destination.as_deref() {
+                        Some(status @ ("blocked" | "review")) => {
+                            board.finish_claim(&agent.agent_id, &id, status, pr_url.as_deref(), now)
+                        }
+                        Some("in_progress") if pr_url.is_none() => {
+                            board.resume_agent_claim(&agent.agent_id, &id, now)
+                        }
+                        _ => api_error(
+                            400,
+                            "invalid_status",
+                            "Send a status of blocked, review, or in_progress.",
+                        ),
+                    }
                 }
             }
         })
@@ -348,6 +366,39 @@ impl Board {
                 Some(vec![status.into(), position.into(), now.into(), id.into()]),
             )?;
         }
+        no_store(self.ticket_response(id, 200)?)
+    }
+
+    fn resume_agent_claim(&self, agent_id: &str, id: &str, now: i64) -> Result<Response> {
+        let Some(ticket) = self.load_ticket(id)? else {
+            return api_error(404, "ticket_not_found", "That task no longer exists.");
+        };
+        if ticket.claimed_by.as_deref() != Some(agent_id) {
+            return api_error(
+                409,
+                "not_claimed",
+                "This agent has no active claim for the ticket.",
+            );
+        }
+        if !matches!(ticket.status.as_str(), "blocked" | "review") {
+            return api_error(
+                409,
+                "not_resumable",
+                "Only a Blocked or Review ticket can be resumed.",
+            );
+        }
+        if self.in_progress_is_full()? {
+            return api_error(409, "capacity", "Five tasks are already in progress.");
+        }
+        let rows: Vec<PositionRow> = self.sql.exec(
+            "SELECT COALESCE(MIN(position) - 1, 0) AS position FROM tickets WHERE status='in_progress'",
+            None,
+        )?.to_array()?;
+        let position = rows.first().map(|row| row.position).unwrap_or(0);
+        self.sql.exec(
+            "UPDATE tickets SET status='in_progress', position=?, updated_at=?, resume_agent_id=NULL WHERE id=? AND status IN ('blocked','review') AND claimed_by=?",
+            Some(vec![position.into(), now.into(), id.into(), agent_id.into()]),
+        )?;
         no_store(self.ticket_response(id, 200)?)
     }
 

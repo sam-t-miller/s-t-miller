@@ -8,6 +8,7 @@ use worker::*;
 mod agent;
 mod blogs;
 mod owner;
+mod observability;
 mod quiz_progress;
 
 const IN_PROGRESS_LIMIT: i64 = 5;
@@ -31,17 +32,54 @@ fn no_store(mut response: Response) -> Result<Response> {
 
 fn api_error(status: u16, code: &str, message: &str) -> Result<Response> {
     let request_id = new_id().unwrap_or_else(|_| "unavailable".to_string());
+    api_error_with_request_id(status, code, message, &request_id)
+}
+
+fn api_error_with_request_id(
+    status: u16,
+    code: &str,
+    message: &str,
+    request_id: &str,
+) -> Result<Response> {
+    if status >= 500 {
+        observability::log(
+            observability::Level::Error,
+            serde_json::json!({
+                "event": "http_server_error",
+                "component": "kanban-worker",
+                "error_code": code,
+                "status": status,
+                "request_id": request_id,
+            }),
+        );
+    }
     let mut response = Response::from_json(&serde_json::json!({ "error": code, "message": message, "request_id": request_id }))?;
     response = response.with_status(status);
     no_store(response)
 }
 
 #[event(fetch)]
-pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
+pub async fn main(req: Request, env: Env, ctx: Context) -> Result<Response> {
+    let request_id = new_id().unwrap_or_else(|_| "unavailable".to_string());
+    match handle_request(req, env, ctx, &request_id).await {
+        Ok(response) => Ok(response),
+        Err(error) => {
+            observability::server_error("uncaught_worker_error", "fetch", &request_id);
+            Err(error)
+        }
+    }
+}
+
+async fn handle_request(
+    mut req: Request,
+    env: Env,
+    ctx: Context,
+    request_id: &str,
+) -> Result<Response> {
     let request_path = req.path().split('?').next().unwrap_or_default().to_string();
     let preview = env.var("KANBAN_PREVIEW").is_ok_and(|value| value.to_string() == "1");
     if let Some(path) = request_path.strip_prefix("/kanban/agent-api/") {
-        return agent::route(req, &env, path, preview).await;
+        return agent::route(req, &env, path, preview, request_id).await;
     }
     // In previews the JavaScript entry point validates the Access assertion
     // before forwarding the authenticated email as an in-process binding.
@@ -84,10 +122,10 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
         }
     }
     if blogs_route {
-        return blogs::route(req, &env).await;
+        return blogs::route(req, &env, request_id).await;
     }
     if quiz_progress_route {
-        return quiz_progress::route(req, &env).await;
+        return quiz_progress::route(req, &env, request_id).await;
     }
     if path == "/api/tickets" && req.method() == Method::Get {
         // Listing is read-only; all mutation decisions and SQL writes run in the Durable Object.
@@ -110,14 +148,15 @@ pub async fn main(mut req: Request, env: Env, ctx: Context) -> Result<Response> 
     } else { None };
     let mut init = RequestInit::new();
     init.with_method(req.method());
+    let headers = Headers::new();
+    headers.set("X-Kanban-Request-Id", request_id)?;
     if let Some(body) = body {
         init.with_body(Some(JsValue::from_str(&body)));
-        let headers = Headers::new();
         headers.set("Content-Type", "application/json")?;
-        init.with_headers(headers);
     }
+    init.with_headers(headers);
     let internal_path = path.strip_prefix("/api").unwrap_or(&path);
-    forward_to_board(&env, internal_path, &init).await
+    forward_to_board(&env, internal_path, &init, request_id).await
 }
 
 async fn read_small_json<T: DeserializeOwned>(req: &mut Request) -> Result<Option<T>> {
@@ -133,7 +172,12 @@ async fn read_small_json<T: DeserializeOwned>(req: &mut Request) -> Result<Optio
     Ok(serde_json::from_slice(&body).ok())
 }
 
-async fn forward_to_board(env: &Env, path: &str, init: &RequestInit) -> Result<Response> {
+async fn forward_to_board(
+    env: &Env,
+    path: &str,
+    init: &RequestInit,
+    request_id: &str,
+) -> Result<Response> {
     let board = env.durable_object("BOARD")?;
     let stub = board.id_from_name("kanban-board")?.get_stub()?;
     let forwarded = Request::new_with_init(&format!("https://board.internal{path}"), init)?;
@@ -141,7 +185,63 @@ async fn forward_to_board(env: &Env, path: &str, init: &RequestInit) -> Result<R
         // Responses returned from another Worker/Durable Object have immutable
         // headers. The Durable Object applies no-store before returning them.
         Ok(response) => Ok(response),
-        Err(_) => api_error(503, "service_unavailable", "The board could not be reached. Check its state before retrying."),
+        Err(_) => {
+            observability::server_error("durable_object_unavailable", "board_fetch", &request_id);
+            api_error_with_request_id(503, "service_unavailable", "The board could not be reached. Check its state before retrying.", request_id)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StorageUsage {
+    database_bytes: usize,
+}
+
+#[event(scheduled)]
+pub async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    for object_name in ["kanban-board", "personal-blogs", "personal-quiz-progress"] {
+        match storage_usage(&env, object_name).await {
+            Ok(database_bytes) => observability::log(
+                observability::Level::Info,
+                serde_json::json!({
+                    "event": "storage_usage",
+                    "component": "kanban-worker",
+                    "object_name": object_name,
+                    "database_bytes": database_bytes,
+                    "cron": event.cron(),
+                }),
+            ),
+            Err(_) => observability::log(
+                observability::Level::Error,
+                serde_json::json!({
+                    "event": "storage_probe_failed",
+                    "component": "kanban-worker",
+                    "object_name": object_name,
+                    "stage": "read_database_size",
+                    "cron": event.cron(),
+                }),
+            ),
+        }
+    }
+}
+
+async fn storage_usage(env: &Env, object_name: &str) -> Result<usize> {
+    let namespace = env.durable_object("BOARD")?;
+    let stub = namespace.id_from_name(object_name)?.get_stub()?;
+    let request = Request::new("https://board.internal/_internal/storage-usage", Method::Get)?;
+    let mut response = stub.fetch_with_request(request).await?;
+    if !(200..300).contains(&response.status_code()) {
+        return Err(Error::RustError("Storage probe failed".into()));
+    }
+    Ok(response.json::<StorageUsage>().await?.database_bytes)
+}
+
+fn storage_error_code(error: &Error) -> &'static str {
+    let message = format!("{error:?}").to_ascii_uppercase();
+    if message.contains("SQLITE_FULL") || message.contains("DATABASE OR DISK IS FULL") {
+        "storage_full"
+    } else {
+        "backend_error"
     }
 }
 
@@ -241,18 +341,60 @@ impl DurableObject for Board {
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
         let path = req.path().split('?').next().unwrap_or_default().to_string();
-        if blogs::is_route(&path) {
-            return self.blogs_request(&mut req).await;
+        if path == "/_internal/storage-usage" && req.method() == Method::Get {
+            return no_store(Response::from_json(&serde_json::json!({
+                "database_bytes": self.sql.database_size(),
+            }))?);
+        }
+        let stage = if blogs::is_route(&path) {
+            "blogs"
+        } else if path == "/quiz-progress" {
+            "quiz_progress"
+        } else if path.starts_with("/agent/") {
+            "agent"
+        } else if owner::is_route(req.method(), path.trim_start_matches('/')) {
+            "owner"
+        } else {
+            "tickets"
+        };
+        let request_id = req
+            .headers()
+            .get("X-Kanban-Request-Id")?
+            .unwrap_or_else(|| "unavailable".to_string());
+        match self.fetch_request(&mut req, &path).await {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                observability::log(
+                    observability::Level::Error,
+                    serde_json::json!({
+                        "event": "uncaught_durable_object_error",
+                        "component": "kanban-durable-object",
+                        "stage": stage,
+                        "error_code": storage_error_code(&error),
+                        "request_id": request_id,
+                    }),
+                );
+                Err(error)
+            }
+        }
+    }
+
+}
+
+impl Board {
+    async fn fetch_request(&self, req: &mut Request, path: &str) -> Result<Response> {
+        if blogs::is_route(path) {
+            return self.blogs_request(req).await;
         }
         if path == "/quiz-progress" {
-            return self.quiz_progress_request(&mut req).await;
+            return self.quiz_progress_request(req).await;
         }
         self.migrate()?;
         if let Some(path) = path.strip_prefix("/agent/") {
             return self.agent_request(&req, path);
         }
         if owner::is_route(req.method(), path.trim_start_matches('/')) {
-            return self.owner_request(&mut req, path.trim_start_matches('/')).await;
+            return self.owner_request(req, path.trim_start_matches('/')).await;
         }
         if path == "/tickets" && req.method() == Method::Get {
             let tickets: Vec<Ticket> = self.transaction_sync(|board| {
@@ -275,7 +417,7 @@ impl DurableObject for Board {
                     },
                     _ => return api_error(400, "invalid_cursor", "Done page cursor is invalid."),
                 };
-                let (mut tickets, has_more): (Vec<Ticket>, bool) = self.transaction_sync(move |board| {
+                let (tickets, has_more): (Vec<Ticket>, bool) = self.transaction_sync(move |board| {
                     let mut tickets: Vec<Ticket> = if let Some((updated_at, id)) = after {
                         board.sql.exec(
                             "SELECT id, title, description, status, position, created_at, updated_at, claimed_by, claim_expires_at, resume_agent_id, pr_url FROM tickets WHERE status='done' AND (updated_at < ? OR (updated_at = ? AND id < ?)) ORDER BY updated_at DESC, id DESC LIMIT 11",
@@ -296,7 +438,8 @@ impl DurableObject for Board {
         }
         if path == "/tickets" && req.method() == Method::Post {
             let input: CreateTicket = req.json().await?;
-            return no_store(self.create(input)?);
+            let request_id = req.headers().get("X-Kanban-Request-Id")?.unwrap_or_else(|| "unavailable".to_string());
+            return no_store(self.create(input, &request_id)?);
         }
         if let Some(id) = path.strip_prefix("/tickets/") {
             if req.method() == Method::Patch {
@@ -423,7 +566,7 @@ impl Board {
         Ok(rows.first().is_some_and(|row| row.count >= IN_PROGRESS_LIMIT))
     }
 
-    fn create(&self, input: CreateTicket) -> Result<Response> {
+    fn create(&self, input: CreateTicket, request_id: &str) -> Result<Response> {
         let title = input.title.trim();
         if title.is_empty() || title.chars().count() > 120 || input.description.trim().is_empty() {
             return api_error(400, "invalid_ticket", "A title (up to 120 characters) and description are required.");
@@ -439,7 +582,7 @@ impl Board {
             board.sql.exec("INSERT INTO tickets(id,title,description,status,position,created_at,updated_at) VALUES(?,?,?,'ready',?,?,?)", Some(vec![create_id.clone().into(), title.into(), description.into(), pos.into(), now.into(), now.into()]))?;
             Ok(())
         })?;
-        self.ticket_response(&id, 201)
+        self.ticket_response_with_request_id(&id, 201, Some(request_id))
     }
 
     fn update(&self, id: &str, input: UpdateTicket) -> Result<Response> {
@@ -516,7 +659,22 @@ impl Board {
     }
 
     fn ticket_response(&self, id: &str, status: u16) -> Result<Response> {
-        match self.load_ticket(id)? { Some(ticket) => Ok(Response::from_json(&ticket)?.with_status(status)), None => api_error(500, "storage_error", "The task was saved but could not be read back.") }
+        self.ticket_response_with_request_id(id, status, None)
+    }
+
+    fn ticket_response_with_request_id(
+        &self,
+        id: &str,
+        status: u16,
+        request_id: Option<&str>,
+    ) -> Result<Response> {
+        match self.load_ticket(id)? {
+            Some(ticket) => Ok(Response::from_json(&ticket)?.with_status(status)),
+            None => match request_id {
+                Some(request_id) => api_error_with_request_id(500, "storage_error", "The task was saved but could not be read back.", request_id),
+                None => api_error(500, "storage_error", "The task was saved but could not be read back."),
+            },
+        }
     }
 }
 

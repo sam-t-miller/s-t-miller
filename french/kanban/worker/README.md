@@ -134,13 +134,15 @@ release verification, credentials, and recovery.
 | `GET /kanban/agent-api/ready` | `tickets:read-ready` | Ready tickets ordered by position and ticket ID. |
 | `POST /kanban/agent-api/claim-next` | `tickets:claim` | JSON with `result` equal to `claimed`, `empty`, or `capacity`. A successful claim includes the ticket and its lease expiry. |
 | `POST /kanban/agent-api/tickets/{id}/lease` | `tickets:renew-claimed` | Renew the caller's live claim for 24 hours and return the ticket. |
-| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked` or `review`. The caller's lease stays active through Blocked and Review. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
+| `PATCH /kanban/agent-api/tickets/{id}/status` | `tickets:update-claimed` | Accept JSON with `status` set to `blocked`, `review`, or `in_progress`. The caller's lease stays active through Blocked and Review. The caller can resume its own claimed ticket from Blocked or Review to the top of In progress while preserving the lease, subject to the five-ticket limit. A Review transition may also include `pr_url` set to an HTTPS GitHub pull request URL. |
 | `POST /kanban/agent-api/tickets/{id}/complete-merged` | `tickets:complete-merged` | Move a ticket from Review to Done after its linked pull request is merged; repeated calls for a Done ticket succeed. |
 
-The owner can use **Continue feedback** on a claimed Review ticket to move the
-same ticket to the top of In progress while preserving its live lease. This
-operation checks the five-ticket limit and requires the agent to still have an
-active token with lease and status scopes.
+After the user replies to a question or gives review feedback in chat, the
+agent can resume its own claimed Blocked or Review ticket through the same
+status endpoint. The operation checks the agent's active claim and the
+five-ticket limit, then keeps the existing lease. The owner board's **Resume
+agent** and **Continue feedback** controls remain available for manual
+administration.
 
 ### Complete tickets after a pull request merge
 
@@ -175,8 +177,9 @@ Ready, or To do clears its claim; lease expiry also returns it to Ready. The
 board's **Resume agent** button moves a still claimed Blocked ticket back to
 In progress without replacing its lease. For older paused claims, it grants a
 new lease on the same ticket. **Release to Ready** clears an active or paused
-claim and puts the ticket at the bottom of Ready. These controls require the
-configured administrator.
+claim and puts the ticket at the bottom of Ready. These manual controls require
+the configured administrator; an agent can resume its own live Blocked or
+Review claim through the status endpoint.
 
 ### Owner board ticket reads
 
