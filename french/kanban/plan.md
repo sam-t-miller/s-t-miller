@@ -113,7 +113,7 @@ On the merged site, the signed-in editor moved the existing Ready ticket to To d
 - Add repository agent instructions pointing to this plan and describing how to use the Kanban API with an agent token.
 - On an explicit request to take the next task, atomically claim the top Ready ticket, unless five tickets are already In progress.
 - Work in an isolated branch/worktree and reference the Kanban ticket ID in the pull request.
-- On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. Keep the claim through Blocked and Review. After the user replies, the owner uses **Resume agent** to return a still claimed Blocked ticket to In progress; the agent renews its existing lease before resuming work.
+- On uncertainty, stop, move the ticket to Blocked, and ask the user a focused question. Keep the claim through Blocked and Review. After the user replies or gives review feedback, the agent resumes its own still-claimed ticket to In progress through the agent API, subject to the five-ticket limit, then renews its existing lease before continuing work. The user does not need to open the board to resume the agent.
 - Move work to Review when the PR is ready. Leave merging and closing to the user; a merged PR moves its linked ticket from Review to Done automatically.
 - Never auto-start an agent just because a ticket is created or moved to Ready.
 
