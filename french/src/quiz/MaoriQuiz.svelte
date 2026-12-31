@@ -6,13 +6,12 @@
   import HomeLink from '../shared/HomeLink.svelte';
   import { sample } from './sample';
   import {
-    chooseMaoriChapterSentences, gradeMaoriAnswer, isMacronNearMiss, isMaoriFinalUnlocked,
+    chooseMaoriGroupSentences, gradeMaoriAnswer, isMacronNearMiss, isMaoriFinalUnlocked,
     isMaoriGroupUnlocked, isMaoriSentenceQuizUnlocked, maoriAnswerOptions, maoriChapters,
     maoriGroupItems, maoriPreviewUnlocked, maoriQuestionId, maoriSentenceRoundLength,
     maoriStorageKey, passedMaoriDirection, readMaoriProgress,
-    type MaoriChapter, type MaoriCourseItem, type MaoriDirection, type MaoriProgress,
+    type MaoriCourseItem, type MaoriDirection, type MaoriGroup, type MaoriProgress,
   } from './maori-course';
-  import { maoriSentenceBanks } from './maori-sentences';
   import { getQuizProgress, isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
 
   const translations = new Intl.ListFormat('en', { type: 'disjunction' });
@@ -22,7 +21,7 @@
     scope: string;
     direction: MaoriDirection;
     items: MaoriCourseItem[];
-    sentenceChapter?: MaoriChapter;
+    sentenceGroup?: MaoriGroup;
     finished?: boolean;
     index: number;
     score: number;
@@ -48,23 +47,23 @@
     catch { storageWarning = true; }
   }
   function passed(id: string, direction: MaoriDirection) { return passedMaoriDirection(saved.passed, id, direction); }
-  function start(title: string, scope: string, direction: MaoriDirection, items: MaoriCourseItem[], sentenceChapter?: MaoriChapter) {
+  function start(title: string, scope: string, direction: MaoriDirection, items: MaoriCourseItem[], sentenceGroup?: MaoriGroup) {
     failed = false;
     session = {
-      title, scope, direction, sentenceChapter,
-      items: sentenceChapter ? items : sample(items, items.length),
+      title, scope, direction, sentenceGroup,
+      items: sentenceGroup ? items : sample(items, items.length),
       index: 0, score: 0, answered: false, response: '',
     };
   }
-  async function startSentences(chapter: MaoriChapter, direction: MaoriDirection) {
-    start('Putting it all together', `${chapter.id}:sentences`, direction, chooseMaoriChapterSentences(chapter), chapter);
+  async function startSentences(group: MaoriGroup, direction: MaoriDirection) {
+    start(`Putting it all together · ${group.title}`, `${group.id}:sentences`, direction, chooseMaoriGroupSentences(group.id), group);
     await tick();
     input?.focus({ preventScroll: true });
   }
-  async function returnToChapter(direction: MaoriDirection) {
+  async function returnToChapter(group: MaoriGroup, direction: MaoriDirection) {
     session = undefined;
     await tick();
-    document.getElementById(`sentences-${direction}`)?.focus();
+    document.getElementById(`sentences-${group.id}-${direction}`)?.focus();
   }
   function startFinal(chapterIndex: number, direction: MaoriDirection) {
     const chapter = maoriChapters[chapterIndex];
@@ -84,7 +83,7 @@
             });
           } else persist();
         }
-        if (session.sentenceChapter) {
+        if (session.sentenceGroup) {
           session.finished = true;
           await tick();
           resultHeading?.focus();
@@ -111,32 +110,31 @@
 <svelte:head><title>Māori words · Languages</title><meta name="description" content="Learn Māori words by theme with typed quizzes and strict macron spelling." /></svelte:head>
 <main>
   <header><a href="/quiz/" class="crumb">Languages <span aria-hidden="true">/</span> Māori</a><HomeLink /></header>
-  {#if session?.finished && session.sentenceChapter}
-    {@const { sentenceChapter, direction, score, items } = session}
+  {#if session?.finished && session.sentenceGroup}
+    {@const { sentenceGroup, title, direction, score, items } = session}
     <article>
-      <p class="eyebrow">Putting it all together · {label(direction)}</p>
+      <p class="eyebrow">{title} · {label(direction)}</p>
       <h1 bind:this={resultHeading} tabindex="-1">{score} of {items.length} correct</h1>
       {#if storageWarning}<p class="notice">Progress could not be saved. You can keep learning during this visit.</p>{/if}
       <div class="actions">
-        <button type="button" onclick={() => startSentences(sentenceChapter, direction)}>Try again</button>
-        <button type="button" onclick={() => returnToChapter(direction)}>Back to chapter</button>
+        <button type="button" onclick={() => startSentences(sentenceGroup, direction)}>Try again</button>
+        <button type="button" onclick={() => returnToChapter(sentenceGroup, direction)}>Back to chapter</button>
       </div>
     </article>
   {:else if session}
-    {@const { groupId, word } = session.items[session.index]}
-    {@const context = word.context ?? (session.sentenceChapter ? maoriSentenceBanks.find(bank => bank.id === groupId)?.tip : undefined)}
+    {@const { word } = session.items[session.index]}
     {@const answers = maoriAnswerOptions(word, session.direction)}
     {@const toMaori = session.direction === 'en-mi'}
-    {@const sentenceDirection = session.sentenceChapter ? session.direction : undefined}
-    {#if sentenceDirection}
-      <button class="back" type="button" onclick={() => returnToChapter(sentenceDirection)}>← Back to chapter</button>
+    {@const { sentenceGroup, direction } = session}
+    {#if sentenceGroup}
+      <button class="back" type="button" onclick={() => returnToChapter(sentenceGroup, direction)}>← Back to chapter</button>
     {/if}
     <article>
-      <p class="eyebrow">{session.title}{session.sentenceChapter ? ` · ${label(session.direction)}` : ''}</p>
+      <p class="eyebrow">{session.title}{sentenceGroup ? ` · ${label(direction)}` : ''}</p>
       <h1 id="prompt">
         <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
       </h1>
-      {#if context}<p id="translation-context">{context}</p>{/if}
+      {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <p class="count">Question {session.index + 1} of {session.items.length} · {session.score} correct</p>
       <form onsubmit={check}>
         <input
@@ -144,7 +142,7 @@
           aria-label="Translation"
           bind:this={input}
           bind:value={session.response}
-          aria-describedby={context ? 'prompt translation-context' : 'prompt'}
+          aria-describedby={word.context ? 'prompt translation-context' : 'prompt'}
           autocomplete="off"
           autocorrect="off"
           spellcheck="false"
@@ -171,7 +169,7 @@
         <button class="primary">
           {#if !session.answered}Check answer
           {:else if session.index + 1 === session.items.length}See result
-          {:else if session.sentenceChapter}Next sentence
+          {:else if sentenceGroup}Next sentence
           {:else}Next word
           {/if}
         </button>
@@ -180,14 +178,14 @@
   {:else if selectedChapter}
     {@const chapterIndex = maoriChapters.findIndex(ch => ch.id === selectedChapter)}
     {@const chapter = maoriChapters[chapterIndex]}
-    {@const sentencesUnlocked = isMaoriSentenceQuizUnlocked(saved.passed, chapter)}
     <button class="back" onclick={back}>← Chapters</button>
     <h1>{chapter.title}</h1>
     {#if failed}<p class="notice">A chapter pass needs every answer correct. Practise the missed words and try that direction again.</p>{/if}
     {#each chapter.groups as group, groupIndex (group.id)}
       {@const canOpen = isMaoriGroupUnlocked(saved.passed, chapterIndex, groupIndex)}
+      {@const sentencesUnlocked = isMaoriSentenceQuizUnlocked(saved.passed, chapterIndex, groupIndex)}
       <article class="group">
-        <div><p class="eyebrow">Group {groupIndex + 1} · {group.words.length} words</p><h2>{group.title}</h2><p>{group.lesson}</p>
+        <div><p class="eyebrow">Group {groupIndex + 1} · {group.words.length} words</p><h2 id={`group-title-${group.id}`}>{group.title}</h2><p>{group.lesson}</p>
           <details>
             <summary>Study this group</summary>
             <ul class="word-list">
@@ -209,6 +207,27 @@
           {/each}
         </div>
       </article>
+      <article class="group sentence-practice" aria-labelledby={`sentence-title-${group.id} group-title-${group.id}`}>
+        <div>
+          <p class="eyebrow">Optional practice · {maoriSentenceRoundLength} sentences</p>
+          <h2 id={`sentence-title-${group.id}`}>Putting it all together</h2>
+          {#if !sentencesUnlocked}
+            <p>Pass this group in both directions to unlock.</p>
+          {:else if chapterIndex > 0 || groupIndex > 0}
+            <p>Use words from this group with vocabulary you’ve already learned.</p>
+          {:else}
+            <p>Use this group’s new words in full sentences.</p>
+          {/if}
+        </div>
+        <div class="actions">
+          {#each directions as direction (direction)}
+            {@const complete = passed(`${group.id}:sentences`, direction)}
+            <button id={`sentences-${group.id}-${direction}`} disabled={!sentencesUnlocked} class:passed={complete}
+              aria-label={`${label(direction)} sentence practice for ${group.title}${complete ? ', completed' : ''}`}
+              onclick={() => startSentences(group, direction)}>{label(direction)} {complete ? '✓' : ''}</button>
+          {/each}
+        </div>
+      </article>
     {/each}
     <article class="group final">
       <div>
@@ -220,21 +239,6 @@
         {#each directions as direction (direction)}
           {@const complete = passed(`${chapter.id}:final`, direction)}
           <button disabled={!isMaoriFinalUnlocked(saved.passed, chapter)} class:passed={complete} onclick={() => startFinal(chapterIndex,direction)}>{label(direction)} {complete ? '✓' : ''}</button>
-        {/each}
-      </div>
-    </article>
-    <article class="group sentence-practice" aria-labelledby="sentence-practice-title">
-      <div>
-        <p class="eyebrow">Optional practice · {maoriSentenceRoundLength} sentences</p>
-        <h2 id="sentence-practice-title">Putting it all together</h2>
-        <p>{sentencesUnlocked ? 'Translate sentences using vocabulary from this chapter.' : 'Pass the chapter final in both directions to unlock.'}</p>
-      </div>
-      <div class="actions">
-        {#each directions as direction (direction)}
-          {@const complete = passed(`${chapter.id}:sentences`, direction)}
-          <button id={`sentences-${direction}`} disabled={!sentencesUnlocked} class:passed={complete}
-            aria-label={`${label(direction)} sentence practice${complete ? ', completed' : ''}`}
-            onclick={() => startSentences(chapter, direction)}>{label(direction)} {complete ? '✓' : ''}</button>
         {/each}
       </div>
     </article>

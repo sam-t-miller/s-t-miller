@@ -5,10 +5,12 @@
 Choose **Languages → Māori** to study two themed chapters of 100 words each.
 Groups unlock in order after perfect English-to-Māori and Māori-to-English
 rounds. Each chapter ends with a full 100-word assessment in both directions.
-After each chapter final, **Putting it all together** offers an optional round
-of ten sentences using vocabulary from across that chapter. Pass both directions
-of the chapter final to unlock it. A perfect practice round earns a checkmark
-for that direction. The next chapter opens as soon as you pass the final.
+After each vocabulary group, **Putting it all together** offers an optional
+round of ten sentences. Pass the group's word quizzes in both directions to
+unlock it. The first round uses the first group's words. Later rounds draw
+seven sentences featuring the group's new words and three from earlier groups,
+including previous chapters. A perfect sentence round earns a checkmark for
+that direction. The next group opens when you pass the word quizzes.
 Progress stays in this browser unless the owner signs in to sync. Answers are
 typed, and macrons are required. A row of accessible vowel buttons can insert
 ā, ē, ī, ō and ū.

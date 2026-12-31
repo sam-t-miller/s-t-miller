@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chooseMaoriChapterSentences, findMaoriItem, gradeMaoriAnswer, isMacronNearMiss,
+  chooseMaoriGroupSentences, findMaoriItem, gradeMaoriAnswer, isMacronNearMiss,
   isMaoriGroupUnlocked, isMaoriSentenceQuizUnlocked,
   maoriChapters, maoriGroupItems, maoriQuestionId,
 } from './maori-course';
@@ -49,66 +49,65 @@ describe('Māori translations', () => {
   });
 });
 
-describe('Māori chapter sentence practice', () => {
-  it('pairs consecutive groups and keeps the chapter finals at 100 words', () => {
-    const pairs = maoriChapters.flatMap(chapter => {
+describe('Māori group sentence practice', () => {
+  const groups = maoriChapters.flatMap(chapter => chapter.groups);
+
+  it('includes a bank for every group and keeps the chapter finals at 100 words', () => {
+    for (const chapter of maoriChapters) {
       expect(chapter.groups.flatMap(group => group.words)).toHaveLength(100);
-      return chapter.groups.flatMap((group, index) =>
-        index % 2 === 0 ? [[group.id, chapter.groups[index + 1].id]] : []);
-    });
-    expect(maoriSentenceBanks.map(review => review.groupIds)).toEqual(pairs);
+    }
+    expect(maoriSentenceBanks.map(bank => bank.introducedIn)).toEqual(groups.map(group => group.id));
     const questionIds = new Set<string>();
-    for (const review of maoriSentenceBanks) {
-      expect(review.words).toHaveLength(10);
-      for (const item of maoriGroupItems(review)) {
-        expect(findMaoriItem(review.id, item.word.id)).toBe(item.word);
-        for (const direction of ['en-mi', 'mi-en'] as const) questionIds.add(maoriQuestionId(item, direction));
-      }
-    }
-    expect(questionIds.size).toBe(160);
-  });
-
-  it('practises at least four distinct vocabulary items from each group in a pair', () => {
-    const groups = maoriChapters.flatMap(chapter => chapter.groups);
-    for (const review of maoriSentenceBanks) {
-      const sentences = review.words.map(word => ` ${word.maori.toLowerCase().replace(/[.,!?]/gu, '')} `);
-      for (const id of review.groupIds) {
-        const group = groups.find(group => group.id === id)!;
-        const used = new Set(group.words.map(word => word.maori.toLowerCase())
-          .filter(word => sentences.some(sentence => sentence.includes(` ${word} `))));
-        expect(used.size, `${review.id} vocabulary from group ${id}`).toBeGreaterThanOrEqual(4);
+    for (const bank of maoriSentenceBanks) {
+      expect(bank.words.length).toBeGreaterThanOrEqual(bank.introducedIn === '1.1' ? 10 : 7);
+      for (const item of maoriGroupItems(bank)) {
+        expect(findMaoriItem(bank.id, item.word.id)).toBe(item.word);
+        for (const direction of ['en-mi', 'mi-en'] as const) {
+          const id = maoriQuestionId(item, direction);
+          expect(questionIds.has(id)).toBe(false);
+          questionIds.add(id);
+        }
       }
     }
   });
 
-  it('opens after both finals and leaves the next chapter independent of sentence scores', () => {
-    const [first, second] = maoriChapters;
-    const groupPasses = Object.fromEntries(first.groups.flatMap(({ id }) =>
-      [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
-    const oneFinal = { ...groupPasses, 'chapter-1:final:en-mi': true };
-    const bothFinals = { ...oneFinal, 'chapter-1:final:mi-en': true };
-    expect(isMaoriSentenceQuizUnlocked(groupPasses, first)).toBe(false);
-    expect(isMaoriSentenceQuizUnlocked(oneFinal, first)).toBe(false);
-    expect(isMaoriSentenceQuizUnlocked(bothFinals, first)).toBe(true);
-    expect(isMaoriSentenceQuizUnlocked(bothFinals, second)).toBe(false);
-    expect(isMaoriGroupUnlocked(bothFinals, 1, 0)).toBe(true);
+  it('uses vocabulary from each newly introduced group', () => {
+    for (const [index, bank] of maoriSentenceBanks.entries()) {
+      const sentences = bank.words.map(word => ` ${word.maori.toLowerCase().replace(/[.,!?]/gu, '')} `);
+      const used = new Set(groups[index].words.map(word => word.maori.toLowerCase())
+        .filter(word => sentences.some(sentence => sentence.includes(` ${word} `))));
+      expect(used.size, `vocabulary from group ${bank.introducedIn}`).toBeGreaterThanOrEqual(4);
+    }
   });
 
-  it.each(maoriChapters)('draws ten distinct sentences from across $title', chapter => {
-    const banks = maoriSentenceBanks.filter(bank => chapter.groups.some(group => group.id === bank.groupIds[0]));
-    for (const random of [() => 0, () => 0.99]) {
-      const items = chooseMaoriChapterSentences(chapter, random);
-      expect(new Set(items.map(item => maoriQuestionId(item, 'en-mi'))).size).toBe(10);
-      for (const bank of banks) {
-        const count = items.filter(item => item.groupId === bank.id).length;
-        expect(count).toBeGreaterThanOrEqual(2);
-        expect(count).toBeLessThanOrEqual(3);
+  it('opens after both word quizzes and leaves the next group independent of sentence scores', () => {
+    const onePass = { '1.1:en-mi': true };
+    const bothPasses = { ...onePass, '1.1:mi-en': true };
+    expect(isMaoriSentenceQuizUnlocked({}, 0, 0)).toBe(false);
+    expect(isMaoriSentenceQuizUnlocked({ ...onePass, '1.1:sentences:en-mi': true }, 0, 0)).toBe(false);
+    expect(isMaoriSentenceQuizUnlocked(bothPasses, 0, 0)).toBe(true);
+    expect(isMaoriSentenceQuizUnlocked(bothPasses, 0, 1)).toBe(false);
+    expect(isMaoriSentenceQuizUnlocked({ '2.1:en-mi': true, '2.1:mi-en': true }, 1, 0)).toBe(false);
+    expect(isMaoriGroupUnlocked(bothPasses, 0, 1)).toBe(true);
+  });
+
+  it('draws ten distinct sentences from the current group and any earlier group', () => {
+    for (const [index, bank] of maoriSentenceBanks.entries()) {
+      const earlier = maoriSentenceBanks.slice(0, index).flatMap(bank => bank.words);
+      for (const random of [() => 0, () => 0.99]) {
+        const items = chooseMaoriGroupSentences(bank.introducedIn, random);
+        expect(new Set(items.map(item => maoriQuestionId(item, 'en-mi'))).size).toBe(10);
+        expect(items.filter(item => bank.words.includes(item.word))).toHaveLength(index === 0 ? 10 : 7);
+        expect(items.filter(item => earlier.includes(item.word))).toHaveLength(index === 0 ? 0 : 3);
       }
     }
+    const fromChapterOne = maoriSentenceBanks[0].words;
+    expect(chooseMaoriGroupSentences('2.8', () => 0).filter(item => fromChapterOne.includes(item.word))).toHaveLength(3);
   });
 
   it('grades full sentences in both directions with optional punctuation and required macrons', () => {
-    const [student, hungry] = maoriSentenceBanks[0].words;
+    const student = findMaoriItem('review-1-2', 'student')!;
+    const hungry = findMaoriItem('review-1-2', 'hungry')!;
     expect(gradeMaoriAnswer(student, 'en-mi', '  kei te harikoa te ākonga  '.normalize('NFD'))).toBe(true);
     expect(gradeMaoriAnswer(student, 'en-mi', 'Kei te harikoa te akonga')).toBe(false);
     expect(isMacronNearMiss(student, 'en-mi', 'Kei te harikoa te akonga.')).toBe(true);

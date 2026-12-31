@@ -3,7 +3,7 @@ import { activityQuizzes, quizIds, type QuizId } from '../src/quiz/activity-quiz
 import { createCountryQuiz } from '../src/quiz/country-regions';
 import { chooseHistoryQuestions } from '../src/quiz/history/questions';
 import { chooseTimelineEvents } from '../src/quiz/history/timeline';
-import { chooseMaoriChapterSentences, maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
+import { chooseMaoriGroupSentences, maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
 import { createRound } from '../src/quiz/population/round';
 import { chooseQuizQuestions } from '../src/quiz/questions';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
@@ -170,7 +170,7 @@ for (const source of ['Random', 'Daily'] as const) {
   });
 }
 
-test('offers one optional Māori sentence quiz after the chapter final and saves a perfect round offline', async ({ page, context }) => {
+test('offers an optional Māori sentence quiz after each vocabulary group and saves a perfect round offline', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('./');
   await expect(page.getByText('Available offline')).toBeVisible();
@@ -179,31 +179,28 @@ test('offers one optional Māori sentence quiz after the chapter final and saves
   const nextChapter = page.getByRole('button', { name: /Chapter 2 A day out/ });
   await expect(nextChapter).toBeDisabled();
   await chapter.click();
-  const firstReview = page.getByRole('article', { name: 'Putting it all together', exact: true });
+  const firstReview = page.getByRole('article', { name: 'Putting it all together Who is here?', exact: true });
+  const secondReview = page.getByRole('article', { name: 'Putting it all together How I feel', exact: true });
   const englishToMaori = firstReview.getByRole('button', { name: /English → Māori/ });
   const maoriToEnglish = firstReview.getByRole('button', { name: /Māori → English/ });
   await expect(englishToMaori).toBeDisabled();
-  await expect(firstReview).toContainText('Pass the chapter final in both directions');
+  await expect(firstReview).toContainText('Pass this group in both directions');
   await expect(firstReview).toContainText('Optional practice');
   await expect(firstReview).toContainText('10 sentences');
-  await expect(firstReview).toHaveCount(1);
-  await expect(page.locator('article').nth(-2).getByRole('heading')).toHaveText('Chapter final');
-  await expect(page.locator('article').last().getByRole('heading')).toHaveText('Putting it all together');
+  const headings = [...maoriChapters[0].groups.flatMap(group => [group.title, 'Putting it all together']), 'Chapter final'];
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(headings);
 
-  const curriculum = maoriChapters[0];
-  const passed = Object.fromEntries([...curriculum.groups.map(group => group.id), `${curriculum.id}:final`]
-    .flatMap(id => [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const [firstGroup] = maoriChapters[0].groups;
+  const passed = { '1.1:en-mi': true, '1.1:mi-en': true };
   await page.evaluate(({ key, passed }) => localStorage.setItem(key, JSON.stringify({ version: 1, passed })),
     { key: maoriStorageKey, passed });
   await context.setOffline(true);
   await page.reload();
-  await expect(nextChapter).toBeEnabled();
-  await nextChapter.click();
-  await expect(firstReview).toHaveCount(1);
-  await expect(englishToMaori).toBeDisabled();
-  await button(page, '← Chapters').click();
+  await expect(nextChapter).toBeDisabled();
   await chapter.click();
-  await expect(page.locator('article').last().getByRole('button').first()).toBeEnabled();
+  const secondGroup = page.locator('article.group').filter({ has: page.getByRole('heading', { name: 'How I feel', exact: true }) });
+  await expect(secondGroup.getByRole('button', { name: 'English → Māori' })).toBeEnabled();
+  await expect(secondReview.getByRole('button').first()).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   async function finish(answers: string[]) {
@@ -214,7 +211,7 @@ test('offers one optional Māori sentence quiz after the chapter final and saves
     }
   }
 
-  const items = chooseMaoriChapterSentences(curriculum, first).map(item => item.word);
+  const items = chooseMaoriGroupSentences(firstGroup.id, first).map(item => item.word);
   await englishToMaori.click();
   await expect(page.locator('.translation')).toHaveText(items[0].english);
   await finish(items.map((item, index) => index === 0 ? '' : item.maori));

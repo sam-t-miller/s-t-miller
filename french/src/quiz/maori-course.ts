@@ -122,22 +122,26 @@ function hasPassedMaoriChapter(passed: MaoriPasses, chapter: MaoriChapter): bool
   return isMaoriFinalUnlocked(passed, chapter) && passedBothDirections(passed, `${chapter.id}:final`);
 }
 
-export function isMaoriSentenceQuizUnlocked(passed: MaoriPasses, chapter: MaoriChapter): boolean {
-  return maoriPreviewUnlocked || hasPassedMaoriChapter(passed, chapter);
+export function isMaoriSentenceQuizUnlocked(passed: MaoriPasses, chapterIndex: number, groupIndex: number): boolean {
+  return maoriPreviewUnlocked || (isMaoriGroupUnlocked(passed, chapterIndex, groupIndex)
+    && passedBothDirections(passed, maoriChapters[chapterIndex].groups[groupIndex].id));
 }
 
-function sentenceBanksForChapter(chapter: MaoriChapter) {
-  return maoriSentenceBanks.filter(bank => chapter.groups.some(group => group.id === bank.groupIds[0]));
+const courseGroups = maoriChapters.flatMap(chapter => chapter.groups);
+const sentenceBankByGroup = new Map(maoriSentenceBanks.map(bank => [bank.introducedIn, bank]));
+
+function maoriSentencesForGroup(groupId: string): MaoriCourseItem[] {
+  const bank = sentenceBankByGroup.get(groupId);
+  return bank ? maoriGroupItems(bank) : [];
 }
 
-export function chooseMaoriChapterSentences(chapter: MaoriChapter, random = Math.random): MaoriCourseItem[] {
-  const banks = sentenceBanksForChapter(chapter);
-  // Give every pair of vocabulary groups space in the round before filling the remaining slots.
-  const items = sample(banks, banks.length, random).flatMap((bank, index) => {
-    const count = Math.floor(maoriSentenceRoundLength / banks.length)
-      + Number(index < maoriSentenceRoundLength % banks.length);
-    return sample(maoriGroupItems(bank), count, random);
-  });
+export function chooseMaoriGroupSentences(groupId: string, random = Math.random): MaoriCourseItem[] {
+  const groupIndex = courseGroups.findIndex(group => group.id === groupId);
+  if (groupIndex === -1) return [];
+  const current = maoriSentencesForGroup(groupId);
+  const earlier = courseGroups.slice(0, groupIndex).flatMap(group => maoriSentencesForGroup(group.id));
+  const items = sample(current, earlier.length ? 7 : maoriSentenceRoundLength, random);
+  items.push(...sample(earlier, maoriSentenceRoundLength - items.length, random));
   return sample(items, items.length, random);
 }
 
@@ -149,13 +153,15 @@ export function unlockedMaoriItems(passed: MaoriPasses): MaoriCourseItem[] {
   const words = maoriChapters.flatMap((chapter, chapterIndex) =>
     chapter.groups.flatMap((group, groupIndex) =>
       isMaoriGroupUnlocked(passed, chapterIndex, groupIndex) ? maoriGroupItems(group) : []));
-  return words.concat(maoriChapters.flatMap(chapter => isMaoriSentenceQuizUnlocked(passed, chapter)
-    ? sentenceBanksForChapter(chapter).flatMap(maoriGroupItems)
-    : []));
+  return words.concat(maoriChapters.flatMap((chapter, chapterIndex) =>
+    chapter.groups.flatMap((group, groupIndex) => isMaoriSentenceQuizUnlocked(passed, chapterIndex, groupIndex)
+      ? maoriSentencesForGroup(group.id) : [])));
 }
 
-const maoriCatalog = new Map([...maoriChapters.flatMap(chapter => chapter.groups), ...maoriSentenceBanks]
-  .map(group => [group.id, group.words]));
+const maoriCatalog = new Map<string, readonly MaoriWord[]>();
+for (const group of [...courseGroups, ...maoriSentenceBanks]) {
+  maoriCatalog.set(group.id, [...(maoriCatalog.get(group.id) ?? []), ...group.words]);
+}
 
 export function findMaoriItem(groupId: string, wordId: string): MaoriWord | undefined {
   return maoriCatalog.get(groupId)?.find(word => word.id === wordId);
