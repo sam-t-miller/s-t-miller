@@ -41,8 +41,10 @@ files use browser playback controls. The importer also picks up an image or
 video from feed attachments when missing inline. **Open original** remains
 available for unsupported embeds, excerpts and publisher sign-in.
 
-**Hide paid** hides posts labelled **Paid** from the list and unread counts.
-The preference is saved per browser and never changes read status. The
+The reader opens with **Unread** and **Hide paid** enabled, so the list starts
+with unread posts that are not labelled **Paid**. The paid filter preference is
+saved per browser; both filters can be changed without affecting read status.
+**Hide paid** also filters the unread counts. The
 importer checks item access metadata, paid categories and explicit payment
 notices. For Stratechery, it also recognises Daily Update and Interviews
 entries that only repeat the description. Refreshing a feed can update the
