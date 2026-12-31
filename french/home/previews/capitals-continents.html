@@ -126,8 +126,13 @@
     .map-stage {
       background: radial-gradient(ellipse at 46% 32%, #f0f5e7, #dcece5 75%);
     }
-    .atlas { display: block; width: 100%; height: auto; aspect-ratio: 1.98; }
+    .atlas { display: block; width: 100%; height: auto; aspect-ratio: 1.98; cursor: pointer; }
     .graticule { fill: none; stroke: #adcbc0; stroke-width: .65; }
+    .map-hit-area { fill: transparent; pointer-events: all; }
+    .catchment { fill: var(--land); fill-opacity: .15; stroke: var(--edge); stroke-width: .8; stroke-dasharray: 2.2 2.2; pointer-events: all; }
+    .catchment.selected { fill-opacity: .26; stroke-width: 1.4; }
+    .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: #9c4f1f; stroke-width: 1.6; stroke-dasharray: 5 3; stroke-linejoin: round; pointer-events: none; }
+    .central-click-zone.selected { fill-opacity: .43; stroke-width: 2.2; }
     .antarctica { fill: #eef1e9; stroke: #c0ccc1; stroke-width: .8; }
     .north-america { --land: #bed1ab; --edge: #6d8a62; --dot: #4e7842; }
     .central-america { --land: #efb57b; --edge: #ae7443; --dot: #a85a24; }
@@ -149,38 +154,48 @@
       stroke: #abbbae;
     }
     .map-stage .land.selected { fill: #61917b; stroke: #2a6452; stroke-width: 1.45; }
-    .regions {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: .4rem;
-      padding: .65rem .8rem;
-      border-top: 1px solid #cbdcd4;
+    .region-accessibility-controls {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
     }
-    .region-button {
-      display: flex;
-      align-items: center;
-      gap: .45rem;
+    .region-accessibility-controls:focus-within {
+      position: static;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .4rem;
+      width: auto;
+      height: auto;
+      margin: 0;
+      padding: .65rem .8rem;
+      overflow: visible;
+      clip: auto;
+      clip-path: none;
+      border-top: 1px solid #cbdcd4;
+      white-space: normal;
+    }
+    .region-accessibility-controls button {
       min-height: 2.75rem;
-      padding: .32rem .55rem;
+      padding: .35rem .5rem;
       border: 1px solid #dce1d5;
-      border-radius: .63rem;
+      border-radius: .58rem;
       background: #fffdf3;
-      font-size: .81rem;
-      font-weight: 650;
-      line-height: 1.15;
+      color: #173c33;
       text-align: left;
     }
-    .map-dot { width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--dot); }
-    .region-button[aria-pressed="true"] {
-      border-color: var(--green);
-      background: var(--green);
-      color: white;
-    }
-    .region-button[aria-pressed="true"] .map-dot { background: #f5eac8; }
+    .region-accessibility-controls button[aria-pressed="true"] { border-color: #658876; background: #e7eee2; }
     .round-card { padding: 1.15rem; }
     .round-heading { color: var(--muted); }
     .selection-name { display: block; margin-top: .3rem; font-size: clamp(1.9rem, 3vw, 2.45rem); line-height: 1.05; }
     .round-length { margin-top: .4rem; color: var(--muted); font-size: .875rem; }
+    .pool-note { margin-top: .65rem; padding: .55rem .7rem; border-radius: .6rem; background: #e8f0e3; color: #315b46; font-size: .8rem; }
     .mode-list {
       display: grid;
       gap: .4rem;
@@ -250,7 +265,7 @@
     @media (hover: hover) and (pointer: fine) {
       .land:hover { stroke: #245b49; stroke-width: 1.75; }
       .world-button:hover, .mode:hover { box-shadow: inset 0 0 0 1px #83a490; }
-      .region-button:not([aria-pressed="true"]):hover, .quiz-switch button:not([aria-pressed="true"]):hover {
+      .region-accessibility-controls button:not([aria-pressed="true"]):hover, .quiz-switch button:not([aria-pressed="true"]):hover {
         border-color: #83a490;
         background: #f3f6e9;
       }
@@ -268,7 +283,6 @@
       .round-card { padding: .85rem 1rem; }
       .mode-list { margin-block: .65rem; padding-top: .6rem; gap: .3rem; }
       .mode { min-height: 2.75rem; }
-      .regions { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .55rem .65rem; }
       .atlas-header { padding-inline: .75rem; }
       .site-header { column-gap: .5rem; }
       .site-brand { gap: .4rem; font-size: .8rem; }
@@ -374,7 +388,7 @@
     <section id="picker" aria-labelledby="picker-title">
       <div class="intro">
         <h1 id="picker-title" tabindex="-1">Choose a region</h1>
-        <p id="picker-description">Focus your capitals quiz on one region or play the whole world.</p>
+        <p id="picker-description">Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.</p>
       </div>
 
       <div class="layout">
@@ -401,15 +415,16 @@
               <path class="land oceania" data-region="oceania" d="M697.3,241.6L697.7,243.3L696.8,242.9ZM698,244.5L698.7,245.3L697.9,245.5ZM681.9,226.4L681.9,227.3L680.8,226.5ZM685.6,228.8L687.5,230.1L685.5,229.9ZM689.1,231.3L690.3,232.3L688.4,230.9ZM31.1,238.4L31.4,239.2L30.2,238.5ZM673.1,218.4L671.8,215.7L669,213.4L673.2,216.9ZM671,217.4L672,217.5L671.2,220L667.9,221.9L663.8,220.5L666.7,220.2L667.3,219L667.4,220.2L668.9,220ZM648.5,228.4L649.5,213.5L656.4,216.3L658.8,218.6L658.7,219.9L662.2,221.4L662.6,222.8L660.8,223.2L661.2,224.4L663.6,228.3L667.7,231L666.6,232L661.7,230.6L658.8,226L654.2,224.6L653.9,226.3L651.2,226.3L653.3,228.1ZM661.6,212L662.4,212.2L660.6,212.6ZM678.7,222.8L677.5,222.9L676.5,220ZM684.9,302.5L687.4,302.1L686.1,303.8L680.6,307.5L681.1,308.4L679.4,308.1L677.1,309.3L673.7,313L669.5,314.7L666,313.2L672.2,308.9L678.8,306.1L684.1,301.3L685.7,300.8ZM667.5,315.2L665.7,316.1L667.1,314.8ZM693.5,288L695.1,288.7L693.9,292.4L694.9,293.2L695.7,291.5L695.4,294.2L697.1,295L699.8,294.3L696.6,297.9L695.1,297.8L693.3,300L688.4,303.3L687.7,302.6L690.3,299.9L688.9,298L691.1,296.8L693,294.6L693.3,292.9L694,292.9L693.1,286.9ZM53.2,308.1L53.2,309L52.2,308.3ZM689.4,254L693.4,258.8L690.2,256.4ZM722.7,244.6L721.5,245.7L722.2,246L719.4,246.1ZM718.6,247.4L719,249L716.3,249L717,247.8ZM652.1,234.9L652.4,240.5L653.8,240.2L655.2,241.8L655.4,251.1L659.4,254.1L659.9,259.1L661.7,258.9L661.4,261.4L664.1,267.2L662.8,273.5L659.1,279.9L653.9,284.8L647.2,293.9L642.9,294.9L639,296.7L638.8,297.6L638.2,295.6L636.7,295.8L637.5,294.8L633.9,296.9L630.6,295.9L628.7,293.3L629.5,291.3L628.9,289.4L629.7,289L627.4,289.5L628.6,288.2L628.6,286.2L626.9,288.4L625.3,288.7L628.8,284.8L629.4,282.5L623.3,288L622.8,282.4L617.8,280L607.3,281.9L603.6,283.5L601.5,285.6L594.6,285.7L590,288.2L585.3,286.4L585.8,284.7L587.4,283.9L588.5,280.5L587.2,267.7L588.3,268.5L588.1,266.4L589.1,268L588.6,263.7L591.1,257.8L591,259.2L596.8,255L605.7,252.6L608.9,249.1L609.2,246.9L610.8,245.3L611.6,247.8L612.1,244.8L614.4,245.2L614,243.1L615.3,243L615,242.3L616,242.2L616.8,240.2L617.5,240.8L617.7,239.6L620.5,239.7L621.7,241.4L621.2,242.7L622.4,241.4L624.4,242.3L624.1,240.6L627.2,236L631.4,235.3L630.2,233.2L636,235.5L637.8,234.6L638,236L639,235L639.7,235.9L637.4,238L635.9,241.8L642.3,247.3L644.6,248L647.1,244.4L649,235.9L651,232.1ZM638.8,239.2L638.9,240.3L637.9,240.1ZM627.1,234.3L626.3,234.6L626.9,233.5ZM627.5,233.6L629.3,233.8L628,234.9ZM626.2,289.8L627,290.1L624,290.2ZM634.4,301.4L636.3,302.3L640.1,301.6L636.8,306.8L636.1,306L634.2,307.9L632.8,307.7L633.2,302.8L634,301.1Z" />
             </svg>
           </div>
-          <div class="regions" role="group" aria-label="Regions">
-            <button class="region-button north-america" type="button" data-region="north-america" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>North America</button>
-            <button class="region-button central-america" type="button" data-region="central-america" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Central America</button>
-            <button class="region-button south-america" type="button" data-region="south-america" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>South America</button>
-            <button class="region-button europe" type="button" data-region="europe" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Europe</button>
-            <button class="region-button africa" type="button" data-region="africa" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Africa</button>
-            <button class="region-button asia" type="button" data-region="asia" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Asia</button>
-            <button class="region-button central-asia" type="button" data-region="central-asia" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Central Asia</button>
-            <button class="region-button oceania" type="button" data-region="oceania" aria-pressed="false"><span class="map-dot" aria-hidden="true"></span>Oceania</button>
+          <div class="region-accessibility-controls" role="group" aria-label="Choose a map region">
+            <button type="button" data-region="world" aria-pressed="true">Whole world</button>
+            <button type="button" data-region="north-america" aria-pressed="false">North America</button>
+            <button type="button" data-region="central-america" aria-pressed="false">Central America</button>
+            <button type="button" data-region="south-america" aria-pressed="false">South America</button>
+            <button type="button" data-region="europe" aria-pressed="false">Europe</button>
+            <button type="button" data-region="africa" aria-pressed="false">Africa</button>
+            <button type="button" data-region="asia" aria-pressed="false">Asia</button>
+            <button type="button" data-region="central-asia" aria-pressed="false">Central Asia</button>
+            <button type="button" data-region="oceania" aria-pressed="false">Oceania</button>
           </div>
         </section>
 
@@ -418,6 +433,7 @@
             <h2 class="round-heading" id="round-title">Your round</h2>
             <p class="selection-name" id="selection-name">Whole world</p>
             <p class="round-length" id="round-length">10 questions</p>
+            <p class="pool-note" id="pool-note" hidden>Includes Central America questions.</p>
             <div class="mode-list" role="group" aria-label="Question pool">
               <button class="mode" type="button" data-mode="all" aria-pressed="true">
                 <svg class="icon" aria-hidden="true"><use href="#icon-stack" /></svg>
@@ -458,8 +474,8 @@
     // Both quizzes have the same bundled countries. Revision counts and first questions are fixtures.
     const regions = {
       world: { label: 'Whole world', all: 197, example: 'Japan', map: 'JP', revision: 'Brazil', revisionMap: 'BR' },
-      'north-america': { label: 'North America', all: 16, example: 'Canada', map: 'CA', revision: 'Mexico', revisionMap: 'MX' },
-      'central-america': { label: 'Central America', all: 7, example: 'Guatemala', map: 'GT', revision: 'Panama', revisionMap: 'PA' },
+      'north-america': { label: 'North America', all: 23, example: 'Canada', map: 'CA', revision: 'Mexico', revisionMap: 'MX' },
+      'central-america': { label: 'Central America', all: 20, example: 'Guatemala', map: 'GT', revision: 'Panama', revisionMap: 'PA' },
       'south-america': { label: 'South America', all: 12, example: 'Peru', map: 'PE', revision: 'Brazil', revisionMap: 'BR' },
       europe: { label: 'Europe', all: 45, example: 'France', map: 'FR', revision: 'Slovenia', revisionMap: 'SI' },
       africa: { label: 'Africa', all: 54, example: 'Kenya', map: 'KE', revision: 'Namibia', revisionMap: 'NA' },
@@ -470,7 +486,7 @@
     const quizzes = {
       capitals: {
         label: 'Capitals',
-        description: 'Focus your capitals quiz on one region or play the whole world.',
+        description: 'Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.',
         pool: 'All capitals',
         flags: { 'north-america': 2, 'central-america': 1, 'south-america': 3, europe: 4, africa: 2, asia: 1, 'central-asia': 2, oceania: 0 },
         selection: 'world',
@@ -478,7 +494,7 @@
       },
       countries: {
         label: 'Guess the country',
-        description: 'Identify countries by their outlines in one region or across the world.',
+        description: 'Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.',
         pool: 'All countries',
         flags: { 'north-america': 3, 'central-america': 2, 'south-america': 1, europe: 2, africa: 0, asia: 3, 'central-asia': 1, oceania: 2 },
         selection: 'world',
@@ -487,11 +503,89 @@
     };
 
     const map = document.querySelector('#map-stage');
+    const atlas = map.querySelector('.atlas');
+    const regionAnchors = {
+      'north-america': [180, 121],
+      'central-america': [204, 176],
+      'south-america': [249, 239],
+      europe: [397, 100],
+      africa: [410, 203],
+      asia: [561, 140],
+      'central-asia': [496, 121],
+      oceania: [642, 259],
+    };
+    const centralClickZone = [
+      [143, 170], [147, 158], [158, 146], [173, 139], [190, 137], [207, 140],
+      [225, 144], [242, 150], [258, 159], [271, 170], [279, 181], [277, 193],
+      [269, 204], [257, 212], [243, 216], [230, 213], [218, 206], [208, 201],
+      [199, 204], [192, 214], [183, 221], [173, 221], [164, 216], [157, 206],
+      [152, 194], [146, 185],
+    ];
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const hitArea = document.createElementNS(svgNamespace, 'rect');
+    hitArea.setAttribute('class', 'map-hit-area');
+    hitArea.setAttribute('width', '740');
+    hitArea.setAttribute('height', '415');
+    atlas.insertBefore(hitArea, atlas.firstElementChild);
+
+    function clipPolygon(points, a, b, c) {
+      const clipped = [];
+      for (let index = 0; index < points.length; index++) {
+        const start = points[index];
+        const end = points[(index + 1) % points.length];
+        const startDistance = a * start[0] + b * start[1] - c;
+        const endDistance = a * end[0] + b * end[1] - c;
+        const startInside = startDistance <= 0;
+        const endInside = endDistance <= 0;
+        if (startInside) clipped.push(start);
+        if (startInside !== endInside) {
+          const ratio = startDistance / (startDistance - endDistance);
+          clipped.push([
+            start[0] + ratio * (end[0] - start[0]),
+            start[1] + ratio * (end[1] - start[1]),
+          ]);
+        }
+      }
+      return clipped;
+    }
+
+    function polygonPath(points) {
+      return `M${points.map(point => point.join(',')).join('L')}Z`;
+    }
+
+    const centers = Object.entries(regionAnchors).map(([id, point]) => ({ id, point }));
+    const catchmentGroup = document.createElementNS(svgNamespace, 'g');
+    catchmentGroup.setAttribute('aria-hidden', 'true');
+    for (const center of centers) {
+      let polygon = [[0, 0], [740, 0], [740, 415], [0, 415]];
+      for (const neighbor of centers) {
+        if (neighbor.id === center.id) continue;
+        const a = 2 * (neighbor.point[0] - center.point[0]);
+        const b = 2 * (neighbor.point[1] - center.point[1]);
+        const c = neighbor.point[0] ** 2 + neighbor.point[1] ** 2
+          - center.point[0] ** 2 - center.point[1] ** 2;
+        polygon = clipPolygon(polygon, a, b, c);
+        if (!polygon.length) break;
+      }
+      if (!polygon.length) continue;
+      const path = document.createElementNS(svgNamespace, 'path');
+      path.setAttribute('class', `catchment ${center.id}`);
+      path.setAttribute('data-region', center.id);
+      path.setAttribute('d', polygonPath(polygon));
+      catchmentGroup.appendChild(path);
+    }
+    atlas.insertBefore(catchmentGroup, atlas.querySelector('.land'));
+    const centralZonePath = document.createElementNS(svgNamespace, 'path');
+    centralZonePath.setAttribute('class', 'central-click-zone');
+    centralZonePath.setAttribute('d', polygonPath(centralClickZone));
+    atlas.appendChild(centralZonePath);
+
     const worldButton = document.querySelector('#whole-world');
     const start = document.querySelector('#start');
     const modeButtons = [...document.querySelectorAll('[data-mode]')];
     const regionButtons = [...document.querySelectorAll('button[data-region]')];
-    const landPaths = [...map.querySelectorAll('path[data-region]')];
+    const landPaths = [...map.querySelectorAll('path.land[data-region]')];
+    const catchmentPaths = [...map.querySelectorAll('path.catchment')];
     const quizButtons = [...document.querySelectorAll('[data-quiz]')];
     const picker = document.querySelector('#picker');
     const question = document.querySelector('#question');
@@ -499,9 +593,9 @@
     let activeQuiz = new URLSearchParams(location.search).get('quiz') === 'countries' ? 'countries' : 'capitals';
 
     function flaggedCount({ selection, flags }) {
-      return selection === 'world'
-        ? Object.values(flags).reduce((total, count) => total + count, 0)
-        : flags[selection];
+      if (selection === 'world') return Object.values(flags).reduce((total, count) => total + count, 0);
+      if (selection === 'north-america') return flags['north-america'] + flags['central-america'];
+      return flags[selection];
     }
 
     function render(announce = true) {
@@ -513,7 +607,12 @@
       const length = count ? `${count} ${count === 1 ? 'question' : 'questions'}` : 'No flagged questions in this region';
       map.dataset.selection = selection;
       worldButton.setAttribute('aria-pressed', selection === 'world');
-      for (const path of landPaths) path.classList.toggle('selected', path.dataset.region === selection);
+      for (const path of landPaths) {
+        path.classList.toggle('selected', path.dataset.region === selection
+          || (selection === 'north-america' && path.dataset.region === 'central-america'));
+      }
+      for (const path of catchmentPaths) path.classList.toggle('selected', path.dataset.region === selection);
+      centralZonePath.classList.toggle('selected', selection === 'central-america' || selection === 'north-america');
       for (const button of regionButtons) button.setAttribute('aria-pressed', button.dataset.region === selection);
       for (const button of modeButtons) button.setAttribute('aria-pressed', button.dataset.mode === mode);
       for (const button of quizButtons) button.setAttribute('aria-pressed', button.dataset.quiz === activeQuiz);
@@ -521,6 +620,7 @@
       document.querySelector('#picker-description').textContent = quiz.description;
       document.querySelector('#selection-name').textContent = region.label;
       document.querySelector('#round-length').textContent = length;
+      document.querySelector('#pool-note').hidden = selection !== 'north-america';
       document.querySelector('#all-pool-label').textContent = quiz.pool;
       document.querySelector('#all-count').textContent = region.all;
       document.querySelector('#flagged-count').textContent = flagged;
@@ -536,9 +636,46 @@
       render();
     }
 
+    function insidePolygon(point, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const [xi, yi] = polygon[i];
+        const [xj, yj] = polygon[j];
+        const crosses = (yi > point[1]) !== (yj > point[1])
+          && point[0] < (xj - xi) * (point[1] - yi) / (yj - yi) + xi;
+        if (crosses) inside = !inside;
+      }
+      return inside;
+    }
+
+    function nearestRegion(point) {
+      let nearest = centers[0];
+      let nearestDistance = Infinity;
+      for (const center of centers) {
+        const distance = (point[0] - center.point[0]) ** 2 + (point[1] - center.point[1]) ** 2;
+        if (distance < nearestDistance) {
+          nearest = center;
+          nearestDistance = distance;
+        }
+      }
+      return nearest.id;
+    }
+
     map.addEventListener('click', event => {
-      const region = event.target.closest('[data-region]')?.dataset.region;
-      if (region) selectRegion(region);
+      const matrix = atlas.getScreenCTM();
+      if (!matrix) return;
+      const screenPoint = atlas.createSVGPoint();
+      screenPoint.x = event.clientX;
+      screenPoint.y = event.clientY;
+      const point = screenPoint.matrixTransform(matrix.inverse());
+      if (insidePolygon([point.x, point.y], centralClickZone)) {
+        selectRegion('central-america');
+        return;
+      }
+      const region = event.target instanceof Element
+        ? event.target.closest('path[data-region]')?.dataset.region
+        : undefined;
+      selectRegion(region ?? nearestRegion([point.x, point.y]));
     });
     worldButton.addEventListener('click', () => selectRegion('world'));
     for (const button of regionButtons) {

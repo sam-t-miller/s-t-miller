@@ -1,6 +1,6 @@
 export const geographyRegions = [
-  { id: 'north-america', name: 'North America', codes: 'AG BB BS CA CU DM DO GD HT JM KN LC MX TT US VC' },
-  { id: 'central-america', name: 'Central America', codes: 'BZ CR GT HN NI PA SV' },
+  { id: 'north-america', name: 'North America', codes: 'CA MX US' },
+  { id: 'central-america', name: 'Central America', codes: 'AG BB BS BZ CR CU DM DO GD GT HN HT JM KN LC NI PA SV TT VC' },
   { id: 'south-america', name: 'South America', codes: 'AR BO BR CL CO EC GY PE PY SR UY VE' },
   {
     id: 'europe',

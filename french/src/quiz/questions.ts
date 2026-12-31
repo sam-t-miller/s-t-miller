@@ -184,7 +184,8 @@ export function getEligibleQuizQuestions(
   return pool.filter(question => {
     if (flaggedIds && !flaggedIds.has(question.id)) return false;
     if (questionWeight(attempts, question.id) === 0) return false;
-    if (geographyRegion && question.geographyRegion !== geographyRegion) return false;
+    if (geographyRegion && question.geographyRegion !== geographyRegion
+      && !(geographyRegion === 'north-america' && question.geographyRegion === 'central-america')) return false;
     if (option === 'all') return true;
     if (categoryId === presidents.id) return question.presidentMode === option;
     if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
