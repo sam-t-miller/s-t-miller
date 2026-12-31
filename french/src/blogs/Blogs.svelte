@@ -38,6 +38,8 @@
   let currentIndex = $derived(current ? articleOrder.indexOf(current.id) : -1);
   let story = $state<string>();
   let pending = $state<string[]>([]);
+  let swipedId = $state('');
+  let suppressArticleClick = false;
   let dialog: HTMLDialogElement;
   let removing = $state<Feed>();
   let url = $state('');
@@ -45,29 +47,33 @@
   let challengedUrl = $state('');
   let scroll = 0;
   let swipeStart: { x: number; y: number; id: number } | undefined;
+  let listSwipeStart: { x: number; y: number; id: number; articleId: string } | undefined;
 
   function choose(id: string) {
+    swipedId = '';
     feedId = id;
     window.scrollTo(0, 0);
   }
 
-  // A refresh and a feed edit can both request a snapshot while reads are being saved.
-  const snapshots = new Set<Map<string, number>>();
+  // Prevent stale or refreshed snapshots from restoring articles deleted as read.
+  const dismissed = new Set<string>();
+  const snapshots = new Set<Set<string>>();
   let nextSnapshot = 0;
   let appliedSnapshot = 0;
   async function loadLibrary() {
     const version = ++nextSnapshot;
-    const readChanges = new Map<string, number>();
-    snapshots.add(readChanges);
+    const deletedDuringRequest = new Set<string>();
+    snapshots.add(deletedDuringRequest);
     try {
       const snapshot = await request<Library>();
       if (version < appliedSnapshot) return;
-      for (const item of snapshot.articles) item.read = readChanges.get(item.id) ?? item.read;
+      snapshot.articles = snapshot.articles.filter(item =>
+        !dismissed.has(item.id) && !deletedDuringRequest.has(item.id));
       appliedSnapshot = version;
       library = snapshot;
       if (!selected) feedId = '';
     } finally {
-      snapshots.delete(readChanges);
+      snapshots.delete(deletedDuringRequest);
     }
   }
 
@@ -142,15 +148,16 @@
     }
   }
 
-  async function mark(article: Article, read: boolean) {
+  async function mark(article: Article) {
     if (pending.includes(article.id)) return;
     pending.push(article.id);
     try {
-      await request({ action: 'read', id: article.id, read });
-      article.read = Number(read);
-      for (const readChanges of snapshots) readChanges.set(article.id, article.read);
-      const row = library.articles.find(item => item.id === article.id);
-      if (row) row.read = article.read;
+      await request({ action: 'read', id: article.id, read: true });
+      article.read = 1;
+      dismissed.add(article.id);
+      for (const deletedDuringRequest of snapshots) deletedDuringRequest.add(article.id);
+      library.articles = library.articles.filter(item => item.id !== article.id);
+      if (swipedId === article.id) swipedId = '';
     } catch (cause) {
       error = 'Couldn’t save read status. ' + message(cause);
     } finally {
@@ -175,7 +182,7 @@
       const { body } = await request<{ body: string }>(undefined, '/' + article.id);
       if (current?.id !== article.id) return;
       story = body;
-      if (!article.read) await mark(article, true);
+      if (!article.read) await mark(article);
     } catch (cause) {
       if (current?.id === article.id) {
         story = 'The saved text couldn’t be loaded. You can still open the original.';
@@ -202,7 +209,57 @@
     swipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier };
   }
 
+  function startListSwipe(event: TouchEvent, articleId: string) {
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('a, .mark, .swipe-action button, input, select, textarea, video, iframe, table, pre, [contenteditable="true"]')) {
+      listSwipeStart = undefined;
+      return;
+    }
+    listSwipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier, articleId };
+  }
+
+  function finishListSwipe(event: TouchEvent) {
+    const start = listSwipeStart;
+    listSwipeStart = undefined;
+    const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
+    if (!start || !touch || window.getSelection()?.toString()) return false;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return false;
+    suppressArticleClick = true;
+    window.setTimeout(() => { suppressArticleClick = false; }, 0);
+    if (deltaX <= -120) {
+      const article = library.articles.find(item => item.id === start.articleId);
+      if (article && !article.read) void mark(article);
+      swipedId = '';
+    } else if (deltaX < 0) {
+      swipedId = start.articleId;
+    } else if (swipedId === start.articleId) {
+      swipedId = '';
+    }
+    return true;
+  }
+
+  function openFromList(event: MouseEvent, article: Article) {
+    if (suppressArticleClick) {
+      event.preventDefault();
+      return;
+    }
+    void open(article);
+  }
+
+  function markFromSwipe(event: MouseEvent, article: Article) {
+    if (suppressArticleClick) {
+      event.preventDefault();
+      return;
+    }
+    void mark(article);
+  }
+
   function finishSwipe(event: TouchEvent) {
+    if (finishListSwipe(event)) return;
     const start = swipeStart;
     swipeStart = undefined;
     const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
@@ -215,6 +272,7 @@
 
   function cancelSwipe() {
     swipeStart = undefined;
+    listSwipeStart = undefined;
   }
 
   async function navigate() {
@@ -288,8 +346,8 @@
     <article ontouchstart={startSwipe}>
       <div class="tools">
         <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
-        <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
-          {item.read ? 'Mark as unread' : 'Mark as read'}
+        <button disabled={story === undefined || !!item.read || pending.includes(item.id)} onclick={() => mark(item)}>
+          {item.read ? 'Marked as read' : 'Mark as read'}
         </button>
       </div>
       {@render byline(item)}
@@ -348,17 +406,25 @@
           </div>
         </div>
         {#each articles as item (item.id)}
-          {@const label = item.read ? 'Mark as unread' : 'Mark as read'}
-          <div class="row" class:read={!!item.read}>
-            <button class="entry" onclick={() => open(item)}>
-              {@render byline(item)}
-              <strong>{item.title}</strong>
-              <span class="preview">{feedText(item.preview)}</span>
-            </button>
-            <button class="mark" aria-label={label + ' · ' + item.title} title={label} disabled={pending.includes(item.id)}
-              onclick={() => mark(item, !item.read)}>
-              {#if item.read}{@render icon('M5 12l5 5L20 7', 16)}{:else}<span class="dot"></span>{/if}
-            </button>
+          {@const label = 'Mark as read'}
+          <div class="row" class:read={!!item.read} role="group" aria-label={'Article ' + item.title}
+            ontouchstart={event => startListSwipe(event, item.id)}>
+            {#if swipedId === item.id}
+              <div class="swipe-action">
+                <button aria-label={'Mark as read · ' + item.title} onclick={event => markFromSwipe(event, item)}>Mark as read</button>
+              </div>
+            {/if}
+            <div class="row-content" class:swiped={swipedId === item.id}>
+              <button class="entry" onclick={event => openFromList(event, item)}>
+                {@render byline(item)}
+                <strong>{item.title}</strong>
+                <span class="preview">{feedText(item.preview)}</span>
+              </button>
+              <button class="mark" aria-label={label + ' · ' + item.title} title={label} disabled={pending.includes(item.id)}
+                onclick={() => mark(item)}>
+                <span class="dot"></span>
+              </button>
+            </div>
           </div>
         {:else}
           {#if matching.length}

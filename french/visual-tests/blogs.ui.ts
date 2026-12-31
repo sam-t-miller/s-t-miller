@@ -79,6 +79,7 @@ for (const width of [390, 1200]) {
     await page.setViewportSize({ width, height: 844 });
     let following = false;
     let refreshes = 0;
+    const dismissed = new Set<string>();
     const feed = { id: 'f', title: 'Letters from afar', updated: Date.now() };
     const body = '<p>Somewhere over the Pacific.</p><script>alert(1)</script><img src="https://tracker.invalid/"><p>Another paragraph.</p>';
     const articles = ['A postcard from the islands', 'The long way home'].map((title, i) => ({
@@ -93,7 +94,7 @@ for (const width of [390, 1200]) {
       const req = route.request();
       if (req.method() === 'GET') {
         if (req.url().endsWith('/0')) return route.fulfill({ json: { body } });
-        return route.fulfill({ json: following ? { feeds: [feed], articles } : { feeds: [], articles: [] } });
+        return route.fulfill({ json: following ? { feeds: [feed], articles: articles.filter(item => !dismissed.has(item.id)) } : { feeds: [], articles: [] } });
       }
       const data = req.postDataJSON();
       if (data.action === 'subscribe') {
@@ -103,7 +104,7 @@ for (const width of [390, 1200]) {
         following = true;
         return route.fulfill({ json: { id: feed.id } });
       }
-      if (data.action === 'read') articles[Number(data.id)].read = Number(data.read);
+      if (data.action === 'read' && data.read) dismissed.add(data.id);
       if (data.action === 'remove') following = false;
       if (data.action === 'refresh') refreshes++;
       return route.fulfill({ json: { ok: true } });
@@ -142,29 +143,25 @@ for (const width of [390, 1200]) {
     await expect(page.locator('.entry')).toHaveCount(1);
     await button('Unread').click();
     await button('Mark as read · ' + articles[1].title).click();
-    await button('Hide paid').click();
-    await expect(page.locator('.entry')).toHaveCount(2);
-    await expect(page.getByText(articles[0].title, { exact: true })).toBeVisible();
-    await button('Mark as unread · ' + articles[1].title).click();
-    await button('Unread').click();
+    await expect(page.locator('.entry')).toHaveCount(0);
+    await button('Show paid articles').click();
+    await expect(page.locator('.entry')).toHaveCount(1);
+    await expect(page.locator('.entry')).toContainText(articles[0].title);
+    await button('Refresh feeds').click();
+    await expect.poll(() => refreshes).toBe(2);
+    await expect(page.locator('.entry')).toHaveCount(1);
     await page.getByText(articles[0].title, { exact: true }).click();
     await expect(page.getByText('Paid', { exact: true })).toBeVisible();
-    await expect(button('Mark as unread')).toBeEnabled();
+    await expect(button('Marked as read')).toBeDisabled();
     await expect(page.locator('.story p')).toHaveText(['Somewhere over the Pacific.', 'Another paragraph.']);
     await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute('href', articles[0].link);
     expect(external).toEqual([]);
-    expect(articles[0].read).toBe(1);
+    expect(dismissed.has(articles[0].id)).toBe(true);
     await page.screenshot({ path: 'visual-snapshots/blogs-story-' + width + '.png' });
     if (width === 390) await page.goBack();
     else await button('Back').click();
-    await button('Unread').click();
-    await button('Mark as read · ' + articles[1].title).click();
-    await expect(button('Mark as unread · ' + articles[1].title)).toBeEnabled();
     await page.reload();
     await expect(page.getByText('You’re all caught up.')).toBeVisible();
-    await button('Unread').click();
-    await button('Mark as unread · ' + articles[1].title).click();
-    await expect(button('Mark as read · ' + articles[1].title)).toBeEnabled();
     await page.getByRole('navigation').getByText(feed.title).click();
     await button('Remove feed').click();
     await button('Remove').click();
@@ -263,7 +260,7 @@ test('retries temporary feed failures and keeps saved articles when refresh fail
   const attempts = new Map<string, number>();
   const article = {
     id: 'saved', feed: 'offline', title: 'Saved article', published: Date.now(),
-    preview: 'Saved text', read: 1, paid: 0, link: 'https://example.org/saved',
+    preview: 'Saved text', read: 0, paid: 0, link: 'https://example.org/saved',
   };
   await page.route('**/kanban/api/blogs', async route => {
     if (route.request().method() === 'GET') {
@@ -287,10 +284,10 @@ test('retries temporary feed failures and keeps saved articles when refresh fail
   for (const feed of feeds.slice(1)) await expect(alert).toContainText(feed.title);
   await expect(alert).not.toContainText('Letters');
   expect(Object.fromEntries(attempts)).toEqual({ recover: 3, offline: 3, denied: 1, limited: 1 });
-  await expect(page.getByRole('button', { name: 'Mark as unread · Saved article' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Mark as read · Saved article' })).toBeEnabled();
 });
 
-test('manages feeds and restores an article while refresh runs in the background', async ({ page }) => {
+test('manages feeds and keeps unread articles while refresh runs in the background', async ({ page }) => {
   const slow = { id: 'slow', title: 'Slow feed', updated: Date.now() };
   const added = { id: 'added', title: 'New feed', updated: Date.now() };
   let feeds = [slow];
@@ -316,7 +313,6 @@ test('manages feeds and restores an article while refresh runs in the background
       feeds.push(added);
       return route.fulfill({ json: { id: added.id } });
     }
-    if (data.action === 'read') article.read = Number(data.read);
     if (data.action === 'remove') feeds = feeds.filter(feed => feed.id !== data.id);
     if (data.action === 'refresh') {
       await refresh;
@@ -328,13 +324,9 @@ test('manages feeds and restores an article while refresh runs in the background
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const icon = button('Refresh feeds').locator('svg');
   await page.goto(url);
-  await page.getByText(article.title, { exact: true }).click();
-  await expect(button('Mark as unread')).toBeEnabled();
   due = true;
   await page.reload();
-  await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
-  await expect(button('Mark as unread')).toBeEnabled();
-  await button('Back').click();
+  await expect(page.locator('.entry')).toContainText(article.title);
   await expect(icon).toHaveCSS('animation-name', 'refresh-spin');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(icon).toHaveCSS('animation-name', 'none');
@@ -345,10 +337,11 @@ test('manages feeds and restores an article while refresh runs in the background
   await expect(page.getByRole('heading', { name: added.title })).toBeVisible();
   await page.getByRole('navigation').getByText(slow.title).click();
   await button('Unread').click();
-  await expect(button('Mark as unread · Saved article')).toBeEnabled();
+  await expect(button('Mark as read · Saved article')).toBeEnabled();
   await button('Remove feed').click();
   await button('Remove').click();
   await expect(page.getByRole('navigation').getByText(slow.title)).toHaveCount(0);
+  await expect(page.locator('.entry')).toHaveCount(0);
   await expect(button('Refresh feeds')).toBeDisabled();
   release();
   await expect(button('Refresh feeds')).toBeEnabled();

@@ -103,13 +103,14 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
     body: '<p>Full story</p><img src="https://publisher.example/cover.jpg?a=1&amp;b=2" alt="">',
   });
   await write({ action: 'read', id: article, read: true });
+  assert.equal((await list()).articles.some(item => item.id === article), false);
+  await requireStatus(404, reader + '/' + article);
   await write({ action: 'refresh', id });
   offline = true;
   const temporary = await write({ action: 'refresh', id }, 422);
   assert.equal(temporary.error, 'feed_unavailable');
-  assert.equal((await list()).articles[1].read, 1);
-  await write({ action: 'read', id: article, read: false });
-  assert.equal((await list()).articles[1].read, 0);
+  assert.equal((await list()).articles.some(item => item.id === article), false);
+  offline = false;
   await write({ action: 'remove', id });
   await requireStatus(404, reader + '/' + article);
   await write({ action: 'refresh', id }, 404);
@@ -120,12 +121,10 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   assert.deepEqual(posts.filter(item => item.paid).map(item => item.title).sort(),
     ['Category', 'Metadata', 'Notice', 'Update']);
   const update = posts.find(item => item.title === 'Update');
-  await write({ action: 'read', id: update.id, read: true });
   unlocked = true;
   await write({ action: 'refresh', id: publication.id });
   const changed = (await list()).articles.find(item => item.id === update.id);
   assert.equal(changed.paid, 0);
-  assert.equal(changed.read, 1);
 
   const { id: syndicated } = await write({ action: 'subscribe', url: challengedRss + '#feed', allow_syndication: true });
   const imported = (await list()).articles.find(item => item.feed === syndicated);
@@ -133,14 +132,15 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   assert.equal(imported.link, 'https://another-publisher.example/stories/one');
   assert.equal(imported.preview, '<p>From the original feed.</p>');
   await write({ action: 'read', id: imported.id, read: true });
+  assert.equal((await list()).articles.some(item => item.id === imported.id), false);
   await write({ action: 'refresh', id: syndicated });
   assert.equal(syndicationRequests, 2);
+  assert.equal((await list()).articles.some(item => item.id === imported.id), false);
   syndicationOffline = true;
   const unavailable = await write({ action: 'refresh', id: syndicated }, 422);
   assert.equal(unavailable.error, 'syndication_error');
   const saved = (await list()).articles.filter(item => item.feed === syndicated);
-  assert.equal(saved.length, 1);
-  assert.equal(saved[0].read, 1);
+  assert.equal(saved.length, 0);
   const fallback = await subscribe(publicRss + '#fragment', 422);
   assert.equal(fallback.error, 'syndication_error');
   assert.equal(fallback.feed_url, publicRss);
@@ -164,7 +164,7 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   await upload(publicRss, atom, 404, browserFeed.id);
   syndicationOffline = false;
   await subscribe(publicRss);
-  console.log('PASS: browser challenges, opt-in syndication, refresh and retained read state.');
+  console.log('PASS: browser challenges, opt-in syndication, refresh and read article deletion.');
   console.log('PASS: paid previews, public articles, access metadata and unlocking on refresh.');
-  console.log('PASS: owner RSS and Atom subscriptions, refresh, chronology, read status and removal.');
+  console.log('PASS: owner RSS and Atom subscriptions, refresh, chronology, read deletion and removal.');
 }

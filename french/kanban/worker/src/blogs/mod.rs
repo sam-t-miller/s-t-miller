@@ -59,6 +59,11 @@ struct Address {
     allow_syndication: i64,
 }
 
+#[derive(Deserialize)]
+struct Id {
+    id: String,
+}
+
 #[derive(Deserialize, Serialize)]
 struct Content {
     body: String,
@@ -116,6 +121,20 @@ impl Board {
         )",
             None,
         )?;
+        self.sql.exec(
+            "CREATE TABLE IF NOT EXISTS dismissed_articles (
+            id TEXT PRIMARY KEY
+        )",
+            None,
+        )?;
+        // Old versions retained read article bodies. Convert them to small
+        // feed-entry markers so refreshes cannot put those articles back.
+        self.sql.exec(
+            "INSERT OR IGNORE INTO dismissed_articles(id)
+             SELECT id FROM articles WHERE read=1",
+            None,
+        )?;
+        self.sql.exec("DELETE FROM articles WHERE read=1", None)?;
         self.sql.exec(
             "CREATE INDEX IF NOT EXISTS articles_by_feed ON articles(feed, published DESC)",
             None,
@@ -199,17 +218,31 @@ impl Board {
         };
         match action {
             Action::Read { id, read } => {
-                if self
-                    .sql
-                    .exec(
-                        "UPDATE articles SET read=? WHERE id=?",
-                        Some(vec![(read as i64).into(), id.into()]),
-                    )?
-                    .rows_written()
-                    == 0
-                {
-                    return missing();
+                if !read {
+                    return api_error(
+                        409,
+                        "already_dismissed",
+                        "Read articles are removed and cannot be restored from the reader.",
+                    );
                 }
+                return self.transaction_sync(move |reader| {
+                    if reader
+                        .sql
+                        .exec(
+                            "INSERT OR IGNORE INTO dismissed_articles(id)
+                         SELECT id FROM articles WHERE id=?",
+                            Some(vec![id.clone().into()]),
+                        )?
+                        .rows_written()
+                        == 0
+                    {
+                        return missing();
+                    }
+                    reader
+                        .sql
+                        .exec("DELETE FROM articles WHERE id=?", Some(vec![id.into()]))?;
+                    no_store(Response::from_json(&serde_json::json!({ "ok": true }))?)
+                });
             }
             Action::Remove { id } => {
                 self.sql
@@ -304,6 +337,11 @@ impl Board {
 
             for entry in feed.entries.into_iter().rev() {
                 let key = format!("{:x}", Sha256::digest(format!("{id}:{}", entry.key)));
+                let dismissed: Vec<Id> = reader.sql.exec(
+                    "SELECT id FROM dismissed_articles WHERE id=?",
+                    Some(vec![key.clone().into()]),
+                )?.to_array()?;
+                if dismissed.iter().any(|item| !item.id.is_empty()) { continue; }
                 reader.sql.exec(
                     "INSERT INTO articles(id,feed,title,link,published,body,paid) VALUES(?,?,?,?,?,?,?)
                      ON CONFLICT(id) DO UPDATE SET title=excluded.title, link=excluded.link,
