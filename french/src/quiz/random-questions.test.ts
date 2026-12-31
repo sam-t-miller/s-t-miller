@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, randomQuestionIds } from './random-questions';
 import { presidentQuestions, presidents } from './history/president-questions';
 import { maoriChapters } from './maori-course';
+import { maoriSentenceReviews } from './maori-sentences';
 import { quizCategories } from './questions';
 
 const [firstChapter, secondChapter] = maoriChapters;
@@ -22,12 +23,25 @@ test('random rounds unlock Chapter 2 after both Chapter 1 finals', () => {
     [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
   const words = (passes: Record<string, boolean>) =>
     chooseRandomQuizQuestions(500, 'languages', () => 0, {}, undefined, passes)
-      .flatMap(question => question.kind === 'maori' ? [question.word] : []);
+      .flatMap(question => question.kind === 'maori' && !question.groupId.startsWith('review-') ? [question.word] : []);
   const firstChapterWords = firstChapter.groups.flatMap(group => group.words);
 
   expect(words({ ...passed, 'chapter-1:final:en-mi': true })).toEqual(firstChapterWords);
   expect(words({ ...passed, 'chapter-1:final:en-mi': true, 'chapter-1:final:mi-en': true }))
     .toEqual([...firstChapterWords, ...secondChapter.groups[0].words]);
+});
+
+test('unlocked Māori sentences join Languages Random and Random all', () => {
+  const passed = { '1.1:en-mi': true, '1.1:mi-en': true, '1.2:mi-en': true };
+  const sentences = (group: string | undefined, passes: Record<string, boolean>) =>
+    chooseRandomQuizQuestions(10, group, () => 0.999, {}, undefined, passes)
+      .flatMap(question => question.kind === 'maori' && question.groupId.startsWith('review-') ? [question.word] : []);
+  expect(sentences('languages', passed)).toEqual([]);
+  const both = { ...passed, '1.2:en-mi': true };
+  expect(sentences('languages', both)).toEqual(maoriSentenceReviews[0].words);
+  expect(sentences(undefined, both)).toContain(maoriSentenceReviews[0].words[2]);
+  expect(sentences('geography', both)).toEqual([]);
+  expect(sentences('history', both)).toEqual([]);
 });
 
 test('Random all mixes unlocked Māori with other kinds and unrelated groups exclude it', () => {

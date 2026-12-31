@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { finderId } from '../src/quiz/country-regions';
 import { historyId } from '../src/quiz/history/questions';
-import { maoriStorageKey } from '../src/quiz/maori-course';
+import { createDailySession, decodeQuestion } from '../src/quiz/daily-session';
+import { maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
 import { progressKey } from '../src/quiz/progress';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
 import { expectTodaySourceSummary } from './activity-helpers';
@@ -203,6 +204,40 @@ test('can reopen a saved draft offline', async ({ page, context }) => {
   }
 });
 
+test('restores a Daily sentence and its draft offline', async ({ page, context }) => {
+  const passes = Object.fromEntries(maoriChapters[0].groups.flatMap(({ id }) =>
+    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const session = Array.from({ length: 28 }, (_, i) => createDailySession(`2026-12-${String(i + 1).padStart(2, '0')}`, passes))
+    .find(round => round.questions.some(q => q.kind === 'maori' && q.group.startsWith('review-')))!;
+  const index = session.questions.findIndex(q => q.kind === 'maori' && q.group.startsWith('review-'));
+  const question = decodeQuestion(session.questions[index]);
+  if (question?.kind !== 'maori') throw new Error('Expected a Māori sentence');
+  session.current = index;
+  session.firstResults = Array(index).fill(true);
+  await page.clock.setFixedTime(new Date(`${session.day}T12:00:00+13:00`));
+  await page.goto('./');
+  await expect(page.getByText('Available offline')).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.evaluate(round => localStorage.setItem(`quiz.daily.${round.day}`, JSON.stringify(round)), session);
+  await page.reload();
+  const resume = page.getByRole('button', { name: `Daily quiz Resume · ${index + 1} of 30` });
+  await resume.click();
+  const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
+  await expect(page.locator('#prompt span')).toHaveText(prompt);
+  await page.getByRole('textbox').fill('sentence draft');
+  await context.setOffline(true);
+  try {
+    await page.goto('./');
+    await resume.click();
+    await expect(page.locator('#prompt span')).toHaveText(prompt);
+    await expect(page.getByRole('textbox')).toHaveValue('sentence draft');
+    await answer(page, question);
+    await expect(page.getByRole('status')).toContainText('Correct!');
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
 test('recovering a Daily activity entry after its journal was cleared gives one credit', async ({ page }) => {
   const date = new Date('2026-12-21T19:15:00Z');
   const [question] = chooseDailyQuizQuestions(date);
@@ -231,10 +266,13 @@ test('recovering a Daily activity entry after its journal was cleared gives one 
   await expectOneCredit();
 });
 
-test('Languages Random reads saved Māori passes and scores unlocked words', async ({ page }) => {
-  const passed = { '1.1:en-mi': true, '1.1:mi-en': true };
+test('Languages Random reads saved Māori passes and scores unlocked sentences and words', async ({ page }) => {
+  const passed = { '1.1:en-mi': true, '1.1:mi-en': true, '1.2:en-mi': true, '1.2:mi-en': true };
   const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.999, {}, undefined, passed)
     .filter(question => question.kind === 'maori');
+  const scored = questions.find(question => question.groupId === 'review-1-2');
+  expect(scored).toBeDefined();
+  expect(questions.some(question => question.groupId === '1.3')).toBe(true);
   await page.addInitScript(({ key, passed }) => {
     Math.random = () => 0.999;
     localStorage.setItem(key, JSON.stringify({ version: 1, passed }));
@@ -245,8 +283,8 @@ test('Languages Random reads saved Māori passes and scores unlocked words', asy
   for (const [index, question] of questions.entries()) {
     const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
     await expect(page.locator('#prompt span')).toHaveText(prompt);
-    await answer(page, question, index > 0);
-    if (index === 0) await expect(page.getByRole('status')).toContainText('Correct!');
+    await answer(page, question, question !== scored);
+    if (question === scored) await expect(page.getByRole('status')).toContainText('Correct!');
     await page.getByRole('button', { name: index === 9 ? 'See your score' : 'Next question' }).click();
   }
   await expect(page.getByRole('heading', { name: 'Your score: 1 out of 10' })).toBeVisible();

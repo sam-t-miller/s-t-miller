@@ -1,6 +1,6 @@
 import { regions } from './country-regions';
 import { isDateKey } from './daily-date';
-import { maoriChapters, type MaoriPasses } from './maori-course';
+import { findMaoriItem, type MaoriPasses } from './maori-course';
 import { populations } from './population/populations';
 import { allQuizQuestions } from './questions';
 import { chooseDailyQuestionsForDate, dailyLength, type RandomQuizQuestion } from './random-questions';
@@ -41,14 +41,13 @@ export interface DailySession {
   pendingActivity: DailyActivity[];
 }
 
-const maoriGroups = maoriChapters.flatMap(chapter => chapter.groups);
 const typedQuestions = new Map(allQuizQuestions.map(question => [question.id, question]));
 
 function encodeQuestion(question: RandomQuizQuestion): SavedQuestion {
   switch (question.kind) {
     case 'typed': return { kind: 'typed', id: question.question.id };
     case 'maori': return {
-      kind: 'maori', group: maoriGroups.find(group => group.words.includes(question.word))!.id,
+      kind: 'maori', group: question.groupId,
       id: question.word.id, direction: question.direction,
     };
     case 'country-finder': return { kind: question.kind, region: question.region.name, targets: question.targets };
@@ -72,9 +71,10 @@ export function decodeQuestion(value: unknown): RandomQuizQuestion | undefined {
       return;
     }
     case 'maori': {
-      if (value.direction !== 'en-mi' && value.direction !== 'mi-en') return;
-      const word = maoriGroups.find(group => group.id === value.group)?.words.find(word => word.id === value.id);
-      if (word) return { kind: 'maori', word, direction: value.direction };
+      if ((value.direction !== 'en-mi' && value.direction !== 'mi-en')
+        || typeof value.group !== 'string' || typeof value.id !== 'string') return;
+      const word = findMaoriItem(value.group, value.id);
+      if (word) return { kind: 'maori', groupId: value.group, word, direction: value.direction };
       return;
     }
     case 'country-finder': {

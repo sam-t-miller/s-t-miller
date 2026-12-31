@@ -5,6 +5,9 @@
 Choose **Languages → Māori** to study two themed chapters of 100 words each.
 Groups unlock in order after perfect English-to-Māori and Māori-to-English
 rounds. Each chapter ends with a full 100-word assessment in both directions.
+After every two groups, **Putting it all together** offers three sentences to
+translate. Pass both groups in both directions to unlock the practice. A perfect
+round earns a checkmark for that direction. These rounds are optional.
 Progress stays in this browser unless the owner signs in to sync. Answers are
 typed, and macrons are required. A row of accessible vowel buttons can insert
 ā, ē, ī, ō and ū.
@@ -55,8 +58,8 @@ results. The results show your first-pass score and your score with retries,
 both out of 30. Open a completed quiz to see your results or choose Play again.
 The Daily badge counts toward the date of the quiz. Correct answers count
 toward your activity goals on the browser's local date when you answer.
-Daily quiz, Random all and Languages → Random draw Māori words from the groups
-you have unlocked in this browser.
+Daily quiz, Random all and Languages → Random draw Māori words and sentences
+from the lessons and practice rounds you have unlocked.
 
 `pnpm build` builds the French app and the quiz separately. Pages stages
 `src/quiz/dist/` at `/quiz/`. Use `pnpm preview:quiz` to preview that build.

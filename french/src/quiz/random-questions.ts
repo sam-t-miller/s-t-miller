@@ -2,7 +2,7 @@ import { presidents, type PresidentMode } from './history/president-questions';
 import { chooseHistoryQuestions, historyId, type HistoryQuestion } from './history/questions';
 import { chooseTimelineEvents, type TimelineEvent } from './history/timeline';
 import { countryFinderQuestionIds, createCountryQuiz, finderId, type CountryFinderQuestion } from './country-regions';
-import { maoriQuestionId, unlockedMaoriWords, type MaoriDirection, type MaoriPasses, type MaoriWord } from './maori-course';
+import { maoriQuestionId, unlockedMaoriItems, type MaoriCourseItem, type MaoriDirection, type MaoriPasses } from './maori-course';
 import { questionWeight, type Attempts } from './progress';
 import { createRound as createPopulationRound, type Country } from './population/round';
 import { sample } from './sample';
@@ -14,7 +14,7 @@ export type RandomQuizQuestion =
   | ({ readonly kind: 'country-finder' } & Readonly<CountryFinderQuestion>)
   | { readonly kind: 'population'; readonly countries: Country[] }
   | { readonly kind: 'timeline'; readonly events: TimelineEvent[] }
-  | { readonly kind: 'maori'; readonly word: MaoriWord; readonly direction: MaoriDirection }
+  | ({ readonly kind: 'maori'; readonly direction: MaoriDirection } & MaoriCourseItem)
   | ({ readonly kind: 'history' } & Readonly<HistoryQuestion>);
 
 interface QuestionPool {
@@ -27,7 +27,7 @@ export function randomQuestionIds(question: RandomQuizQuestion): string[] {
     case 'country-finder': return countryFinderQuestionIds(question);
     case 'population': return question.countries.map(country => country.code);
     case 'timeline': return question.events.map(event => String(event.year));
-    case 'maori': return [maoriQuestionId(question.word, question.direction)];
+    case 'maori': return [maoriQuestionId(question, question.direction)];
     case 'history': return [historyId(question.year)];
   }
 }
@@ -84,8 +84,8 @@ export function chooseDailyQuestionsForDate(day: string, maoriPasses: MaoriPasse
 }
 
 function createMaoriPool(random: () => number, passed: MaoriPasses): QuestionPool {
-  return { questions: unlockedMaoriWords(passed).map(word => ({
-    kind: 'maori', word, direction: random() < 0.5 ? 'en-mi' : 'mi-en',
+  return { questions: unlockedMaoriItems(passed).map(item => ({
+    kind: 'maori', ...item, direction: random() < 0.5 ? 'en-mi' : 'mi-en',
   })) };
 }
 

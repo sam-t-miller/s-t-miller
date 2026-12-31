@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { gradeMaoriAnswer, isMacronNearMiss, maoriChapters } from './maori-course';
+import {
+  findMaoriItem, gradeMaoriAnswer, isMacronNearMiss, isMaoriReviewUnlocked,
+  maoriChapters, maoriGroupItems, maoriQuestionId,
+} from './maori-course';
+import { maoriSentenceReviews } from './maori-sentences';
 
 function target(groupId: string, wordId: string) {
   const group = maoriChapters.flatMap(chapter => chapter.groups).find(group => group.id === groupId);
@@ -41,5 +45,44 @@ describe('Māori translations', () => {
     expect(gradeMaoriAnswer(orange, 'mi-en', 'orange')).toBe(true);
     expect(gradeMaoriAnswer(clock, 'mi-en', 'clock')).toBe(true);
     expect(gradeMaoriAnswer(clock, 'mi-en', 'orange')).toBe(false);
+  });
+});
+
+describe('Māori sentence reviews', () => {
+  it('pairs consecutive groups and keeps the chapter finals at 100 words', () => {
+    const pairs = maoriChapters.flatMap(chapter => {
+      expect(chapter.groups.flatMap(group => group.words)).toHaveLength(100);
+      return chapter.groups.flatMap((group, index) =>
+        index % 2 === 0 ? [[group.id, chapter.groups[index + 1].id]] : []);
+    });
+    expect(maoriSentenceReviews.map(review => review.groupIds)).toEqual(pairs);
+    const questionIds = new Set<string>();
+    for (const review of maoriSentenceReviews) {
+      expect(review.words).toHaveLength(3);
+      for (const item of maoriGroupItems(review)) {
+        expect(findMaoriItem(review.id, item.word.id)).toBe(item.word);
+        for (const direction of ['en-mi', 'mi-en'] as const) questionIds.add(maoriQuestionId(item, direction));
+      }
+    }
+    expect(questionIds.size).toBe(48);
+  });
+
+  it('requires both directions for both source groups and access to the chapter', () => {
+    expect(isMaoriReviewUnlocked({ '1.1:en-mi': true, '1.1:mi-en': true, '1.2:mi-en': true },
+      maoriSentenceReviews[0])).toBe(false);
+    expect(isMaoriReviewUnlocked({ '1.1:en-mi': true, '1.1:mi-en': true, '1.2:mi-en': true, '1.2:en-mi': true },
+      maoriSentenceReviews[0])).toBe(true);
+    expect(isMaoriReviewUnlocked({ '2.1:en-mi': true, '2.1:mi-en': true, '2.2:en-mi': true, '2.2:mi-en': true },
+      maoriSentenceReviews[4])).toBe(false);
+  });
+
+  it('grades full sentences in both directions with optional punctuation and required macrons', () => {
+    const [student, hungry] = maoriSentenceReviews[0].words;
+    expect(gradeMaoriAnswer(student, 'en-mi', '  kei te harikoa te ākonga  '.normalize('NFD'))).toBe(true);
+    expect(gradeMaoriAnswer(student, 'en-mi', 'Kei te harikoa te akonga')).toBe(false);
+    expect(isMacronNearMiss(student, 'en-mi', 'Kei te harikoa te akonga.')).toBe(true);
+    expect(gradeMaoriAnswer(student, 'mi-en', 'The student')).toBe(false);
+    expect(gradeMaoriAnswer(hungry, 'en-mi', 'Kei te hiakai au')).toBe(true);
+    expect(gradeMaoriAnswer(hungry, 'mi-en', 'I’m hungry!')).toBe(true);
   });
 });

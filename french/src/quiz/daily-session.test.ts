@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { dailyDate, nextDailyMidnight, previousDate } from './daily-date';
 import { createDailySession, decodeQuestion, gradeDailyStep, missedIndices, nextDailyStep, parseDailySession } from './daily-session';
 import { chooseDailyQuestionsForDate } from './random-questions';
+import { maoriChapters } from './maori-course';
 
 test.each([
   ['2026-12-21T11:00:00Z', '2026-12-21', '2026-12-22'],
@@ -27,6 +28,20 @@ test('stores the drawn question variants and resolves Māori words to the catalo
   const original = chooseDailyQuestionsForDate(day, passes).find(question => question.kind === 'maori');
   expect(maori?.word).toBe(original?.word);
   expect(createDailySession(day, undefined, saved).questions).toEqual(saved.questions);
+});
+
+test('resolves saved sentence questions after more course progress has been made', () => {
+  const passes = Object.fromEntries(maoriChapters[0].groups.flatMap(({ id }) =>
+    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const day = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`).find(date =>
+    chooseDailyQuestionsForDate(date, passes).some(question => question.kind === 'maori' && question.groupId.startsWith('review-')))!;
+  expect(day).toBeDefined();
+  const questions = chooseDailyQuestionsForDate(day, passes);
+  const session = createDailySession(day, passes);
+  const saved = parseDailySession(JSON.parse(JSON.stringify(session)), day)!;
+  expect(saved.questions.map(decodeQuestion)).toEqual(questions);
+  expect(createDailySession(day, { ...passes, 'chapter-1:final:en-mi': true, 'chapter-1:final:mi-en': true }, saved)
+    .questions).toEqual(saved.questions);
 });
 
 test('restores a grade before Next and keeps one grade per question', () => {

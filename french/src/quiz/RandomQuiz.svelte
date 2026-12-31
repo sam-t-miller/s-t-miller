@@ -365,6 +365,7 @@
   {:else if question.kind === 'maori'}
     {@const { word, direction } = question}
     {@const toMaori = direction === 'en-mi'}
+    {@const solution = maoriAnswerOptions(word, direction)[0]}
     <section class="typed-question" aria-labelledby="prompt">
       <p class="progress">Languages · Māori</p>
       <h1 id="prompt" tabindex="-1">
@@ -385,7 +386,7 @@
         <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
           {#if result}
             {result === 'correct' ? 'Correct!' : result === 'incorrect' ? 'Not quite.' : ''}
-            The answer is <strong lang={toMaori ? 'mi' : 'en'}>{maoriAnswerOptions(word, direction)[0]}</strong>.
+            The answer is <strong lang={toMaori ? 'mi' : 'en'}>{solution}</strong>{solution.endsWith('.') ? '' : '.'}
           {/if}
         </p>
         <button class="quiz-button quiz-submit" type="submit">{result ? nextLabel : 'Check answer'}</button>
