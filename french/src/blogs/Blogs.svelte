@@ -329,6 +329,7 @@
           <small>{Math.round(swipe.progress * 100)}%</small>
         </div>
       {/if}
+      {#key item.id}
       <article class:swiping={!!swipe}
         style={`--swipe-offset: ${slide ? slide.started ? (slide.direction === 1 ? -1 : 1) * window.innerWidth : slide.offset : swipe?.offset ?? 0}px`}
         ontouchstart={startSwipe} ontouchmove={trackSwipe} ontransitionend={finishSlide}>
@@ -356,6 +357,7 @@
           </a>
         {/if}
       </article>
+      {/key}
       {#if slide}
         {@const incoming = slide.article}
         <article class="reader-next" class:slide-started={slide.started} aria-hidden="true"
