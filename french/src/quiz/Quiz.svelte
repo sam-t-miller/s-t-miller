@@ -17,6 +17,8 @@
   import { drawQuizRound } from './recent-round';
   import { gradeQuestion } from './grade';
   import { allQuizQuestions, chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
+  import GeographySetup from './GeographySetup.svelte';
+  import type { GeographyRegion } from './geography-regions';
   import RandomQuiz from './RandomQuiz.svelte';
   import CountryMap from './maps/CountryMap.svelte';
   import { newZealandDifficulties } from './new-zealand/difficulty';
@@ -280,8 +282,10 @@
 
   const progress = createQuizProgress();
   let selectedQuiz = 'random';
-  let setup = $state<'new-zealand' | 'presidents'>();
+  let setup = $state<'new-zealand' | 'presidents' | 'geography'>();
   let setupHeading = $state<HTMLHeadingElement>();
+  let geographySetupQuiz = $state<'world-capitals' | 'world-countries'>('world-capitals');
+  let selectedGeographyRegion = $state<GeographyRegion>();
   let selectedOption = $state<QuizOption>('all');
   let randomGroupId = $state<string | undefined>();
   let randomSession = $state(false);
@@ -339,7 +343,16 @@
   });
 
   async function chooseQuiz(categoryId: string) {
+    if (categoryId === 'world-capitals' || categoryId === 'world-countries') {
+      geographySetupQuiz = categoryId;
+      selectedGeographyRegion = undefined;
+      setup = 'geography';
+      await tick();
+      setupHeading?.focus();
+      return;
+    }
     if (categoryId === 'new-zealand' || categoryId === 'presidents') {
+      selectedGeographyRegion = undefined;
       setup = categoryId;
       await tick();
       setupHeading?.focus();
@@ -348,14 +361,31 @@
     startQuiz(categoryId);
   }
 
+  function startGeographyQuiz(region: GeographyRegion | undefined, flaggedOnly: boolean) {
+    selectedGeographyRegion = region;
+    practiceOnly = flaggedOnly;
+    startQuiz(geographySetupQuiz);
+  }
+
+  async function backToQuizSelection() {
+    setup = undefined;
+    practiceOnly = false;
+    selectedGeographyRegion = undefined;
+    await tick();
+    document.querySelector<HTMLButtonElement>(`.tile-${geographySetupQuiz}`)?.focus();
+  }
+
   function startQuiz(categoryId = 'random', option: QuizOption = 'all') {
     selectedQuiz = categoryId;
     selectedOption = option;
     setup = undefined;
     const mode = practiceOnly ? 'revision' : 'direct';
-    questions = drawQuizRound(`${mode}.${categoryId}.${option}`, recent =>
+    const geographyRegion = categoryId === 'world-capitals' || categoryId === 'world-countries'
+      ? selectedGeographyRegion : undefined;
+    const historyKey = `${mode}.${categoryId}.${option}${geographyRegion ? `.${geographyRegion}` : ''}`;
+    questions = drawQuizRound(historyKey, recent =>
       chooseQuizQuestions(10, Math.random, categoryId, practiceOnly ? {} : progress.read(), option,
-        practiceOnly ? flaggedIds : undefined, recent), item => [item.id]);
+        practiceOnly ? flaggedIds : undefined, recent, geographyRegion), item => [item.id]);
     current = 0;
     score = 0;
     failedQuestions = [];
@@ -578,6 +608,7 @@
 <main
   class:quiz-home={!started && !setup}
   class:presidents-menu={setup === 'presidents'}
+  class:geography-menu={setup === 'geography'}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
   style:--visible-top={`${viewportTop}px`}
@@ -614,7 +645,11 @@
   {/if}
 
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
-    {#if setup === 'presidents'}
+    {#if setup === 'geography'}
+      <GeographySetup categoryId={geographySetupQuiz} attempts={practiceOnly ? {} : progress.read()}
+        {flaggedIds} initialFlaggedOnly={practiceOnly} bind:heading={setupHeading}
+        onStart={startGeographyQuiz} onBack={backToQuizSelection} />
+    {:else if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}
       <section class="setup" aria-labelledby="difficulty-heading">
@@ -833,6 +868,10 @@
   }
   main.presidents-menu {
     width: min(100% - clamp(1.5rem, 6vw, 3rem), 36rem);
+    padding-top: clamp(.65rem, 3.5vh, 2.25rem);
+  }
+  main.geography-menu {
+    width: min(100% - clamp(1.5rem, 6vw, 3rem), 68rem);
     padding-top: clamp(.65rem, 3.5vh, 2.25rem);
   }
   .presidents-menu article { overflow: visible; background: transparent; box-shadow: none; }
