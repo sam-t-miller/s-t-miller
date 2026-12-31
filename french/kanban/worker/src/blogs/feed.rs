@@ -31,6 +31,10 @@ pub enum FetchError {
     Challenge,
     Syndication,
     Publisher(&'static str),
+    Temporary {
+        message: &'static str,
+        retry_after: Option<String>,
+    },
 }
 
 impl From<&'static str> for FetchError {
@@ -70,17 +74,32 @@ pub async fn fetch(url: Url, allow_syndication: bool) -> Result<Feed, FetchError
     let direct = Box::pin(download(url.clone(), &signal));
     let deadline = match select(direct, Box::pin(timeout)).await {
         Either::Left((Err(FetchError::Challenge), remaining))
-            if allow_syndication || public_endpoint(&url) => remaining,
+            if allow_syndication || public_endpoint(&url) =>
+        {
+            remaining
+        }
         Either::Left((result, _)) => return result,
         Either::Right(_) => {
             controller.abort();
-            return Err("The feed request timed out. Try refreshing later.".into());
+            return Err(FetchError::Temporary {
+                message: "The feed request timed out. Try refreshing later.",
+                retry_after: None,
+            });
         }
     };
 
     // A stalled syndication request should also hand off to the browser.
     let syndicated = Box::pin(download_syndicated(&url, &signal));
     let result = match select(syndicated, deadline).await {
+        Either::Left((
+            Err(
+                error @ FetchError::Temporary {
+                    retry_after: Some(_),
+                    ..
+                },
+            ),
+            _,
+        )) => Err(error),
         Either::Left((result, _)) => result.map_err(|_| FetchError::Syndication),
         Either::Right(_) => {
             controller.abort();
@@ -90,7 +109,7 @@ pub async fn fetch(url: Url, allow_syndication: bool) -> Result<Feed, FetchError
     result
 }
 
-async fn request(url: &Url, signal: &AbortSignal) -> Result<Response, &'static str> {
+async fn request(url: &Url, signal: &AbortSignal) -> Result<Response, FetchError> {
     // Start with fresh headers so the reader's cookies and Access identity stay private.
     let mut init = RequestInit::new();
     init.with_redirect(RequestRedirect::Manual);
@@ -98,7 +117,22 @@ async fn request(url: &Url, signal: &AbortSignal) -> Result<Response, &'static s
     Fetch::Request(request)
         .send_with_signal(signal)
         .await
-        .map_err(|_| UNAVAILABLE)
+        .map_err(|_| temporary(None))
+}
+
+fn temporary(response: Option<&Response>) -> FetchError {
+    let retry_after = response.and_then(|response| {
+        response
+            .headers()
+            .get("Retry-After")
+            .ok()
+            .flatten()
+            .or_else(|| (response.status_code() == 429).then(|| "5".to_owned()))
+    });
+    FetchError::Temporary {
+        message: UNAVAILABLE,
+        retry_after,
+    }
 }
 
 async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError> {
@@ -128,7 +162,8 @@ async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError
                 url = url.join(&location).map_err(|_| INVALID)?;
                 continue;
             }
-            200 => return Ok(read_feed(response.stream(), &url).await?),
+            200 => return read_feed(response.stream(), &url).await,
+            408 | 429 | 500..=599 => return Err(temporary(Some(&response))),
             401 | 403 => return Err("The publisher denied access to this feed.".into()),
             _ => return Err(UNAVAILABLE.into()),
         }
@@ -136,30 +171,34 @@ async fn download(mut url: Url, signal: &AbortSignal) -> Result<Feed, FetchError
     Err(UNAVAILABLE.into())
 }
 
-async fn download_syndicated(url: &Url, signal: &AbortSignal) -> Result<Feed, &'static str> {
+async fn download_syndicated(url: &Url, signal: &AbortSignal) -> Result<Feed, FetchError> {
     let mut endpoint = Url::parse(SYNDICATION_URL).map_err(|_| UNAVAILABLE)?;
     endpoint
         .query_pairs_mut()
         .append_pair("rss_url", url.as_str())
         .append_pair("format", "xml");
     let mut response = request(&endpoint, signal).await?;
-    if response.status_code() != 200 {
-        return Err(UNAVAILABLE);
+    match response.status_code() {
+        200 => read_feed(response.stream(), url).await,
+        408 | 429 | 500..=599 => Err(temporary(Some(&response))),
+        _ => Err(UNAVAILABLE.into()),
     }
-    read_feed(response.stream(), url).await
 }
 
-pub async fn read_feed(stream: worker::Result<ByteStream>, base: &Url) -> Result<Feed, &'static str> {
+pub async fn read_feed(stream: worker::Result<ByteStream>, base: &Url) -> Result<Feed, FetchError> {
     let mut stream = stream.map_err(|_| INVALID)?;
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| UNAVAILABLE)?;
+        let chunk = chunk.map_err(|_| temporary(None))?;
         if bytes.len() + chunk.len() > 5 * 1024 * 1024 {
-            return Err("This feed exceeds the 5 MB limit.");
+            return Err("This feed exceeds the 5 MB limit.".into());
         }
         bytes.extend_from_slice(&chunk);
     }
-    parse(std::str::from_utf8(&bytes).map_err(|_| INVALID)?, base)
+    Ok(parse(
+        std::str::from_utf8(&bytes).map_err(|_| INVALID)?,
+        base,
+    )?)
 }
 
 fn field<'a>(parent: Node<'a, '_>, names: &[&str]) -> Option<&'a str> {
