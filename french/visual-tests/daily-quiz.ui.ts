@@ -268,13 +268,13 @@ test('recovering a Daily activity entry after its journal was cleared gives one 
 
 test('Languages Random reads saved Māori passes and scores unlocked sentences and words', async ({ page }) => {
   const passed = { '1.1:en-mi': true, '1.1:mi-en': true, '1.2:en-mi': true, '1.2:mi-en': true };
-  const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.999, {}, undefined, passed)
+  const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.9, {}, undefined, passed)
     .filter(question => question.kind === 'maori');
   const scored = questions.find(question => question.groupId === 'review-1-2');
   expect(scored).toBeDefined();
   expect(questions.some(question => question.groupId === '1.3')).toBe(true);
   await page.addInitScript(({ key, passed }) => {
-    Math.random = () => 0.999;
+    Math.random = () => 0.9;
     localStorage.setItem(key, JSON.stringify({ version: 1, passed }));
   }, { key: maoriStorageKey, passed });
   await page.goto('./');

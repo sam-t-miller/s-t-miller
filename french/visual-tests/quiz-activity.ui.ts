@@ -177,6 +177,7 @@ test('offers optional sentence reviews between Māori groups and saves a perfect
   const maoriToEnglish = firstReview.getByRole('button', { name: /Māori → English/ });
   await expect(englishToMaori).toBeDisabled();
   await expect(firstReview).toContainText('Pass both groups in both directions');
+  await expect(firstReview).toContainText('10 sentences');
   await expect(page.locator('article').last().getByRole('heading')).toHaveText('Chapter final');
   await expect(page.locator('article').nth(-2)).toContainText('Groups 7–8');
 
@@ -194,18 +195,18 @@ test('offers optional sentence reviews between Māori groups and saves a perfect
     for (const [index, answerText] of answers.entries()) {
       await page.getByRole('textbox', { name: 'Translation' }).fill(answerText);
       await button(page, 'Check answer').click();
-      await button(page, index === 2 ? 'See result' : 'Next sentence').click();
+      await button(page, index === answers.length - 1 ? 'See result' : 'Next sentence').click();
     }
   }
 
   const items = maoriSentenceReviews[0].words;
   await englishToMaori.click();
   await expect(page.locator('.translation')).toHaveText(items[0].english);
-  await finish(['', items[1].maori, items[2].maori]);
-  await expect(page.getByRole('heading', { name: '2 of 3 correct' })).toBeFocused();
+  await finish(items.map((item, index) => index === 0 ? '' : item.maori));
+  await expect(page.getByRole('heading', { name: '9 of 10 correct' })).toBeFocused();
   await button(page, 'Try again').click();
   await finish(items.map(item => item.maori));
-  await expect(page.getByRole('heading', { name: '3 of 3 correct' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '10 of 10 correct' })).toBeVisible();
   await button(page, 'Back to chapter').click();
   await expect(englishToMaori).toBeFocused();
   await expect(englishToMaori).toHaveAccessibleName(/completed/);

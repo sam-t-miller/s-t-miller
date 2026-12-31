@@ -58,13 +58,26 @@ describe('Māori sentence reviews', () => {
     expect(maoriSentenceReviews.map(review => review.groupIds)).toEqual(pairs);
     const questionIds = new Set<string>();
     for (const review of maoriSentenceReviews) {
-      expect(review.words).toHaveLength(3);
+      expect(review.words).toHaveLength(10);
       for (const item of maoriGroupItems(review)) {
         expect(findMaoriItem(review.id, item.word.id)).toBe(item.word);
         for (const direction of ['en-mi', 'mi-en'] as const) questionIds.add(maoriQuestionId(item, direction));
       }
     }
-    expect(questionIds.size).toBe(48);
+    expect(questionIds.size).toBe(160);
+  });
+
+  it('practises at least four distinct vocabulary items from each group in a pair', () => {
+    const groups = maoriChapters.flatMap(chapter => chapter.groups);
+    for (const review of maoriSentenceReviews) {
+      const sentences = review.words.map(word => ` ${word.maori.toLowerCase().replace(/[.,!?]/gu, '')} `);
+      for (const id of review.groupIds) {
+        const group = groups.find(group => group.id === id)!;
+        const used = new Set(group.words.map(word => word.maori.toLowerCase())
+          .filter(word => sentences.some(sentence => sentence.includes(` ${word} `))));
+        expect(used.size, `${review.id} vocabulary from group ${id}`).toBeGreaterThanOrEqual(4);
+      }
+    }
   });
 
   it('requires both directions for both source groups and access to the chapter', () => {

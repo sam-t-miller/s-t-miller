@@ -39,7 +39,9 @@ test('unlocked Māori sentences join Languages Random and Random all', () => {
   expect(sentences('languages', passed)).toEqual([]);
   const both = { ...passed, '1.2:en-mi': true };
   expect(sentences('languages', both)).toEqual(maoriSentenceReviews[0].words);
-  expect(sentences(undefined, both)).toContain(maoriSentenceReviews[0].words[2]);
+  const mixed = sentences(undefined, both);
+  expect(mixed).not.toHaveLength(0);
+  expect(mixed.every(word => maoriSentenceReviews[0].words.includes(word))).toBe(true);
   expect(sentences('geography', both)).toEqual([]);
   expect(sentences('history', both)).toEqual([]);
 });

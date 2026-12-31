@@ -208,7 +208,7 @@ test('syncs a completed Māori sentence review to another browser context', asyn
     await expect(page.locator('.translation')).toHaveText(item.maori);
     await page.getByRole('textbox', { name: 'Translation' }).fill(item.english);
     await page.getByRole('button', { name: 'Check answer' }).click();
-    await page.getByRole('button', { name: index === 2 ? 'See result' : 'Next sentence' }).click();
+    await page.getByRole('button', { name: index === review.words.length - 1 ? 'See result' : 'Next sentence' }).click();
   }
   await expect.poll(() => backend.rows.map(row => row.change)).toContainEqual(
     expect.objectContaining({ kind: 'pass', scope: review.id, direction: 'mi-en' }),
