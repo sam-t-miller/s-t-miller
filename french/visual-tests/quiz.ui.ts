@@ -1,9 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { newZealandPlaceDifficulty } from '../src/quiz/new-zealand/difficulty';
 import { newZealandQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 import { expectTodaySourceSummary } from './activity-helpers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
+
+async function startGeographyQuiz(page: Page, name: 'Capitals' | 'Guess the country') {
+  await page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Start quiz', exact: true }).click();
+}
 
 for (const width of [320, 1280]) {
   test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {
@@ -11,7 +16,7 @@ for (const width of [320, 1280]) {
     await page.goto('./');
     await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.getByRole('button', { name: 'Capitals' }).click();
+    await startGeographyQuiz(page, 'Capitals');
 
     const answer = page.getByRole('textbox', { name: 'Your answer' });
     const feedback = page.getByRole('status');
@@ -148,6 +153,7 @@ test.describe('revision controls on a phone', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
+    await page.getByRole('button', { name: 'Start quiz', exact: true }).tap();
     const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
     await expect(revisionFlag.locator('..')).toContainText('Question 1 of 10');
     const savedPrompt = await page.locator('#prompt').innerText();
@@ -265,7 +271,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Guess the country' }).click();
+  await startGeographyQuiz(page, 'Guess the country');
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();
@@ -381,7 +387,7 @@ test('the tenth correct answer in a quiz shows one passive toast', async ({ page
     db.close();
   });
 
-  await page.getByRole('button', { name: 'Capitals' }).click();
+  await startGeographyQuiz(page, 'Capitals');
   const toast = page.getByTestId('quiz-goal-toast');
   for (let correct = 6; correct <= 11; correct++) {
     const prompt = await page.locator('#prompt').innerText();
@@ -448,13 +454,12 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
 test('reopening a quiz after reload draws a different first question', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  const start = page.getByRole('button', { name: 'Capitals', exact: true });
-  await start.click();
+  await startGeographyQuiz(page, 'Capitals');
   const prompt = page.locator('#prompt');
   await expect(prompt).toHaveText(worldCapitalQuestions[0].clues[0].text);
 
   await page.reload();
-  await start.click();
+  await startGeographyQuiz(page, 'Capitals');
   await expect(prompt).toHaveText(worldCapitalQuestions[10].clues[0].text);
 });
 
@@ -462,7 +467,7 @@ test('Guess the country keeps the tenth-answer toast in view as the phone keyboa
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Guess the country', exact: true }).click();
+  await startGeographyQuiz(page, 'Guess the country');
 
   const answer = page.getByRole('textbox', { name: 'Your answer' });
   const toast = page.getByTestId('quiz-goal-toast');

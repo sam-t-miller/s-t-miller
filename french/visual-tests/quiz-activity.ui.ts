@@ -80,6 +80,9 @@ const gradeFirstAnswer = {
 async function launch(page: Page, id: QuizId) {
   const quiz = activityQuizzes[id];
   await page.getByRole('href' in quiz ? 'link' : 'button', { name: quiz.label, exact: true }).click();
+  if (id === 'world-capitals' || id === 'world-countries') {
+    await button(page, 'Start quiz').click();
+  }
 }
 
 async function expectCount(page: Page, id: QuizId, direct: number, random = 0) {
