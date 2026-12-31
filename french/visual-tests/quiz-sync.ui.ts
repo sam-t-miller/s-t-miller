@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { worldFlagQuestions } from '../src/quiz/questions';
 import { createDailySession } from '../src/quiz/daily-session';
+import { chooseMaoriGroupSentences, maoriChapters } from '../src/quiz/maori-course';
 import { expectTodaySourceSummary } from './activity-helpers';
 
 const baseURL = `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/`;
@@ -190,6 +191,42 @@ test('automatically uses an empty owner backend and keeps guest progress separat
   await expect(page.getByRole('button', { name: 'Practise flagged No saved questions' })).toBeDisabled();
   expect(backend.rows).toHaveLength(0);
   await context.close();
+});
+
+test('syncs completed Māori group sentence practice to another browser context', async ({ page, browser }) => {
+  const backend = sharedBackend();
+  const [group] = maoriChapters[0].groups;
+  const items = chooseMaoriGroupSentences(group.id, () => 0);
+  backend.seed(['en-mi', 'mi-en'].map(direction => ({
+    id: `pass-${group.id}-${direction}`, kind: 'pass', at: 0, scope: group.id, direction,
+  })));
+  await backend.attach(page);
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('maori.html');
+  await page.getByRole('button', { name: /Chapter 1 People and descriptions/ }).click();
+  const practiceName = `Māori → English sentence practice for ${group.title}`;
+  await page.getByRole('button', { name: practiceName, exact: true }).click();
+  for (const [index, { word }] of items.entries()) {
+    await expect(page.locator('.translation')).toHaveText(word.maori);
+    await page.getByRole('textbox', { name: 'Translation' }).fill(word.english);
+    await page.getByRole('button', { name: 'Check answer' }).click();
+    await page.getByRole('button', { name: index === items.length - 1 ? 'See result' : 'Next sentence' }).click();
+  }
+  await expect.poll(() => backend.rows.map(row => row.change)).toContainEqual(
+    expect.objectContaining({ kind: 'pass', scope: `${group.id}:sentences`, direction: 'mi-en' }),
+  );
+
+  const otherContext = await browser.newContext({ baseURL });
+  try {
+    const otherPage = await otherContext.newPage();
+    await backend.attach(otherPage);
+    await otherPage.goto('maori.html');
+    await otherPage.getByRole('button', { name: /Chapter 1 People and descriptions/ }).click();
+    await expect(otherPage.getByRole('button', { name: `${practiceName}, completed`, exact: true }))
+      .toBeEnabled();
+  } finally {
+    await otherContext.close();
+  }
 });
 
 test('automatically restores owner progress and syncs a flag removal after reconnecting', async ({ browser }) => {

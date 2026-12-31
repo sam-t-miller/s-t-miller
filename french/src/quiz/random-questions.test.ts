@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, randomQuestionIds } from './random-questions';
 import { presidentQuestions, presidents } from './history/president-questions';
 import { maoriChapters } from './maori-course';
+import { maoriSentenceBanks } from './maori-sentences';
 import { quizCategories } from './questions';
 
 const [firstChapter, secondChapter] = maoriChapters;
@@ -10,7 +11,7 @@ const [firstGroup, secondGroup] = firstChapter.groups;
 test('Languages Random unlocks the next group after both passes', () => {
   const words = (passed: Record<string, boolean>) =>
     chooseRandomQuizQuestions(500, 'languages', () => 0, {}, undefined, passed)
-      .map(question => question.kind === 'maori' ? question.word : question.kind);
+      .flatMap(question => question.kind === 'maori' && !question.groupId.startsWith('review-') ? [question.word] : []);
 
   expect(words({})).toEqual(firstGroup.words);
   expect(words({ '1.1:en-mi': true })).toEqual(firstGroup.words);
@@ -22,12 +23,27 @@ test('random rounds unlock Chapter 2 after both Chapter 1 finals', () => {
     [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
   const words = (passes: Record<string, boolean>) =>
     chooseRandomQuizQuestions(500, 'languages', () => 0, {}, undefined, passes)
-      .flatMap(question => question.kind === 'maori' ? [question.word] : []);
+      .flatMap(question => question.kind === 'maori' && !question.groupId.startsWith('review-') ? [question.word] : []);
   const firstChapterWords = firstChapter.groups.flatMap(group => group.words);
 
   expect(words({ ...passed, 'chapter-1:final:en-mi': true })).toEqual(firstChapterWords);
   expect(words({ ...passed, 'chapter-1:final:en-mi': true, 'chapter-1:final:mi-en': true }))
     .toEqual([...firstChapterWords, ...secondChapter.groups[0].words]);
+});
+
+test('unlocked Māori sentences join Languages Random and Random all', () => {
+  const sentences = (group: string | undefined, passes: Record<string, boolean>, count = 10) =>
+    chooseRandomQuizQuestions(count, group, () => 0.999, {}, undefined, passes)
+      .flatMap(question => question.kind === 'maori' && question.groupId.startsWith('review-') ? [question.word] : []);
+  expect(sentences('languages', { '1.1:en-mi': true })).toEqual([]);
+  const both = { '1.1:en-mi': true, '1.1:mi-en': true };
+  const firstSentences = maoriSentenceBanks[0].words;
+  expect(new Set(sentences('languages', both, 500))).toEqual(new Set(firstSentences));
+  const mixed = sentences(undefined, both);
+  expect(mixed).not.toHaveLength(0);
+  expect(mixed.every(word => firstSentences.includes(word))).toBe(true);
+  expect(sentences('geography', both)).toEqual([]);
+  expect(sentences('history', both)).toEqual([]);
 });
 
 test('Random all mixes unlocked Māori with other kinds and unrelated groups exclude it', () => {
@@ -126,7 +142,7 @@ test('daily quizzes can use newly unlocked groups without including later ones',
   const words = Array.from({ length: 31 }, (_, day) => new Date(Date.UTC(2026, 11, day + 1)))
     .flatMap(date => chooseDailyQuizQuestions(date, passed))
     .flatMap(question => question.kind === 'maori' ? [question.word] : []);
-  const unlocked = [...firstGroup.words, ...secondGroup.words];
+  const unlocked = [...firstGroup.words, ...secondGroup.words, ...maoriSentenceBanks[0].words];
 
   expect(words.some(word => secondGroup.words.includes(word))).toBe(true);
   expect(words.every(word => unlocked.includes(word))).toBe(true);

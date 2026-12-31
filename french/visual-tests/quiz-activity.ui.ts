@@ -3,7 +3,7 @@ import { activityQuizzes, quizIds, type QuizId } from '../src/quiz/activity-quiz
 import { createCountryQuiz } from '../src/quiz/country-regions';
 import { chooseHistoryQuestions } from '../src/quiz/history/questions';
 import { chooseTimelineEvents } from '../src/quiz/history/timeline';
-import { maoriChapters } from '../src/quiz/maori-course';
+import { chooseMaoriGroupSentences, maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
 import { createRound } from '../src/quiz/population/round';
 import { chooseQuizQuestions } from '../src/quiz/questions';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
@@ -169,6 +169,68 @@ for (const source of ['Random', 'Daily'] as const) {
     }
   });
 }
+
+test('offers an optional Māori sentence quiz after each vocabulary group and saves a perfect round offline', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('./');
+  await expect(page.getByText('Available offline')).toBeVisible();
+  await launch(page, 'maori');
+  const chapter = page.getByRole('button', { name: /Chapter 1 People and descriptions/ });
+  const nextChapter = page.getByRole('button', { name: /Chapter 2 A day out/ });
+  await expect(nextChapter).toBeDisabled();
+  await chapter.click();
+  const firstReview = page.getByRole('article', { name: 'Putting it all together Who is here?', exact: true });
+  const secondReview = page.getByRole('article', { name: 'Putting it all together How I feel', exact: true });
+  const englishToMaori = firstReview.getByRole('button', { name: /English → Māori/ });
+  const maoriToEnglish = firstReview.getByRole('button', { name: /Māori → English/ });
+  await expect(englishToMaori).toBeDisabled();
+  await expect(firstReview).toContainText('Pass this group in both directions');
+  await expect(firstReview).toContainText('Optional practice');
+  await expect(firstReview).toContainText('10 sentences');
+  const headings = [...maoriChapters[0].groups.flatMap(group => [group.title, 'Putting it all together']), 'Chapter final'];
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(headings);
+
+  const [firstGroup] = maoriChapters[0].groups;
+  const passed = { '1.1:en-mi': true, '1.1:mi-en': true };
+  await page.evaluate(({ key, passed }) => localStorage.setItem(key, JSON.stringify({ version: 1, passed })),
+    { key: maoriStorageKey, passed });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(nextChapter).toBeDisabled();
+  await chapter.click();
+  const secondGroup = page.locator('article.group').filter({ has: page.getByRole('heading', { name: 'How I feel', exact: true }) });
+  await expect(secondGroup.getByRole('button', { name: 'English → Māori' })).toBeEnabled();
+  await expect(secondReview.getByRole('button').first()).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  async function finish(answers: string[]) {
+    for (const [index, answerText] of answers.entries()) {
+      await page.getByRole('textbox', { name: 'Translation' }).fill(answerText);
+      await button(page, 'Check answer').click();
+      await button(page, index === answers.length - 1 ? 'See result' : 'Next sentence').click();
+    }
+  }
+
+  const items = chooseMaoriGroupSentences(firstGroup.id, first).map(item => item.word);
+  await englishToMaori.click();
+  await expect(page.locator('.translation')).toHaveText(items[0].english);
+  await finish(items.map((item, index) => index === 0 ? '' : item.maori));
+  await expect(page.getByRole('heading', { name: '9 of 10 correct' })).toBeFocused();
+  await button(page, 'Try again').click();
+  await finish(items.map(item => item.maori));
+  await expect(page.getByRole('heading', { name: '10 of 10 correct' })).toBeVisible();
+  await button(page, 'Back to chapter').click();
+  await expect(englishToMaori).toBeFocused();
+  await expect(englishToMaori).toHaveAccessibleName(/completed/);
+  await maoriToEnglish.click();
+  await expect(page.locator('.translation')).toHaveText(items[0].maori);
+  await finish(items.map(item => item.english));
+  await button(page, 'Back to chapter').click();
+  await page.reload();
+  await chapter.click();
+  await expect(englishToMaori).toHaveAccessibleName(/completed/);
+  await expect(maoriToEnglish).toHaveAccessibleName(/completed/);
+});
 
 test('a pending Māori answer survives Back with IndexedDB delayed on the quiz page', async ({ page, context }) => {
   await page.addInitScript(() => {
