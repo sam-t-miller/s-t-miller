@@ -177,7 +177,10 @@
     } else if (!articleOrder.includes(article.id)) {
       articleOrder = [...articles.map(item => item.id).filter(id => id !== article.id), article.id];
     }
-    if (push) history.pushState({ article: article.id }, '');
+    if (push) {
+      if (current) history.replaceState({ article: article.id }, '');
+      else history.pushState({ article: article.id }, '');
+    }
     if (push && !current) scroll = window.scrollY;
     current = article;
     story = undefined;
@@ -378,7 +381,12 @@
 <header>
   <div class="bar">
     <HomeLink />
-    <a class="brand" href="/kanban/blogs/">
+    <a class="brand" href="/kanban/blogs/" onclick={event => {
+      if (current) {
+        event.preventDefault();
+        history.back();
+      }
+    }}>
       <span class="logo">{@render icon('M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01', 26)}</span>
       Blogs
     </a>
