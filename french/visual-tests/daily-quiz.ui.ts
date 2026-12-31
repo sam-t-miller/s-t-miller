@@ -205,8 +205,9 @@ test('can reopen a saved draft offline', async ({ page, context }) => {
 });
 
 test('restores a Daily sentence and its draft offline', async ({ page, context }) => {
-  const passes = Object.fromEntries(maoriChapters[0].groups.flatMap(({ id }) =>
-    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const [chapter] = maoriChapters;
+  const passes = Object.fromEntries([...chapter.groups.map(group => group.id), `${chapter.id}:final`]
+    .flatMap(id => [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
   const session = Array.from({ length: 28 }, (_, i) => createDailySession(`2026-12-${String(i + 1).padStart(2, '0')}`, passes))
     .find(round => round.questions.some(q => q.kind === 'maori' && q.group.startsWith('review-')))!;
   const index = session.questions.findIndex(q => q.kind === 'maori' && q.group.startsWith('review-'));
@@ -267,14 +268,16 @@ test('recovering a Daily activity entry after its journal was cleared gives one 
 });
 
 test('Languages Random reads saved Māori passes and scores unlocked sentences and words', async ({ page }) => {
-  const passed = { '1.1:en-mi': true, '1.1:mi-en': true, '1.2:en-mi': true, '1.2:mi-en': true };
-  const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.9, {}, undefined, passed)
+  const [chapter] = maoriChapters;
+  const passed = Object.fromEntries([...chapter.groups.map(group => group.id), `${chapter.id}:final`]
+    .flatMap(id => [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const questions = chooseRandomQuizQuestions(10, 'languages', () => 0.76, {}, undefined, passed)
     .filter(question => question.kind === 'maori');
   const scored = questions.find(question => question.groupId === 'review-1-2');
   expect(scored).toBeDefined();
-  expect(questions.some(question => question.groupId === '1.3')).toBe(true);
+  expect(questions.some(question => !question.groupId.startsWith('review-'))).toBe(true);
   await page.addInitScript(({ key, passed }) => {
-    Math.random = () => 0.9;
+    Math.random = () => 0.76;
     localStorage.setItem(key, JSON.stringify({ version: 1, passed }));
   }, { key: maoriStorageKey, passed });
   await page.goto('./');

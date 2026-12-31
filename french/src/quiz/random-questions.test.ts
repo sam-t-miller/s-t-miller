@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions, randomQuestionIds } from './random-questions';
 import { presidentQuestions, presidents } from './history/president-questions';
 import { maoriChapters } from './maori-course';
-import { maoriSentenceReviews } from './maori-sentences';
+import { maoriSentenceBanks } from './maori-sentences';
 import { quizCategories } from './questions';
 
 const [firstChapter, secondChapter] = maoriChapters;
@@ -32,16 +32,19 @@ test('random rounds unlock Chapter 2 after both Chapter 1 finals', () => {
 });
 
 test('unlocked Māori sentences join Languages Random and Random all', () => {
-  const passed = { '1.1:en-mi': true, '1.1:mi-en': true, '1.2:mi-en': true };
-  const sentences = (group: string | undefined, passes: Record<string, boolean>) =>
-    chooseRandomQuizQuestions(10, group, () => 0.999, {}, undefined, passes)
+  const passed = Object.fromEntries(firstChapter.groups.flatMap(({ id }) =>
+    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const sentences = (group: string | undefined, passes: Record<string, boolean>, count = 10) =>
+    chooseRandomQuizQuestions(count, group, () => 0.999, {}, undefined, passes)
       .flatMap(question => question.kind === 'maori' && question.groupId.startsWith('review-') ? [question.word] : []);
-  expect(sentences('languages', passed)).toEqual([]);
-  const both = { ...passed, '1.2:en-mi': true };
-  expect(sentences('languages', both)).toEqual(maoriSentenceReviews[0].words);
+  const oneFinal = { ...passed, 'chapter-1:final:en-mi': true };
+  expect(sentences('languages', oneFinal)).toEqual([]);
+  const both = { ...oneFinal, 'chapter-1:final:mi-en': true };
+  const chapterSentences = maoriSentenceBanks.slice(0, 4).flatMap(bank => bank.words);
+  expect(new Set(sentences('languages', both, 500))).toEqual(new Set(chapterSentences));
   const mixed = sentences(undefined, both);
   expect(mixed).not.toHaveLength(0);
-  expect(mixed.every(word => maoriSentenceReviews[0].words.includes(word))).toBe(true);
+  expect(mixed.every(word => chapterSentences.includes(word))).toBe(true);
   expect(sentences('geography', both)).toEqual([]);
   expect(sentences('history', both)).toEqual([]);
 });

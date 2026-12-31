@@ -31,8 +31,11 @@ test('stores the drawn question variants and resolves Māori words to the catalo
 });
 
 test('resolves saved sentence questions after more course progress has been made', () => {
-  const passes = Object.fromEntries(maoriChapters[0].groups.flatMap(({ id }) =>
-    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const [chapter, nextChapter] = maoriChapters;
+  const passesFor = (chapter: typeof nextChapter) => Object.fromEntries(
+    [...chapter.groups.map(group => group.id), `${chapter.id}:final`].flatMap(id =>
+      [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const passes = passesFor(chapter);
   const day = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`).find(date =>
     chooseDailyQuestionsForDate(date, passes).some(question => question.kind === 'maori' && question.groupId.startsWith('review-')))!;
   expect(day).toBeDefined();
@@ -40,7 +43,7 @@ test('resolves saved sentence questions after more course progress has been made
   const session = createDailySession(day, passes);
   const saved = parseDailySession(JSON.parse(JSON.stringify(session)), day)!;
   expect(saved.questions.map(decodeQuestion)).toEqual(questions);
-  expect(createDailySession(day, { ...passes, 'chapter-1:final:en-mi': true, 'chapter-1:final:mi-en': true }, saved)
+  expect(createDailySession(day, { ...passes, ...passesFor(nextChapter) }, saved)
     .questions).toEqual(saved.questions);
 });
 

@@ -3,8 +3,7 @@ import { activityQuizzes, quizIds, type QuizId } from '../src/quiz/activity-quiz
 import { createCountryQuiz } from '../src/quiz/country-regions';
 import { chooseHistoryQuestions } from '../src/quiz/history/questions';
 import { chooseTimelineEvents } from '../src/quiz/history/timeline';
-import { maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
-import { maoriSentenceReviews } from '../src/quiz/maori-sentences';
+import { chooseMaoriChapterSentences, maoriChapters, maoriStorageKey } from '../src/quiz/maori-course';
 import { createRound } from '../src/quiz/population/round';
 import { chooseQuizQuestions } from '../src/quiz/questions';
 import { chooseDailyQuizQuestions, chooseRandomQuizQuestions } from '../src/quiz/random-questions';
@@ -165,28 +164,38 @@ for (const source of ['Random', 'Daily'] as const) {
   });
 }
 
-test('offers optional sentence reviews between Māori groups and saves a perfect round offline', async ({ page, context }) => {
+test('offers one optional Māori sentence quiz after the chapter final and saves a perfect round offline', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('./');
   await expect(page.getByText('Available offline')).toBeVisible();
   await launch(page, 'maori');
   const chapter = page.getByRole('button', { name: /Chapter 1 People and descriptions/ });
+  const nextChapter = page.getByRole('button', { name: /Chapter 2 A day out/ });
+  await expect(nextChapter).toBeDisabled();
   await chapter.click();
-  const firstReview = page.getByRole('article', { name: 'Putting it all together Groups 1–2' });
+  const firstReview = page.getByRole('article', { name: 'Putting it all together', exact: true });
   const englishToMaori = firstReview.getByRole('button', { name: /English → Māori/ });
   const maoriToEnglish = firstReview.getByRole('button', { name: /Māori → English/ });
   await expect(englishToMaori).toBeDisabled();
-  await expect(firstReview).toContainText('Pass both groups in both directions');
+  await expect(firstReview).toContainText('Pass the chapter final in both directions');
+  await expect(firstReview).toContainText('Optional practice');
   await expect(firstReview).toContainText('10 sentences');
-  await expect(page.locator('article').last().getByRole('heading')).toHaveText('Chapter final');
-  await expect(page.locator('article').nth(-2)).toContainText('Groups 7–8');
+  await expect(firstReview).toHaveCount(1);
+  await expect(page.locator('article').nth(-2).getByRole('heading')).toHaveText('Chapter final');
+  await expect(page.locator('article').last().getByRole('heading')).toHaveText('Putting it all together');
 
-  const passed = Object.fromEntries(maoriChapters[0].groups.flatMap(({ id }) =>
-    [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
+  const curriculum = maoriChapters[0];
+  const passed = Object.fromEntries([...curriculum.groups.map(group => group.id), `${curriculum.id}:final`]
+    .flatMap(id => [[`${id}:en-mi`, true], [`${id}:mi-en`, true]]));
   await page.evaluate(({ key, passed }) => localStorage.setItem(key, JSON.stringify({ version: 1, passed })),
     { key: maoriStorageKey, passed });
   await context.setOffline(true);
   await page.reload();
+  await expect(nextChapter).toBeEnabled();
+  await nextChapter.click();
+  await expect(firstReview).toHaveCount(1);
+  await expect(englishToMaori).toBeDisabled();
+  await button(page, '← Chapters').click();
   await chapter.click();
   await expect(page.locator('article').last().getByRole('button').first()).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -199,7 +208,7 @@ test('offers optional sentence reviews between Māori groups and saves a perfect
     }
   }
 
-  const items = maoriSentenceReviews[0].words;
+  const items = chooseMaoriChapterSentences(curriculum, first).map(item => item.word);
   await englishToMaori.click();
   await expect(page.locator('.translation')).toHaveText(items[0].english);
   await finish(items.map((item, index) => index === 0 ? '' : item.maori));

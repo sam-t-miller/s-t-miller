@@ -1,6 +1,6 @@
 import type { MaoriWord } from './maori-course';
 
-export interface MaoriSentenceReview {
+export interface MaoriSentenceBank {
   id: string;
   groupIds: readonly [string, string];
   words: readonly MaoriWord[];
@@ -11,7 +11,8 @@ function sentence(id: string, english: string, maori: string, enAccepted?: strin
   return { id, english, maori, enAccepted, miAccepted };
 }
 
-export const maoriSentenceReviews: readonly MaoriSentenceReview[] = [
+// Preserve bank IDs so saved mixed rounds can still resolve their questions.
+export const maoriSentenceBanks: readonly MaoriSentenceBank[] = [
   {
     id: 'review-1-2', groupIds: ['1.1', '1.2'], words: [
       sentence('student', 'The student is happy.', 'Kei te harikoa te ākonga.',
