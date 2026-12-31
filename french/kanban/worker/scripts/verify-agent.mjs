@@ -42,6 +42,7 @@ function localRuntime(email) {
       { type: 'CompiledWasm', path: resolve('build/index_bg.wasm') },
     ],
     compatibilityDate: '2026-12-11',
+    triggers: [{ type: 'scheduled', schedule: '15 * * * *' }],
     durableObjects: { BOARD: { className: 'Board', useSQLite: true } },
     resourcePersistencePath: storage,
     unsafeInspectDurableObjects: true,
@@ -90,10 +91,28 @@ const hash = token => createHash('sha256').update(token).digest('hex');
 try {
   runtime = localRuntime(adminEmail);
   await verifyBlogs(requireStatus, ownerWrite);
+  const boardNamespace = await runtime.getDurableObjectNamespace('BOARD');
+  async function readStorageBytes(objectName) {
+    const stub = boardNamespace.get(boardNamespace.idFromName(objectName));
+    const response = await stub.fetch('https://board.internal/_internal/storage-usage');
+    assert.equal(response.status, 200);
+    const measurement = await response.json();
+    assert.ok(Number.isSafeInteger(measurement.database_bytes));
+    assert.ok(measurement.database_bytes >= 0);
+    return measurement.database_bytes;
+  }
+  const boardStorageBeforeTickets = await readStorageBytes('kanban-board');
+  for (const objectName of ['personal-blogs', 'personal-quiz-progress']) {
+    await readStorageBytes(objectName);
+  }
+  const publicStorageProbe = await runtime.dispatchFetch(origin + '/kanban/api/_internal/storage-usage');
+  assert.equal(publicStorageProbe.status, 404);
+
   const tickets = [];
   for (const title of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
     tickets.push(await requireStatus(201, boardPath, ownerWrite('POST', { title, description: 'Local test ticket' })));
   }
+  assert.ok((await readStorageBytes('kanban-board')) > boardStorageBeforeTickets);
   const [alpha, , gamma, delta] = tickets;
   await requireStatus(200, boardPath + '/' + gamma.id, ownerWrite('PATCH', { before_id: alpha.id }));
 

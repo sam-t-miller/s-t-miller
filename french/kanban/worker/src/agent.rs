@@ -83,7 +83,13 @@ impl AgentStatus {
     }
 }
 
-pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: bool) -> Result<Response> {
+pub(super) async fn route(
+    mut request: Request,
+    env: &Env,
+    path: &str,
+    preview: bool,
+    request_id: &str,
+) -> Result<Response> {
     if !preview && request.url()?.origin().ascii_serialization() != "https://stmiller.me" {
         return api_error(404, "not_found", "Agent API route not found.");
     }
@@ -97,6 +103,7 @@ pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: 
     };
     let headers = Headers::new();
     headers.set(TOKEN_DIGEST_HEADER, &token_digest(token))?;
+    headers.set("X-Kanban-Request-Id", request_id)?;
     if let Some(key) = request
         .headers()
         .get(IDEMPOTENCY_HEADER)?
@@ -122,7 +129,7 @@ pub(super) async fn route(mut request: Request, env: &Env, path: &str, preview: 
     let mut init = RequestInit::new();
     init.with_method(request.method());
     init.with_headers(headers);
-    forward_to_board(env, &format!("/agent/{path}"), &init).await
+    forward_to_board(env, &format!("/agent/{path}"), &init, request_id).await
 }
 
 pub(super) fn token_digest(token: &str) -> String {

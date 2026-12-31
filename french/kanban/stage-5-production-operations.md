@@ -27,22 +27,81 @@ live ticket walkthrough, and the signed-in phone check remain open.
    domain and Cloudflare DNS and proxy settings. Preserve the `kanban-stage-1`
    Worker, `BOARD` binding, `Board` SQLite namespace, `kanban-board` object, and
    migration tags.
-3. In Workers & Pages, verify that the only custom-domain routes on the
+3. The release applies the configured Cron schedule through the Worker Script
+   Schedules API after verifying that the uploaded version serves 100% of
+   traffic. This API updates Cron schedules without reconciling routes. The
+   existing `KANBAN_WORKER_DEPLOY_TOKEN` needs Workers Editor permission on the
+   target Worker. The release stops before publishing Pages if Cloudflare does
+   not confirm the schedule.
+4. In Workers & Pages, verify that the only custom-domain routes on the
    Worker are `stmiller.me/kanban/api/*` and
    `stmiller.me/kanban/agent-api/*`. Pages serves the board. Keep Access
    protection on the staging `workers.dev` hostname and keep preview URLs
    disabled.
-4. In Zero Trust, open **Access controls → Applications → Kanban board and API**.
+5. In Zero Trust, open **Access controls → Applications → Kanban board and API**.
    Check that the existing Allow policy protects `stmiller.me/kanban/*`,
    including the human API. Once the token-checking Worker is deployed on the
    agent route, open **Destinations → Public path overrides → Manage public
    paths**, add `/kanban/agent-api/*` for `stmiller.me`, then apply and save.
    Worker bearer authorization protects the agent API on that path.
    [Cloudflare Access path overrides](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public)
-5. Recheck the anonymous routes above before using credentials. If the agent
+6. Recheck the anonymous routes above before using credentials. If the agent
    endpoint redirects to Access, check the saved override. If it returns a
    Pages response, check the Worker route. If a board or browser API request
    returns data without sign-in, restore Access protection before proceeding.
+
+## Backend logs and alerts
+
+The Worker enables Cloudflare Workers Logs and Issues. Application events use
+structured JSON, and the request ID is forwarded into the Durable Object. Query
+the Worker in **Workers & Pages → kanban-stage-1 → Observability → Logs**. Filter
+on `event`, `component`, `operation`, `stage`, and `request_id`. The code deliberately
+does not log request bodies, credentials, identities, private feed URLs, or
+article content.
+
+The hourly cron emits a `storage_usage` event for `kanban-board`,
+`personal-blogs`, and `personal-quiz-progress`, with `database_bytes` as a
+number. The code also emits `storage_probe_failed`; full storage is classified
+by `error_code = 'storage_full'` on the Durable Object error event. It emits
+`uncaught_worker_error`, `uncaught_durable_object_error`,
+`http_server_error`, `quiz_progress_storage_failed`, and
+`blog_feed_fetch_failed` as appropriate.
+
+In **Alerts → Monitors**, first confirm the account exposes
+`logs.workersLogs` and that the structured field names are queryable. Use the
+query preview against a newly generated event before creating each monitor.
+Cloudflare evaluates Workers Logs queries no more often than every ten minutes.
+Use a 15-minute execution interval and these thresholds:
+
+| Monitor | Query result | Threshold |
+| --- | --- | --- |
+| Blog database warning | Maximum `database_bytes` for `personal-blogs` during the preceding two hours | Greater than 700,000,000 |
+| Blog database critical | Maximum `database_bytes` for `personal-blogs` during the preceding two hours | Greater than 850,000,000 |
+| Blog sample missing | Count of `storage_usage` events for `personal-blogs` during the preceding three hours | Equal to 0 |
+| Storage failure | Count of `storage_probe_failed` events or `uncaught_durable_object_error` events with `error_code = 'storage_full'` during the preceding 15 minutes | Greater than 0 |
+| Backend failures | Distinct request IDs with `http_server_error`, `uncaught_worker_error`, or `uncaught_durable_object_error` during the preceding 15 minutes | Greater than 2 |
+
+For the first query, the SQL shape is
+`SELECT MAX(database_bytes) AS value FROM logs.workersLogs WHERE scriptName = 'kanban-stage-1' AND event = 'storage_usage' AND object_name = 'personal-blogs'`.
+For the missing sample query, use
+`SELECT COUNT(*) AS value FROM logs.workersLogs WHERE scriptName = 'kanban-stage-1' AND event = 'storage_usage' AND object_name = 'personal-blogs'`.
+Add Cloudflare's automatic timestamp window and use the exact field names
+discovered for this account. Create email destinations for the owner, set a
+24-hour repeat for the warning, a 1-hour repeat for the critical and failure
+monitors, then send a test notification. Adjust repeat intervals if the owner
+prefers a different cadence.
+
+Workers Issues records uncaught exceptions, failed invocations, 5xx responses,
+and error-level logs. Create an Issues automation with occurrence threshold 1
+to notify the owner about new backend failures. Review grouped issues in the
+Workers Issues dashboard alongside Worker version and request context.
+
+The size thresholds are early warnings against the documented 1 GB per-object
+Free-plan limit. They do not prevent writes from reaching that limit. Verify
+the account's actual plan and limits. The monitor queries retained logs, so a
+missing scheduled sample or a failed monitor delivery needs separate attention.
+Until account Monitors and notification delivery have been configured and
+verified, these code changes provide events but do not send email alerts.
 
 ## Owner login and agent credentials
 
