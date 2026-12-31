@@ -216,9 +216,18 @@ export function saveQuizSubmission(entry: Omit<Submission, 'date'>) {
   if (isQuizOwner()) {
     const date = localDate();
     const id = crypto.randomUUID();
-    if (entry.credits) recordQuizProgressChange({
-      id: `${id}:credit`, kind: 'credit', at: Date.now(), date, quiz: entry.quiz, source: entry.source,
-    });
+    if (entry.credits) {
+      const before = correctCount(getQuizProgress().activityDays.get(date), entry.quiz);
+      const recorded = recordQuizProgressChange({
+        id: `${id}:credit`, kind: 'credit', at: Date.now(), date, quiz: entry.quiz, source: entry.source,
+      });
+      if (recorded && before < dailyGoal && correctCount(getQuizProgress().activityDays.get(date), entry.quiz) >= dailyGoal) {
+        const goal = { key: `${id}:credit`, quiz: entry.quiz, date };
+        submissions.add(goal.key);
+        updatesChannel()?.postMessage(goal);
+        notify(goal);
+      }
+    }
     if (entry.dailyComplete) recordQuizProgressChange({
       id: `${id}:complete`, kind: 'dailyComplete', at: Date.now(), day: date,
     });
