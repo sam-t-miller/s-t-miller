@@ -280,6 +280,7 @@ test('retries temporary feed failures and keeps saved articles when refresh fail
     });
   });
   await page.goto(url);
+  await page.getByRole('button', { name: 'Unread', exact: true }).click();
   await expect(page.getByText(article.title)).toBeVisible();
   await page.getByRole('button', { name: 'Refresh feeds' }).click();
   const alert = page.getByRole('alert');
@@ -343,6 +344,7 @@ test('manages feeds and restores an article while refresh runs in the background
   await page.getByRole('dialog').getByRole('button', { name: 'Add feed' }).click();
   await expect(page.getByRole('heading', { name: added.title })).toBeVisible();
   await page.getByRole('navigation').getByText(slow.title).click();
+  await button('Unread').click();
   await expect(button('Mark as unread · Saved article')).toBeEnabled();
   await button('Remove feed').click();
   await button('Remove').click();
