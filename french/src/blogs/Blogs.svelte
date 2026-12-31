@@ -10,8 +10,8 @@
   let busy = $state(false);
   let error = $state('');
   let feedId = $state('');
-  let unreadOnly = $state(false);
-  let hidePaid = $state(false);
+  let unreadOnly = $state(true);
+  let hidePaid = $state(true);
   const paidPreference = 'blogs.hidePaid';
   function togglePaid() {
     hidePaid = !hidePaid;
@@ -49,7 +49,6 @@
 
   function choose(id: string) {
     feedId = id;
-    unreadOnly = false;
     window.scrollTo(0, 0);
   }
 
@@ -259,7 +258,10 @@
   }
 
   onMount(() => {
-    try { hidePaid = localStorage.getItem(paidPreference) === 'true'; } catch { /* Use the default. */ }
+    try {
+      const preference = localStorage.getItem(paidPreference);
+      if (preference !== null) hidePaid = preference === 'true';
+    } catch { /* Use the default. */ }
     history.scrollRestoration = 'manual';
     void sync().then(() => { if (history.state?.article && !current) void navigate(); });
   });
