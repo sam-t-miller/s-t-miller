@@ -113,7 +113,45 @@ nav button:nth-of-type(3n + 1) .initial { color: #775213; background: #f6e8c6; }
 .mark { margin-top: .8rem; width: 44px; color: var(--muted); }
 .read strong, .read .byline, .remove { color: var(--muted); }
 .remove { margin: 2rem auto; text-decoration: underline; }
-article { max-width: 42rem; margin: 1.5rem auto; }
+.reader { position: relative; max-width: 42rem; margin: 1.5rem auto; overflow: hidden; }
+.reader article {
+  position: relative;
+  z-index: 1;
+  max-width: none;
+  margin: 0;
+  background: #fcfaf5;
+  transform: translate3d(var(--swipe-offset, 0px), 0, 0);
+  transition: transform 280ms cubic-bezier(.2, .75, .25, 1), box-shadow 220ms ease;
+  touch-action: pan-y;
+}
+.reader article.swiping { transition: none; box-shadow: 0 .5rem 1.5rem #28282118; }
+.reader article.reader-next {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  width: 100%;
+  transform: translate3d(var(--slide-offset), 0, 0);
+  transition: none;
+}
+.reader article.reader-next.slide-started { transition: transform 280ms cubic-bezier(.2, .75, .25, 1); }
+.swipe-cue {
+  position: absolute;
+  z-index: 0;
+  top: 35%;
+  right: .8rem;
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  width: 4.5rem;
+  color: var(--accent);
+  font-size: .78rem;
+  font-weight: 700;
+}
+.swipe-cue.previous { right: auto; left: .8rem; }
+.swipe-meter { width: 3.25rem; height: .22rem; overflow: hidden; border-radius: 1rem; background: #dfdbd0; }
+.swipe-meter > span { display: block; width: 100%; height: 100%; transform-origin: left center; background: currentColor; }
+.swipe-cue.previous .swipe-meter > span { transform-origin: right center; }
+.swipe-cue small { color: var(--muted); font-variant-numeric: tabular-nums; }
 article .tools { margin: 0 -.8rem 3rem; color: var(--muted); }
 article h1 { margin: .7rem 0 1.2rem; font-size: clamp(2.15rem, 5vw, 3.3rem); outline: none; }
 .original { display: inline-flex; gap: .2rem; color: var(--accent); font-size: .95rem; font-weight: 600; text-underline-offset: .2rem; }
