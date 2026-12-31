@@ -131,12 +131,11 @@ jobs:
         run: |
           mkdir -p _site/kanban/blogs
           cp -R src/blogs/dist/. _site/kanban/blogs/
-      - name: Stamp the launcher with the deployed versions
-        run: node home/stamp-deployment.mjs _site "$GITHUB_SHA"
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: french/_site
+      - name: Build quiz with all chapters unlocked for the PR preview
+        if: github.event_name == 'pull_request'
+        env:
+          VITE_MAORI_PREVIEW_UNLOCK: 'true'
+        run: pnpm exec vite build --mode quiz
       - name: Stage the PR preview artifact
         if: github.event_name == 'pull_request'
         env:
@@ -145,6 +144,9 @@ jobs:
         run: |
           mkdir -p pr-preview-bundle
           cp -R _site pr-preview-bundle/site
+          rm -r pr-preview-bundle/site/quiz
+          cp -R src/quiz/dist pr-preview-bundle/site/quiz
+          node home/stamp-deployment.mjs pr-preview-bundle/site "$GITHUB_SHA"
           node -e 'require("node:fs").writeFileSync("pr-preview-bundle/metadata.json", JSON.stringify({ number: process.env.PR_NUMBER, head_sha: process.env.PR_HEAD_SHA }))'
       - name: Upload PR preview artifact
         if: github.event_name == 'pull_request'
@@ -154,6 +156,12 @@ jobs:
           path: french/pr-preview-bundle
           if-no-files-found: error
           retention-days: 7
+      - name: Stamp the launcher with the deployed versions
+        run: node home/stamp-deployment.mjs _site "$GITHUB_SHA"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: french/_site
 
   kanban-worker:
     runs-on: ubuntu-latest
