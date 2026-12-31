@@ -146,6 +146,7 @@
           bind:value={session.response}
           aria-describedby={context ? 'prompt translation-context' : 'prompt'}
           autocomplete="off"
+          autocorrect="off"
           spellcheck="false"
           readonly={session.answered}
         />

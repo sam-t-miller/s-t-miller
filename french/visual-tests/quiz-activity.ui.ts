@@ -46,6 +46,12 @@ async function answerMaori(page: Page) {
   await expect(page.getByRole('status')).toHaveText('Correct.');
 }
 
+test('Māori answer fields disable autocorrect', async ({ page }) => {
+  await page.goto('maori.html');
+  await openMaoriGroup(page);
+  await expect(page.getByRole('textbox', { name: 'Translation' })).toHaveAttribute('autocorrect', 'off');
+});
+
 const gradeFirstAnswer = {
   'world-flags': answerTyped('world-flags'),
   'world-countries': answerTyped('world-countries'),

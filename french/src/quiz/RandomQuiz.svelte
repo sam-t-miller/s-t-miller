@@ -375,7 +375,7 @@
       {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <form onsubmit={submitMaoriAnswer}>
         <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" spellcheck="false" />
+        <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" autocorrect="off" spellcheck="false" />
         {#if toMaori && !result}
           <div class="macrons" aria-label="Insert a macron vowel">
             {#each ['ā', 'ē', 'ī', 'ō', 'ū'] as vowel (vowel)}
@@ -431,7 +431,7 @@
           {/key}
         {:else}
           <label for="answer">Your answer</label>
-          <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+          <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" />
           <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
             {#if result === 'correct'}Correct! The answer is {answerText()}.
             {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
