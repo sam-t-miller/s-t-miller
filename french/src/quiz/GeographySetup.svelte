@@ -13,7 +13,6 @@
     initialFlaggedOnly,
     heading = $bindable<HTMLHeadingElement>(),
     onStart,
-    onBack,
   }: {
     categoryId: 'world-capitals' | 'world-countries';
     attempts: Attempts;
@@ -21,7 +20,6 @@
     initialFlaggedOnly: boolean;
     heading?: HTMLHeadingElement;
     onStart: (region: GeographyRegion | undefined, flaggedOnly: boolean) => void;
-    onBack: () => void;
   } = $props();
 
   const categoryName = $derived(categoryId === 'world-capitals' ? 'Capitals' : 'Guess the country');
@@ -83,44 +81,6 @@
     }
     return nearest.id;
   }
-
-  function clipPolygon(points: MapPoint[], a: number, b: number, c: number): MapPoint[] {
-    const clipped: MapPoint[] = [];
-    for (let index = 0; index < points.length; index++) {
-      const start = points[index];
-      const end = points[(index + 1) % points.length];
-      const startDistance = a * start[0] + b * start[1] - c;
-      const endDistance = a * end[0] + b * end[1] - c;
-      const startInside = startDistance <= 0;
-      const endInside = endDistance <= 0;
-      if (startInside) clipped.push(start);
-      if (startInside !== endInside) {
-        const ratio = startDistance / (startDistance - endDistance);
-        clipped.push([
-          start[0] + ratio * (end[0] - start[0]),
-          start[1] + ratio * (end[1] - start[1]),
-        ]);
-      }
-    }
-    return clipped;
-  }
-
-  const catchmentPaths = regionMapCenters.map(center => {
-    let polygon: MapPoint[] = [[0, 0], [740, 0], [740, 415], [0, 415]];
-    for (const neighbor of regionMapCenters) {
-      if (neighbor.id === center.id) continue;
-      const a = 2 * (neighbor.point[0] - center.point[0]);
-      const b = 2 * (neighbor.point[1] - center.point[1]);
-      const c = neighbor.point[0] ** 2 + neighbor.point[1] ** 2
-        - center.point[0] ** 2 - center.point[1] ** 2;
-      polygon = clipPolygon(polygon, a, b, c);
-      if (!polygon.length) break;
-    }
-    return {
-      id: center.id,
-      d: polygon.length ? `M${polygon.map(point => point.join(',')).join('L')}Z` : '',
-    };
-  }).filter(region => region.d);
 
   $effect(() => {
     const request = atlasPromise;
@@ -188,8 +148,6 @@
   <div class="setup-heading">
     <h1 id="region-heading" bind:this={heading} tabindex="-1">Choose a region</h1>
   </div>
-  <p class="intro">Click anywhere on the map. Oceans choose the nearest region; the amber area includes Central America and the Caribbean.</p>
-
   <div class="picker">
     <section class="map-card" aria-labelledby="map-heading">
       <div class="map-heading">
@@ -207,9 +165,7 @@
       {#if atlas}
         <svg class="world-map" viewBox="0 0 740 415" role="presentation" onclick={chooseFromMap}>
           <path class="graticule" d={graticulePath} />
-          {#each catchmentPaths as catchment (catchment.id)}
-            <path class={'catchment region-' + catchment.id} class:selected={selectedRegion === catchment.id} d={catchment.d} />
-          {/each}
+          <rect class="map-hit-area" x="0" y="0" width="740" height="415" />
           {#each mapPaths as country (country.code)}
             <path
               class={'land region-' + country.region}
@@ -293,7 +249,6 @@
           <path d="M4 12h15m-6-6 6 6-6 6" />
         </svg>
       </button>
-      <button class="back" type="button" onclick={onBack}>Back to quizzes</button>
     </aside>
   </div>
 </section>
@@ -303,7 +258,6 @@
   .progress { margin: 0; color: #536c60; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .setup-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .65rem 0 1.35rem; }
   h1 { margin: 0; font: 500 clamp(2rem, 5.5vw, 3rem)/1.08 Georgia, serif; letter-spacing: -.035em; text-wrap: balance; }
-  .intro { margin: -.65rem 0 1.2rem; color: #536c60; }
   .picker { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(17rem, 1fr); align-items: start; gap: 1rem; }
   .map-card, .round-card {
     overflow: hidden;
@@ -339,8 +293,7 @@
   .region-asia { --land: #e4c7ad; --edge: #aa886d; --accent: #a05d40; }
   .region-central-asia { --land: #d3c5dc; --edge: #9983a9; --accent: #745a8a; }
   .region-oceania { --land: #c3d6ce; --edge: #789c91; --accent: #477c71; }
-  .catchment { fill: var(--land); fill-opacity: .15; stroke: var(--edge); stroke-width: .8; stroke-dasharray: 2.2 2.2; pointer-events: all; }
-  .catchment.selected { fill-opacity: .26; stroke-width: 1.4; }
+  .map-hit-area { fill: transparent; pointer-events: all; }
   .land { fill: var(--land); stroke: var(--edge); }
   .land.selected { fill: #60917b; stroke: #245a49; stroke-width: 1.55; }
   .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: #9c4f1f; stroke-width: 1.6; stroke-dasharray: 5 3; stroke-linejoin: round; pointer-events: none; }
@@ -413,7 +366,7 @@
   .mode.flagged svg { color: #8a482a; }
   .count { color: #536c60; font-size: .8rem; font-weight: 550; font-variant-numeric: tabular-nums; }
   .empty-note { margin: -.3rem 0 .7rem; color: #795044; font-size: .82rem; }
-  .start, .back {
+  .start {
     justify-content: center;
     min-height: 3rem;
     border: 1px solid #205544;
@@ -423,7 +376,6 @@
   .start { background: #205544; color: white; }
   .start svg { width: 1.2rem; height: 1.2rem; margin-inline-start: .3rem; }
   .start:disabled { border-color: #d7ded2; background: #e8ebe3; color: #58695b; cursor: default; }
-  .back { margin-top: .45rem; background: transparent; color: #205544; }
   .map-loading, .map-fallback { display: grid; place-content: center; min-height: 12rem; padding: 1rem; color: #536c60; text-align: center; }
   .retry-map { width: auto; margin: .6rem auto 0; }
   @media (hover: hover) and (pointer: fine) {

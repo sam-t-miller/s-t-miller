@@ -367,14 +367,6 @@
     startQuiz(geographySetupQuiz);
   }
 
-  async function backToQuizSelection() {
-    setup = undefined;
-    practiceOnly = false;
-    selectedGeographyRegion = undefined;
-    await tick();
-    document.querySelector<HTMLButtonElement>(`.tile-${geographySetupQuiz}`)?.focus();
-  }
-
   function startQuiz(categoryId = 'random', option: QuizOption = 'all') {
     selectedQuiz = categoryId;
     selectedOption = option;
@@ -652,7 +644,7 @@
     {#if setup === 'geography'}
       <GeographySetup categoryId={geographySetupQuiz} attempts={practiceOnly ? {} : progress.read()}
         {flaggedIds} initialFlaggedOnly={practiceOnly} bind:heading={setupHeading}
-        onStart={startGeographyQuiz} onBack={backToQuizSelection} />
+        onStart={startGeographyQuiz} />
     {:else if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />
     {:else if setup === 'new-zealand'}

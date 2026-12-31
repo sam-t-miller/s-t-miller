@@ -129,8 +129,6 @@
     .atlas { display: block; width: 100%; height: auto; aspect-ratio: 1.98; cursor: pointer; }
     .graticule { fill: none; stroke: #adcbc0; stroke-width: .65; }
     .map-hit-area { fill: transparent; pointer-events: all; }
-    .catchment { fill: var(--land); fill-opacity: .15; stroke: var(--edge); stroke-width: .8; stroke-dasharray: 2.2 2.2; pointer-events: all; }
-    .catchment.selected { fill-opacity: .26; stroke-width: 1.4; }
     .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: #9c4f1f; stroke-width: 1.6; stroke-dasharray: 5 3; stroke-linejoin: round; pointer-events: none; }
     .central-click-zone.selected { fill-opacity: .43; stroke-width: 2.2; }
     .antarctica { fill: #eef1e9; stroke: #c0ccc1; stroke-width: .8; }
@@ -279,7 +277,6 @@
     }
     @media (max-width: 31rem) {
       .atlas { aspect-ratio: 740 / 415; }
-      .intro p { margin-top: .5rem; }
       .round-card { padding: .85rem 1rem; }
       .mode-list { margin-block: .65rem; padding-top: .6rem; gap: .3rem; }
       .mode { min-height: 2.75rem; }
@@ -388,7 +385,6 @@
     <section id="picker" aria-labelledby="picker-title">
       <div class="intro">
         <h1 id="picker-title" tabindex="-1">Choose a region</h1>
-        <p id="picker-description">Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.</p>
       </div>
 
       <div class="layout">
@@ -486,7 +482,6 @@
     const quizzes = {
       capitals: {
         label: 'Capitals',
-        description: 'Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.',
         pool: 'All capitals',
         flags: { 'north-america': 2, 'central-america': 1, 'south-america': 3, europe: 4, africa: 2, asia: 1, 'central-asia': 2, oceania: 0 },
         selection: 'world',
@@ -494,7 +489,6 @@
       },
       countries: {
         label: 'Guess the country',
-        description: 'Click anywhere on the map. Ocean areas choose the nearest region; the amber area includes Central America and the Caribbean.',
         pool: 'All countries',
         flags: { 'north-america': 3, 'central-america': 2, 'south-america': 1, europe: 2, africa: 0, asia: 3, 'central-asia': 1, oceania: 2 },
         selection: 'world',
@@ -528,53 +522,11 @@
     hitArea.setAttribute('height', '415');
     atlas.insertBefore(hitArea, atlas.firstElementChild);
 
-    function clipPolygon(points, a, b, c) {
-      const clipped = [];
-      for (let index = 0; index < points.length; index++) {
-        const start = points[index];
-        const end = points[(index + 1) % points.length];
-        const startDistance = a * start[0] + b * start[1] - c;
-        const endDistance = a * end[0] + b * end[1] - c;
-        const startInside = startDistance <= 0;
-        const endInside = endDistance <= 0;
-        if (startInside) clipped.push(start);
-        if (startInside !== endInside) {
-          const ratio = startDistance / (startDistance - endDistance);
-          clipped.push([
-            start[0] + ratio * (end[0] - start[0]),
-            start[1] + ratio * (end[1] - start[1]),
-          ]);
-        }
-      }
-      return clipped;
-    }
-
     function polygonPath(points) {
       return `M${points.map(point => point.join(',')).join('L')}Z`;
     }
 
     const centers = Object.entries(regionAnchors).map(([id, point]) => ({ id, point }));
-    const catchmentGroup = document.createElementNS(svgNamespace, 'g');
-    catchmentGroup.setAttribute('aria-hidden', 'true');
-    for (const center of centers) {
-      let polygon = [[0, 0], [740, 0], [740, 415], [0, 415]];
-      for (const neighbor of centers) {
-        if (neighbor.id === center.id) continue;
-        const a = 2 * (neighbor.point[0] - center.point[0]);
-        const b = 2 * (neighbor.point[1] - center.point[1]);
-        const c = neighbor.point[0] ** 2 + neighbor.point[1] ** 2
-          - center.point[0] ** 2 - center.point[1] ** 2;
-        polygon = clipPolygon(polygon, a, b, c);
-        if (!polygon.length) break;
-      }
-      if (!polygon.length) continue;
-      const path = document.createElementNS(svgNamespace, 'path');
-      path.setAttribute('class', `catchment ${center.id}`);
-      path.setAttribute('data-region', center.id);
-      path.setAttribute('d', polygonPath(polygon));
-      catchmentGroup.appendChild(path);
-    }
-    atlas.insertBefore(catchmentGroup, atlas.querySelector('.land'));
     const centralZonePath = document.createElementNS(svgNamespace, 'path');
     centralZonePath.setAttribute('class', 'central-click-zone');
     centralZonePath.setAttribute('d', polygonPath(centralClickZone));
@@ -585,7 +537,6 @@
     const modeButtons = [...document.querySelectorAll('[data-mode]')];
     const regionButtons = [...document.querySelectorAll('button[data-region]')];
     const landPaths = [...map.querySelectorAll('path.land[data-region]')];
-    const catchmentPaths = [...map.querySelectorAll('path.catchment')];
     const quizButtons = [...document.querySelectorAll('[data-quiz]')];
     const picker = document.querySelector('#picker');
     const question = document.querySelector('#question');
@@ -611,13 +562,11 @@
         path.classList.toggle('selected', path.dataset.region === selection
           || (selection === 'north-america' && path.dataset.region === 'central-america'));
       }
-      for (const path of catchmentPaths) path.classList.toggle('selected', path.dataset.region === selection);
       centralZonePath.classList.toggle('selected', selection === 'central-america' || selection === 'north-america');
       for (const button of regionButtons) button.setAttribute('aria-pressed', button.dataset.region === selection);
       for (const button of modeButtons) button.setAttribute('aria-pressed', button.dataset.mode === mode);
       for (const button of quizButtons) button.setAttribute('aria-pressed', button.dataset.quiz === activeQuiz);
 
-      document.querySelector('#picker-description').textContent = quiz.description;
       document.querySelector('#selection-name').textContent = region.label;
       document.querySelector('#round-length').textContent = length;
       document.querySelector('#pool-note').hidden = selection !== 'north-america';

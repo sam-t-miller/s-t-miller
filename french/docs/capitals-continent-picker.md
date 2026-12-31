@@ -8,7 +8,7 @@ Both quizzes use the shared setup in [Quiz.svelte](../src/quiz/Quiz.svelte). The
 - The picker includes North America, Central America, South America, Europe, Africa, Asia, Central Asia, and Oceania. Central America includes Belize and Guatemala through Panama, plus the Caribbean. Central Asia covers Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, and Uzbekistan. A North America round also includes Central America questions. Region names remain available to keyboard and screen-reader users without a visible region list.
 - Use the round submenu to choose **All capitals** or **All countries**, or **Flagged only**. Changing the region preserves the selected mode. Whole world is available in either mode.
 - Show the pool size for both modes and the length of the next round. Draw up to ten eligible questions. When a region has no flagged questions in the selected quiz, explain why Start quiz is disabled and allow the player to switch mode or region. Try Oceania in Capitals or Africa in Guess the country to see this state.
-- Use the keyboard-accessible region controls for screen-reader interaction. The map has no country labels; each map area selects its region without changing the question mode. Focus the setup heading on entry and return focus to the quiz tile when leaving setup.
+- Use the keyboard-accessible region controls for screen-reader interaction. The map has no country labels; each map area selects its region without changing the question mode. Focus the setup heading on entry.
 
 ## Implementation notes
 
