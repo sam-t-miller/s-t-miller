@@ -149,7 +149,7 @@ test.describe('revision controls on a phone', () => {
     await expect(page).toHaveURL(/\/quiz\/countries\.html$/);
   });
 
-  test('opens the revision sheet before lifting a held finger', async ({ page }) => {
+  test('uses the flagged submenu without a hold gesture on a phone', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
@@ -163,61 +163,19 @@ test.describe('revision controls on a phone', () => {
 
     const capitalsTile = page.getByRole('button', { name: 'Capitals' });
     await capitalsTile.scrollIntoViewIfNeeded();
-    const tile = (await capitalsTile.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
-    // iOS can keep a touched button hovered even on a touch-only device.
-    await touch.send('DOM.enable');
-    await touch.send('CSS.enable');
-    const { root } = await touch.send('DOM.getDocument');
-    const { nodeId } = await touch.send('DOM.querySelector', {
-      nodeId: root.nodeId,
-      selector: '.tile-world-capitals',
-    });
-    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-    await expect(capitalsTile).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
-    const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
-    const heldArtwork = capitalsTile.locator('.tile-art');
-    const otherArtwork = page.getByRole('button', { name: 'Flags', exact: true }).locator('.tile-art');
-    const pageOverlay = () => page.locator('main').evaluate(main => getComputedStyle(main, '::after').content);
+    const tile = (await capitalsTile.boundingBox())!;
+    const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
-    await expect(otherArtwork).toHaveCSS('filter', 'none');
-    expect(await pageOverlay()).toBe('none');
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x: touchPoints[0].x, y: touchPoints[0].y - 30 }],
-    });
     await page.waitForTimeout(550);
     await expect(sheet).toBeHidden();
-    await expect(heldArtwork).toHaveCSS('filter', 'none');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await capitalsTile.scrollIntoViewIfNeeded();
-
-    const heldTile = (await capitalsTile.boundingBox())!;
-    touchPoints[0] = { x: heldTile.x + heldTile.width / 2, y: heldTile.y + heldTile.height / 2 };
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-    expect(await capitalsTile.evaluate(button => button.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true, cancelable: true,
-    })))).toBe(false);
-    await expect(sheet).toBeVisible({ timeout: 1500 });
-    expect(await pageOverlay()).toBe('none');
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-
-    await expect(sheet).toBeVisible();
-    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
-    await expect(otherArtwork).toHaveCSS('filter', 'none');
-    expect((await sheet.boundingBox())!.height).toBeLessThan(240);
-    const practice = sheet.getByRole('button', { name: 'Practise flagged 1 saved', exact: true });
-    await expect(practice).toBeEnabled();
-
-    await page.touchscreen.tap(10, 10);
-    await expect(sheet).toBeHidden();
-    await expect(heldArtwork).toHaveCSS('filter', 'none');
-    await capitalsTile.press('ArrowDown');
-    await expect(sheet).toBeVisible();
-    await practice.tap();
+    await expect(page.getByRole('heading', { name: 'Choose a region' })).toBeVisible();
+    const flagged = page.getByRole('button', { name: 'Flagged only 1', exact: true });
+    await expect(flagged).toBeEnabled();
+    await flagged.tap();
+    await page.getByRole('button', { name: 'Start quiz', exact: true }).tap();
     await expect(page.getByText('Question 1 of 1', { exact: true })).toBeVisible();
     await expect(page.locator('#prompt')).toHaveText(savedPrompt);
   });

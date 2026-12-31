@@ -12,7 +12,7 @@ Both quizzes use the shared setup in [Quiz.svelte](../src/quiz/Quiz.svelte). The
 
 ## Implementation notes
 
-- [GeographySetup.svelte](../src/quiz/GeographySetup.svelte) is shared by Capitals and Guess the country. Both quiz tiles and their flagged-practice sheets open it, with the selected quiz and practice mode carried into the menu. Restarting a round keeps its region.
+- [GeographySetup.svelte](../src/quiz/GeographySetup.svelte) is shared by Capitals and Guess the country. Both quiz tiles open it, and flagged practice is selected in its round submenu. Restarting a round keeps its region.
 - [geography-regions.ts](../src/quiz/geography-regions.ts) maps all eligible country codes to exactly one region. Russia is in Europe; Cyprus, Türkiye, and the Caucasus countries are in Asia. Antarctica has no quiz questions.
 - [questions.ts](../src/quiz/questions.ts) applies category, region, progress, and flag filters before sampling. Counts and round selection use the same eligibility logic. Whole-world history keys remain unchanged, with a region suffix for scoped rounds. Daily Quiz and Geography Random keep their existing entry points.
 - The menu uses the bundled world atlas and remains usable if map artwork fails to load.
@@ -20,5 +20,5 @@ Both quizzes use the shared setup in [Quiz.svelte](../src/quiz/Quiz.svelte). The
 ## Acceptance checks for implementation
 
 - Whole world uses the original pool for both quizzes. Each question belongs to exactly one region and can be reached by selecting that region or Whole world. Central America and Central Asia are available on the map and in the region buttons.
-- Flagged only is selected through the round submenu. Pressing or holding a map area or region button leaves the selected mode as it was. Flags from another quiz or region cannot enter the round. Check empty pools, one-question pools, and pools larger than ten. Saved flags arriving while setup is open refresh the count and Start button.
+- Flagged only is selected through the round submenu. The Capitals and Guess the country tiles have no hold gesture for flags; pressing or holding a map area or region button leaves the selected mode as it was. Flags from another quiz or region cannot enter the round. Check empty pools, one-question pools, and pools larger than ten. Saved flags arriving while setup is open refresh the count and Start button.
 - Check touch, mouse, and keyboard at narrow and wide sizes, including focus order and the highlight for small regions. Verify Play again, Change region, and both quizzes’ existing prompt, scoring, and retry flows.

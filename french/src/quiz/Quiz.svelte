@@ -422,35 +422,39 @@
   }
 
   function quizTrigger(categoryId: string, onClick: () => void = () => selectTileAction(categoryId, false)) {
+    const supportsRevisionSheet = categoryId !== 'world-capitals' && categoryId !== 'world-countries';
+    const onpointerdown = supportsRevisionSheet ? (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      cancelTilePress();
+      const timer = setTimeout(() => {
+        tilePress = undefined;
+        suppressTileClick = true;
+        quizOptions = { categoryId, animate: true };
+      }, 500);
+      tilePress = { categoryId, id: event.pointerId, x: event.clientX, y: event.clientY, timer };
+    } : undefined;
+    const onpointermove = supportsRevisionSheet ? (event: PointerEvent) => {
+      if (tilePress?.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - tilePress.x, event.clientY - tilePress.y) > 10) {
+        cancelTilePress();
+        suppressTileClick = true;
+      }
+    } : undefined;
+    const onkeydown = supportsRevisionSheet ? (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      cancelTilePress();
+      quizOptions = { categoryId, animate: false };
+    } : undefined;
     return {
-      'aria-haspopup': 'dialog' as const,
+      'aria-haspopup': supportsRevisionSheet ? 'dialog' as const : undefined,
       oncontextmenu: (event: MouseEvent) => event.preventDefault(),
-      onpointerdown: (event: PointerEvent) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        cancelTilePress();
-        const timer = setTimeout(() => {
-          tilePress = undefined;
-          suppressTileClick = true;
-          quizOptions = { categoryId, animate: true };
-        }, 500);
-        tilePress = { categoryId, id: event.pointerId, x: event.clientX, y: event.clientY, timer };
-      },
-      onpointermove: (event: PointerEvent) => {
-        if (tilePress?.id !== event.pointerId) return;
-        if (Math.hypot(event.clientX - tilePress.x, event.clientY - tilePress.y) > 10) {
-          cancelTilePress();
-          suppressTileClick = true;
-        }
-      },
-      onpointerleave: cancelPointerPress,
-      onpointercancel: cancelPointerPress,
-      onpointerup: cancelPointerPress,
-      onkeydown: (event: KeyboardEvent) => {
-        if (event.key !== 'ArrowDown' && !(event.shiftKey && event.key === 'F10')) return;
-        event.preventDefault();
-        cancelTilePress();
-        quizOptions = { categoryId, animate: false };
-      },
+      onpointerdown,
+      onpointermove,
+      onpointerleave: supportsRevisionSheet ? cancelPointerPress : undefined,
+      onpointercancel: supportsRevisionSheet ? cancelPointerPress : undefined,
+      onpointerup: supportsRevisionSheet ? cancelPointerPress : undefined,
+      onkeydown,
       onclick: onClick,
     };
   }
