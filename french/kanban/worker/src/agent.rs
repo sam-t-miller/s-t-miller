@@ -216,7 +216,7 @@ impl Board {
                             board.finish_claim(&agent.agent_id, &id, status, pr_url.as_deref(), now)
                         }
                         Some("in_progress") if pr_url.is_none() => {
-                            board.resume_claim(&agent.agent_id, &id, now)
+                            board.resume_agent_claim(&agent.agent_id, &id, now)
                         }
                         _ => api_error(
                             400,
@@ -362,7 +362,7 @@ impl Board {
         no_store(self.ticket_response(id, 200)?)
     }
 
-    fn resume_claim(&self, agent_id: &str, id: &str, now: i64) -> Result<Response> {
+    fn resume_agent_claim(&self, agent_id: &str, id: &str, now: i64) -> Result<Response> {
         let Some(ticket) = self.load_ticket(id)? else {
             return api_error(404, "ticket_not_found", "That task no longer exists.");
         };
