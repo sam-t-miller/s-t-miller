@@ -62,6 +62,18 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .primary { background: var(--accent); color: white; padding-inline: 1.15rem; }
 .primary:hover { background: #903519; }
 .refresh { width: 44px; color: var(--muted); }
+.refresh-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refresh.refreshing svg { animation: refresh-spin 1s linear infinite; }
+}
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
 svg, .initial, .filter, .mark { flex-shrink: 0; }
 h1, h2, .entry strong { font: bold 2.6rem/1.12 var(--serif); letter-spacing: -.04em; text-wrap: balance; }
 h1, h2, p, .entry, .story { overflow-wrap: anywhere; }
