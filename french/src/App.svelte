@@ -165,7 +165,7 @@
         {#if isWriting}
           <form class="answer-form" onsubmit={(event) => { event.preventDefault(); submitAnswer(typedAnswer); }}>
             <label class="visually-hidden" for="writing-answer">Your answer in French</label>
-            <input id="writing-answer" class="answer-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={typedAnswer} disabled={answerCorrect !== null} placeholder="Type your answer…" />
+            <input id="writing-answer" class="answer-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" bind:value={typedAnswer} disabled={answerCorrect !== null} placeholder="Type your answer…" />
             <button class="primary-button" type="submit" disabled={!typedAnswer.trim() || answerCorrect !== null}>Check answer</button>
           </form>
         {:else}

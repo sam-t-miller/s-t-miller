@@ -12,6 +12,13 @@ test('the quiz starts above the vocabulary list without scrolling', async ({ pag
   await expect(page.getByText('Question 1 of 10')).toBeVisible();
 });
 
+test('French writing answers disable autocorrect', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel(/English → French/).click();
+  await page.getByRole('button', { name: 'Start a quiz' }).click();
+  await expect(page.getByRole('textbox', { name: 'Your answer in French' })).toHaveAttribute('autocorrect', 'off');
+});
+
 test('tier controls show vocabulary in 50 word pages', async ({ page }) => {
   await page.goto('/');
 

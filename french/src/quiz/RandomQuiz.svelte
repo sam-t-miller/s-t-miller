@@ -430,7 +430,7 @@
           {/key}
         {:else}
           <label for="answer">Your answer</label>
-          <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" spellcheck="false" placeholder="Type your answer" />
+          <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={daily ? Boolean(result) : result === 'correct'} aria-describedby="prompt feedback" aria-invalid={result === 'incorrect'} autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" />
           <p role="status" id="feedback" class:incorrect={result === 'incorrect'}>
             {#if result === 'correct'}Correct! The answer is {answerText()}.
             {:else if result === 'incorrect'}Not quite. The correct answer is {answerText()}.
