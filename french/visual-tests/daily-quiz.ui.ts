@@ -245,6 +245,7 @@ test('Languages Random reads saved Māori passes and scores unlocked words', asy
   for (const [index, question] of questions.entries()) {
     const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
     await expect(page.locator('#prompt span')).toHaveText(prompt);
+    if (index === 0) await expect(page.locator('#answer')).toHaveAttribute('autocorrect', 'off');
     await answer(page, question, index > 0);
     if (index === 0) await expect(page.getByRole('status')).toContainText('Correct!');
     await page.getByRole('button', { name: index === 9 ? 'See your score' : 'Next question' }).click();
