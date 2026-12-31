@@ -30,6 +30,7 @@ test('touch swipe reveals the read action before a wide release dismisses the ar
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     return {
       row,
+      width: bounds.width,
       move: (distance: number) => touch.send('Input.dispatchTouchEvent', {
         type: 'touchMove', touchPoints: [{ x: x - distance, y }],
       }),
@@ -70,7 +71,7 @@ test('touch swipe reveals the read action before a wide release dismisses the ar
   gesture = await start(articles[1].title);
   await gesture.move(105);
   await expect(gesture.row).toHaveClass(/dragging/);
-  await gesture.move(260);
+  await gesture.move(Math.round(gesture.width * 0.635));
   await expect(gesture.row).toHaveClass(/armed/);
   expect(dismissed).toEqual([articles[0].id]);
   await release();

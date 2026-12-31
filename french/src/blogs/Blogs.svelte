@@ -268,7 +268,7 @@
       startOffset: swipedId === article.id ? actionWidth : 0,
       actionWidth,
       rowWidth,
-      dismissAt: Math.max(actionWidth + 48, rowWidth * 0.65),
+      dismissAt: Math.max(actionWidth + 48, rowWidth * 0.62),
     };
   }
 
