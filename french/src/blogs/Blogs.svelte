@@ -45,6 +45,9 @@
   let challengedUrl = $state('');
   let scroll = 0;
   let swipeStart: { x: number; y: number; id: number } | undefined;
+  let swipe = $state<{ offset: number; progress: number; direction: -1 | 1 }>();
+  let slide = $state<{ article: Article; direction: -1 | 1; offset: number; started: boolean }>();
+  const swipeThreshold = 120;
 
   function choose(id: string) {
     feedId = id;
@@ -184,14 +187,31 @@
     }
   }
 
-  function moveArticle(direction: -1 | 1) {
+  function moveArticle(direction: -1 | 1, offset: number) {
     if (currentIndex < 0) return;
     const id = articleOrder[currentIndex + direction];
     const article = library.articles.find(item => item.id === id);
-    if (article) void open(article);
+    if (!article) return;
+    slide = { article, direction, offset, started: false };
+    void tick().then(() => {
+      requestAnimationFrame(() => {
+        if (slide?.article.id !== article.id) return;
+        slide = { ...slide, started: true };
+        window.setTimeout(finishSlide, 360);
+      });
+    });
+  }
+
+  function finishSlide(event?: TransitionEvent) {
+    if (event && (event.propertyName !== 'transform' || event.target !== event.currentTarget)) return;
+    if (!slide?.started) return;
+    const article = slide.article;
+    slide = undefined;
+    void open(article);
   }
 
   function startSwipe(event: TouchEvent) {
+    if (slide) return;
     const touch = event.changedTouches[0];
     if (!touch) return;
     const target = event.target;
@@ -199,22 +219,53 @@
       swipeStart = undefined;
       return;
     }
+    swipe = undefined;
     swipeStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier };
+  }
+
+  function trackSwipe(event: TouchEvent) {
+    const start = swipeStart;
+    const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
+    if (!start || !touch) return;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaY) > Math.abs(deltaX) * 1.1) {
+      swipe = undefined;
+      return;
+    }
+    if (Math.abs(deltaX) < 8) return;
+    const direction = deltaX < 0 ? 1 : -1;
+    if (!articleOrder[currentIndex + direction]) {
+      swipe = undefined;
+      return;
+    }
+    swipe = {
+      offset: Math.max(-150, Math.min(150, deltaX * 0.8)),
+      progress: Math.min(Math.abs(deltaX) / swipeThreshold, 1),
+      direction,
+    };
   }
 
   function finishSwipe(event: TouchEvent) {
     const start = swipeStart;
     swipeStart = undefined;
     const touch = start && Array.from(event.changedTouches).find(item => item.identifier === start.id);
-    if (!start || !touch || window.getSelection()?.toString()) return;
+    if (!start || !touch || window.getSelection()?.toString()) {
+      swipe = undefined;
+      return;
+    }
     const deltaX = touch.clientX - start.x;
     const deltaY = touch.clientY - start.y;
-    if (Math.abs(deltaX) < 56 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
-    moveArticle(deltaX < 0 ? 1 : -1);
+    const direction = deltaX < 0 ? 1 : -1;
+    const shouldMove = Math.abs(deltaX) >= swipeThreshold && Math.abs(deltaX) >= Math.abs(deltaY) * 1.25;
+    const offset = swipe?.offset ?? Math.max(-150, Math.min(150, deltaX * 0.8));
+    swipe = undefined;
+    if (shouldMove) moveArticle(direction, offset);
   }
 
   function cancelSwipe() {
     swipeStart = undefined;
+    swipe = undefined;
   }
 
   async function navigate() {
@@ -285,31 +336,61 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if current}
     {@const item = current}
-    <article ontouchstart={startSwipe}>
-      <div class="tools">
-        <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
-        <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
-          {item.read ? 'Mark as unread' : 'Mark as read'}
-        </button>
-      </div>
-      {@render byline(item)}
-      <h1 tabindex="-1">{item.title}</h1>
-      <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
-        Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
-      </a>
-      {#if story === undefined}
-        <div class="story" role="status">Loading article…</div>
-      {:else}
-        {#key item.id}
-          <div class="story" use:renderStory={{ body: story, link: item.link }}></div>
-        {/key}
+    <div class="reader">
+      {#if swipe}
+        <div class="swipe-cue" class:previous={swipe.direction < 0}>
+          {@render icon(swipe.direction < 0 ? 'M14 5 7 12l7 7M8 12h12' : 'M10 5l7 7-7 7m6-7H4', 22)}
+          <span>{swipe.direction < 0 ? 'Previous' : 'Next'}</span>
+          <span class="swipe-meter" role="progressbar"
+            aria-label={`Swipe progress to ${swipe.direction < 0 ? 'previous' : 'next'} article`}
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(swipe.progress * 100)}>
+            <span style={`transform: scaleX(${swipe.progress})`}></span>
+          </span>
+          <small>{Math.round(swipe.progress * 100)}%</small>
+        </div>
       {/if}
-      {#if story && story.length > 700}
+      {#key item.id}
+      <article class:swiping={!!swipe}
+        style={`--swipe-offset: ${slide ? slide.started ? (slide.direction === 1 ? -1 : 1) * window.innerWidth : slide.offset : swipe?.offset ?? 0}px`}
+        ontouchstart={startSwipe} ontouchmove={trackSwipe} ontransitionend={finishSlide}>
+        <div class="tools">
+          <button onclick={() => history.back()}>{@render icon('M20 12H4m7-7-7 7 7 7')} Back</button>
+          <button disabled={story === undefined || pending.includes(item.id)} onclick={() => mark(item, !item.read)}>
+            {item.read ? 'Mark as unread' : 'Mark as read'}
+          </button>
+        </div>
+        {@render byline(item)}
+        <h1 tabindex="-1">{item.title}</h1>
         <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
-          Continue on the original site {@render icon('M6 18 18 6M7 6h11v11', 16)}
+          Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
         </a>
+        {#if story === undefined}
+          <div class="story" role="status">Loading article…</div>
+        {:else}
+          {#key item.id}
+            <div class="story" use:renderStory={{ body: story, link: item.link }}></div>
+          {/key}
+        {/if}
+        {#if story && story.length > 700}
+          <a class="original" href={item.link} target="_blank" rel="noopener noreferrer">
+            Continue on the original site {@render icon('M6 18 18 6M7 6h11v11', 16)}
+          </a>
+        {/if}
+      </article>
+      {/key}
+      {#if slide}
+        {@const incoming = slide.article}
+        <article class="reader-next" class:slide-started={slide.started} aria-hidden="true"
+          style={`--slide-offset: ${slide.started ? 0 : (slide.direction === 1 ? 1 : -1) * window.innerWidth}px`}>
+          {@render byline(incoming)}
+          <h1>{incoming.title}</h1>
+          <a class="original" href={incoming.link} tabindex="-1">
+            Open original {@render icon('M6 18 18 6M7 6h11v11', 16)}
+          </a>
+          <div class="story" role="presentation">Loading article…</div>
+        </article>
       {/if}
-    </article>
+    </div>
   {:else if !loaded}
     {#if syncing}<p class="center" role="status">Loading feeds…</p>{/if}
   {:else if !library.feeds.length}
