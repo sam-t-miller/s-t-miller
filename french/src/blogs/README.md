@@ -24,9 +24,13 @@ RSS2JSON caches entries and may limit how many entries or requests it returns.
 Opening the list or returning to its tab loads saved articles and checks
 feeds last refreshed at least 15 minutes ago. Refresh checks all feeds
 immediately. There is no scheduled polling while the reader is closed.
-Each feed keeps the newest 100 articles, up to 400,000 characters of feed
-content each. Read status follows the feed's GUID, Atom ID or article URL.
-Removing a feed also removes its articles and read status.
+Each feed keeps the newest 100 unread articles, up to 400,000 characters of
+feed content each. Read entries are identified by the feed's GUID, Atom ID or
+article URL. Removing a feed also removes its articles.
+
+Marking an article read deletes its saved content from the server. The server
+keeps only its derived entry ID so feed refreshes do not download that article
+again. The reader cannot restore a deleted article as unread.
 
 Previews stay text-only. When opening a story, the reader builds new elements
 for supported formatting, links, images, tables and media. It ignores feed
