@@ -155,13 +155,13 @@ jobs:
           name: pr-preview-site
           path: french/pr-preview-bundle
           if-no-files-found: error
+          retention-days: 7
       - name: Stamp the launcher with the deployed versions
         run: node home/stamp-deployment.mjs _site "$GITHUB_SHA"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: french/_site
-          retention-days: 7
 
   kanban-worker:
     runs-on: ubuntu-latest
