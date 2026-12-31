@@ -32,7 +32,15 @@ async function verifyAccess(request, { PREVIEW_ACCESS_TEAM, PREVIEW_ACCESS_AUD }
       // The preview compatibility date predates fetch_redirect_error.
       // Reject redirects here without following them to another key source.
       const response = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: "manual" });
-      if (!response.ok) return { failure: `key-fetch-${response.status}` };
+      if (!response.ok) {
+        console.warn({
+          event: "preview_access_verification_failed",
+          component: "preview",
+          failure_kind: "access_key_fetch",
+          status: response.status,
+        });
+        return { failure: `key-fetch-${response.status}` };
+      }
       stage = "key-format";
       const { keys } = await response.json();
       if (!Array.isArray(keys)) return { failure: stage };

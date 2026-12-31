@@ -1,4 +1,4 @@
-use super::{api_error, no_store, Board};
+use super::{api_error, api_error_with_request_id, no_store, observability, Board};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -14,7 +14,7 @@ pub(super) fn is_route(path: &str) -> bool {
     path == API_PATH
 }
 
-pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
+pub(super) async fn route(req: Request, env: &Env, request_id: &str) -> Result<Response> {
     let database = env
         .durable_object("BOARD")?
         .id_from_name("personal-quiz-progress")?
@@ -30,6 +30,8 @@ pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
     let mut init = RequestInit::new();
     init.with_method(req.method());
     init.with_redirect(worker::RequestRedirect::Manual);
+    let headers = worker::Headers::new();
+    headers.set("X-Kanban-Request-Id", request_id)?;
     if req.method() == Method::Post {
         let Some(body) = read_body(req).await? else {
             return api_error(413, "body_too_large", "Quiz progress request body is too large.");
@@ -39,10 +41,9 @@ pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
             Err(_) => return api_error(400, "invalid_batch", "Quiz progress batch must be UTF-8 JSON."),
         };
         init.with_body(Some(wasm_bindgen::JsValue::from_str(&body)));
-        let headers = worker::Headers::new();
         headers.set("Content-Type", "application/json")?;
-        init.with_headers(headers);
     }
+    init.with_headers(headers);
     let forwarded = Request::new_with_init(&target, &init)?;
     database.fetch_with_request(forwarded).await
 }
@@ -141,6 +142,10 @@ fn valid_scope(value: &str) -> bool {
 impl Board {
     pub(super) async fn quiz_progress_request(&self, req: &mut Request) -> Result<Response> {
         let path = req.path();
+        let request_id = req
+            .headers()
+            .get("X-Kanban-Request-Id")?
+            .unwrap_or_else(|| "unavailable".to_string());
         if path != "/quiz-progress" { return api_error(404, "not_found", "Quiz progress route not found."); }
         self.quiz_progress_migrate()?;
         match req.method() {
@@ -170,7 +175,7 @@ impl Board {
                         && change.valid() && ids.insert(change.id().to_string()) { continue; }
                     return api_error(400, "invalid_change", "Quiz progress contains an invalid or repeated change.");
                 }
-                self.quiz_progress_append(batch.changes)
+                self.quiz_progress_append(batch.changes, &request_id)
             }
             _ => api_error(405, "method_not_allowed", "This method is not supported."),
         }
@@ -208,7 +213,7 @@ impl Board {
         no_store(Response::from_json(&serde_json::json!({ "version": 1, "rows": rows, "more": more }))?)
     }
 
-    fn quiz_progress_append(&self, changes: Vec<Change>) -> Result<Response> {
+    fn quiz_progress_append(&self, changes: Vec<Change>, request_id: &str) -> Result<Response> {
         let accepted = self.transaction_sync(move |board| {
             let mut accepted = Vec::with_capacity(changes.len());
             let mut inserts = Vec::new();
@@ -234,7 +239,19 @@ impl Board {
         match accepted {
             Ok(Some(accepted)) => no_store(Response::from_json(&serde_json::json!({ "accepted": accepted }))?),
             Ok(None) => api_error(409, "change_conflict", "A quiz change ID already has different data."),
-            Err(_) => api_error(500, "storage_unavailable", "Quiz progress could not be stored."),
+            Err(_) => {
+                observability::log(
+                    observability::Level::Error,
+                    serde_json::json!({
+                        "event": "quiz_progress_storage_failed",
+                        "component": "quiz_progress",
+                        "stage": "write_batch",
+                        "error_code": "storage_unavailable",
+                        "request_id": request_id,
+                    }),
+                );
+                api_error_with_request_id(500, "storage_unavailable", "Quiz progress could not be stored.", &request_id)
+            }
         }
     }
 }

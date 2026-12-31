@@ -1,9 +1,9 @@
 mod feed;
 
-use super::{api_error, new_id, no_store, now_ms, read_small_json, Board};
+use super::{api_error, new_id, no_store, now_ms, observability, read_small_json, Board};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use worker::{Env, Method, Request, Response, Result, Url};
+use worker::{Env, Headers, Method, Request, RequestInit, Response, Result, Url};
 
 const PATH: &str = "/kanban/api/blogs";
 const ARTICLE_PREFIX: &str = "/kanban/api/blogs/";
@@ -12,13 +12,40 @@ pub(super) fn is_route(path: &str) -> bool {
     path == PATH || path.starts_with(ARTICLE_PREFIX)
 }
 
-pub(super) async fn route(req: Request, env: &Env) -> Result<Response> {
+pub(super) async fn route(
+    mut req: Request,
+    env: &Env,
+    request_id: &str,
+) -> Result<Response> {
     // Reuse the Access-protected route and SQLite binding, with a separate database.
     let reader = env
         .durable_object("BOARD")?
         .id_from_name("personal-blogs")?
         .get_stub()?;
-    reader.fetch_with_request(req).await
+    let url = req.url()?;
+    let mut target = format!("https://blogs.internal{}", req.path());
+    if let Some(query) = url.query() {
+        target.push('?');
+        target.push_str(query);
+    }
+    let method = req.method();
+    let mut init = RequestInit::new();
+    init.with_method(method.clone());
+    let headers = Headers::new();
+    headers.set("X-Kanban-Request-Id", request_id)?;
+    for name in ["Content-Type", "X-Feed-Url", "X-Feed-Id"] {
+        if let Some(value) = req.headers().get(name)? {
+            headers.set(name, &value)?;
+        }
+    }
+    if method != Method::Get {
+        let bytes = req.bytes().await?;
+        init.with_body(Some(js_sys::Uint8Array::from(bytes.as_slice()).into()));
+    }
+    init.with_headers(headers);
+    reader
+        .fetch_with_request(Request::new_with_init(&target, &init)?)
+        .await
 }
 
 #[derive(Deserialize)]
@@ -77,7 +104,39 @@ fn missing() -> Result<Response> {
     )
 }
 
-fn fetch_error(error: feed::FetchError, url: &Url) -> Result<Response> {
+fn fetch_error(
+    error: feed::FetchError,
+    url: &Url,
+    request_id: &str,
+    operation: &str,
+) -> Result<Response> {
+    let failure_kind = match &error {
+        feed::FetchError::Challenge => "publisher_challenge",
+        feed::FetchError::Syndication => "syndication_unavailable",
+        feed::FetchError::Publisher(_) => "invalid_publisher_feed",
+        feed::FetchError::Temporary { failure_kind, .. } => failure_kind,
+    };
+    let upstream_status = match &error {
+        feed::FetchError::Temporary {
+            upstream_status, ..
+        } => *upstream_status,
+        _ => None,
+    };
+    observability::log(
+        if matches!(&error, feed::FetchError::Challenge | feed::FetchError::Publisher(_)) {
+            observability::Level::Info
+        } else {
+            observability::Level::Warning
+        },
+        serde_json::json!({
+            "event": "blog_feed_fetch_failed",
+            "component": "blogs",
+            "operation": operation,
+            "failure_kind": failure_kind,
+            "upstream_status": upstream_status,
+            "request_id": request_id,
+        }),
+    );
     match error {
         feed::FetchError::Challenge => api_error(
             422,
@@ -97,6 +156,7 @@ fn fetch_error(error: feed::FetchError, url: &Url) -> Result<Response> {
         feed::FetchError::Temporary {
             message,
             retry_after,
+            ..
         } => {
             let mut response = api_error(422, "feed_unavailable", message)?;
             if let Some(value) = retry_after {
@@ -109,6 +169,10 @@ fn fetch_error(error: feed::FetchError, url: &Url) -> Result<Response> {
 
 impl Board {
     pub(super) async fn blogs_request(&self, req: &mut Request) -> Result<Response> {
+        let request_id = req
+            .headers()
+            .get("X-Kanban-Request-Id")?
+            .unwrap_or_else(|| "unavailable".to_string());
         self.sql.exec("CREATE TABLE IF NOT EXISTS feeds (
             id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, updated INTEGER NOT NULL,
             allow_syndication INTEGER NOT NULL DEFAULT 0
@@ -208,7 +272,7 @@ impl Board {
             return missing();
         }
         if req.method() == Method::Post && path == "/kanban/api/blogs/syndicated" {
-            return self.import_syndicated(req).await;
+            return self.import_syndicated(req, &request_id).await;
         }
         if path != PATH || req.method() != Method::Post {
             return missing();
@@ -256,7 +320,7 @@ impl Board {
                     return api_error(400, "invalid_url", "Use a public HTTPS feed URL.");
                 };
                 url.set_fragment(None);
-                return self.import(new_id()?, url, true, allow_syndication).await;
+                return self.import(new_id()?, url, true, allow_syndication, &request_id).await;
             }
             Action::Refresh { id } => {
                 let mut rows: Vec<Address> = self
@@ -272,13 +336,17 @@ impl Board {
                 let Ok(url) = Url::parse(&address.url) else {
                     return missing();
                 };
-                return self.import(id, url, false, address.allow_syndication != 0).await;
+                return self.import(id, url, false, address.allow_syndication != 0, &request_id).await;
             }
         }
         no_store(Response::from_json(&serde_json::json!({ "ok": true }))?)
     }
 
-    async fn import_syndicated(&self, req: &mut Request) -> Result<Response> {
+    async fn import_syndicated(
+        &self,
+        req: &mut Request,
+        request_id: &str,
+    ) -> Result<Response> {
         let Some(url) = req.headers().get("X-Feed-Url")?
             .and_then(|value| Url::parse(&value).ok())
             .filter(|url| feed::valid_url(url) && url.fragment().is_none())
@@ -288,7 +356,7 @@ impl Board {
         let refresh_id = req.headers().get("X-Feed-Id")?;
         let feed = match feed::read_feed(req.stream(), &url).await {
             Ok(feed) => feed,
-            Err(error) => return fetch_error(error, &url),
+            Err(error) => return fetch_error(error, &url, &request_id, "syndicated_import"),
         };
         let custom_url = !feed::public_endpoint(&url);
         match refresh_id {
@@ -303,10 +371,16 @@ impl Board {
         url: Url,
         subscribe: bool,
         allow_syndication: bool,
+        request_id: &str,
     ) -> Result<Response> {
         let feed = match feed::fetch(url.clone(), allow_syndication).await {
             Ok(feed) => feed,
-            Err(error) => return fetch_error(error, &url),
+            Err(error) => return fetch_error(
+                error,
+                &url,
+                &request_id,
+                if subscribe { "direct_subscription" } else { "direct_refresh" },
+            ),
         };
         self.save_feed(id, url, subscribe, allow_syndication, feed)
     }
