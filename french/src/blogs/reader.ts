@@ -12,7 +12,12 @@ export type Article = {
 export type Library = { feeds: Feed[]; articles: Article[] };
 
 export class ReaderError extends Error {
-  constructor(message: string, readonly code?: string, readonly feedUrl?: string) {
+  constructor(
+    message: string,
+    readonly code?: string,
+    readonly feedUrl?: string,
+    readonly retryAfter?: string,
+  ) {
     super(message);
   }
 }
@@ -35,7 +40,10 @@ async function readResult<T>(response: Response): Promise<T> {
     throw new Error('The reader is unavailable. Reload to check your sign-in.');
   }
   const result = await response.json();
-  if (!response.ok) throw new ReaderError(result.message || 'Couldn’t sync. Try refreshing.', result.error, result.feed_url);
+  if (!response.ok) {
+    throw new ReaderError(result.message || 'Couldn’t sync. Try refreshing.',
+      result.error, result.feed_url, response.headers.get('Retry-After') ?? undefined);
+  }
   return result;
 }
 
@@ -43,7 +51,29 @@ type FeedAction =
   | { action: 'subscribe'; url: string; allow_syndication: boolean }
   | { action: 'refresh'; id: string };
 
+function retryDelay(retryAfter: string | undefined, backoff: number) {
+  if (!retryAfter) return backoff;
+  const delay = /^\d+$/.test(retryAfter)
+    ? Number(retryAfter) * 1000
+    : Date.parse(retryAfter) - Date.now();
+  return Number.isNaN(delay) ? backoff : Math.max(backoff, delay);
+}
+
 export async function importFeed(action: FeedAction) {
+  for (let retry = 0; ; retry++) {
+    try {
+      return await importFeedOnce(action);
+    } catch (error) {
+      if (!(error instanceof ReaderError) || error.code !== 'feed_unavailable' || retry >= 2) throw error;
+      const delay = retryDelay(error.retryAfter, 500 * 2 ** retry);
+      // Leave feeds with a longer Retry-After for a later refresh.
+      if (delay > 10_000) throw error;
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function importFeedOnce(action: FeedAction) {
   try {
     return await request<{ id: string }>(action);
   } catch (error) {
@@ -54,6 +84,10 @@ export async function importFeed(action: FeedAction) {
     const response = await fetch(endpoint, {
       credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15_000),
     });
+    if (response.status === 408 || response.status === 429 || response.status >= 500) {
+      const retryAfter = response.headers.get('Retry-After') ?? (response.status === 429 ? '5' : undefined);
+      throw new ReaderError(error.message, 'feed_unavailable', undefined, retryAfter);
+    }
     if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('xml')) throw error;
 
     // Enforce the same decoded size limit as the Worker, even for compressed responses.

@@ -72,6 +72,36 @@ fn missing() -> Result<Response> {
     )
 }
 
+fn fetch_error(error: feed::FetchError, url: &Url) -> Result<Response> {
+    match error {
+        feed::FetchError::Challenge => api_error(
+            422,
+            "feed_challenge",
+            "The publisher requires browser verification for this feed.",
+        ),
+        feed::FetchError::Syndication => {
+            // The browser can fetch the same Atom feed over CORS.
+            let response = Response::from_json(&serde_json::json!({
+                "error": "syndication_error",
+                "message": "Couldn’t load this feed. Try again later.",
+                "feed_url": url.as_str(),
+            }))?;
+            no_store(response.with_status(422))
+        }
+        feed::FetchError::Publisher(message) => api_error(422, "feed_error", message),
+        feed::FetchError::Temporary {
+            message,
+            retry_after,
+        } => {
+            let mut response = api_error(422, "feed_unavailable", message)?;
+            if let Some(value) = retry_after {
+                response.headers_mut().set("Retry-After", value.trim())?;
+            }
+            Ok(response)
+        }
+    }
+}
+
 impl Board {
     pub(super) async fn blogs_request(&self, req: &mut Request) -> Result<Response> {
         self.sql.exec("CREATE TABLE IF NOT EXISTS feeds (
@@ -225,7 +255,7 @@ impl Board {
         let refresh_id = req.headers().get("X-Feed-Id")?;
         let feed = match feed::read_feed(req.stream(), &url).await {
             Ok(feed) => feed,
-            Err(message) => return api_error(422, "feed_error", message),
+            Err(error) => return fetch_error(error, &url),
         };
         let custom_url = !feed::public_endpoint(&url);
         match refresh_id {
@@ -243,26 +273,7 @@ impl Board {
     ) -> Result<Response> {
         let feed = match feed::fetch(url.clone(), allow_syndication).await {
             Ok(feed) => feed,
-            Err(error) => {
-                let (code, message) = match error {
-                    feed::FetchError::Challenge => (
-                        "feed_challenge",
-                        "The publisher requires browser verification for this feed.",
-                    ),
-                    feed::FetchError::Syndication => {
-                        // The browser can request the same Atom feed over CORS
-                        // when the service is unavailable from the Worker.
-                        let response = Response::from_json(&serde_json::json!({
-                            "error": "syndication_error",
-                            "message": "Couldn’t load this feed. Try again later.",
-                            "feed_url": url.as_str(),
-                        }))?;
-                        return no_store(response.with_status(422));
-                    }
-                    feed::FetchError::Publisher(message) => ("feed_error", message),
-                };
-                return api_error(422, code, message);
-            }
+            Err(error) => return fetch_error(error, &url),
         };
         self.save_feed(id, url, subscribe, allow_syndication, feed)
     }

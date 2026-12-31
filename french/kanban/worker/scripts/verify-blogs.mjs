@@ -80,6 +80,7 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   await subscribe('https://publisher.example/redirect', 422);
   await subscribe('https://publisher.example/', 422);
   const denied = await subscribe('https://publisher.example/denied', 422);
+  assert.equal(denied.error, 'feed_error');
   assert.equal(denied.message, 'The publisher denied access to this feed.');
   await write({ action: 'subscribe', url: 'https://publisher.example/denied', allow_syndication: true }, 422);
   const challenge = await subscribe(challengedRss, 422);
@@ -104,7 +105,8 @@ export async function verifyBlogs(requireStatus, ownerWrite) {
   await write({ action: 'read', id: article, read: true });
   await write({ action: 'refresh', id });
   offline = true;
-  await write({ action: 'refresh', id }, 422);
+  const temporary = await write({ action: 'refresh', id }, 422);
+  assert.equal(temporary.error, 'feed_unavailable');
   assert.equal((await list()).articles[1].read, 1);
   await write({ action: 'read', id: article, read: false });
   assert.equal((await list()).articles[1].read, 0);
