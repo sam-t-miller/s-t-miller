@@ -28,7 +28,6 @@
   import { populationHistoryMode } from './population/round';
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
-  import SentenceHints from './SentenceHints.svelte';
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
   import { drawQuizRound, orderingHistorySize } from './recent-round';
@@ -373,18 +372,12 @@
       <p class="progress">Languages · Māori</p>
       <h1 id="prompt" tabindex="-1">
         Translate into {toMaori ? 'Māori' : 'English'}
-        {#if !toMaori && word.sentenceHints}
-          {#key question}
-            <SentenceHints segments={word.sentenceHints} lang="mi" punctuation="." answerInput={input} />
-          {/key}
-        {:else}
-          <span lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
-        {/if}
+        <span lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
       </h1>
-      {#if word.context}<p id="translation-context">{word.context}</p>{/if}
+      {#if !word.sentenceHints && word.context}<p id="translation-context">{word.context}</p>{/if}
       <form onsubmit={submitMaoriAnswer}>
         <label for="answer">Your answer</label>
-        <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" autocorrect="off" spellcheck="false" />
+        <input id="answer" bind:this={input} value={response} oninput={event => setResponse(event.currentTarget.value)} readonly={Boolean(result)} aria-invalid={result === 'incorrect'} aria-describedby={!word.sentenceHints && word.context ? 'prompt translation-context feedback' : 'prompt feedback'} autocomplete="off" autocorrect="off" spellcheck="false" />
         {#if toMaori && !result}
           <div class="macrons" aria-label="Insert a macron vowel">
             {#each ['ā', 'ē', 'ī', 'ō', 'ū'] as vowel (vowel)}

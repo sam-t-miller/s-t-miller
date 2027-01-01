@@ -4,7 +4,6 @@
   import { submitQuizAnswer } from './quiz-submission';
   import { recordRecentAnswer } from './answer-history';
   import HomeLink from '../shared/HomeLink.svelte';
-  import SentenceHints from './SentenceHints.svelte';
   import { sample } from './sample';
   import {
     chooseMaoriGroupSentences, gradeMaoriAnswer, isMacronNearMiss, isMaoriFinalUnlocked,
@@ -133,17 +132,9 @@
     <article>
       <p class="eyebrow">{session.title}{sentenceGroup ? ` · ${label(direction)}` : ''}</p>
       <h1 id="prompt">
-        {#if !toMaori && word.sentenceHints}
-          {#key session.index}
-            <span class="translation">
-              <SentenceHints segments={word.sentenceHints} lang="mi" punctuation="." answerInput={input} />
-            </span>
-          {/key}
-        {:else}
-          <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
-        {/if}
+        <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
       </h1>
-      {#if word.context}<p id="translation-context">{word.context}</p>{/if}
+      {#if !sentenceGroup && word.context}<p id="translation-context">{word.context}</p>{/if}
       <p class="count">Question {session.index + 1} of {session.items.length} · {session.score} correct</p>
       <form onsubmit={check}>
         <input
@@ -151,7 +142,7 @@
           aria-label="Translation"
           bind:this={input}
           bind:value={session.response}
-          aria-describedby={word.context ? 'prompt translation-context' : 'prompt'}
+          aria-describedby={!sentenceGroup && word.context ? 'prompt translation-context' : 'prompt'}
           autocomplete="off"
           autocorrect="off"
           spellcheck="false"
