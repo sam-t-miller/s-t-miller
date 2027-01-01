@@ -178,7 +178,7 @@ for (const source of ['Random', 'Daily'] as const) {
   });
 }
 
-test('the periodic table supports both recall directions and flags just the question saved', async ({ page }) => {
+test('the periodic table supports both recall directions and flags the element in both directions', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 470 });
   await page.goto('./');
   const science = page.getByRole('region', { name: 'Science' });
@@ -230,7 +230,7 @@ test('the periodic table supports both recall directions and flags just the ques
   await science.getByRole('button', { name: 'Periodic table' }).click();
   await button(page, 'Name → symbol').click();
   await expect(page.locator('#prompt')).toHaveText('Hydrogen');
-  await expect(flag).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Remove revision flag')).toHaveAttribute('aria-pressed', 'true');
   const symbol = page.getByRole('textbox', { name: 'Chemical symbol' });
   await expect(symbol).toHaveAttribute('autocomplete', 'off');
   await symbol.fill('h');
@@ -248,14 +248,15 @@ test('the periodic table supports both recall directions and flags just the ques
 
   await page.getByRole('link', { name: 'Science quiz home' }).click();
   await science.getByRole('button', { name: 'Periodic table' }).click();
-  await expect(practise).toContainText('1 saved');
+  await expect(practise).toContainText('2 saved');
   await practise.click();
-  await expect(page.getByText('Question 1 of 1')).toBeVisible();
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
   await expect(page.locator('#prompt')).toHaveText('H');
   await name.fill('Hydrogen');
   await button(page, 'Check answer').click();
-  await button(page, 'See your score').click();
-  await expect(page.getByRole('heading', { name: 'Your score: 1 out of 1' })).toBeVisible();
+  await button(page, 'Next question').click();
+  await expect(page.getByText('Question 2 of 2')).toBeVisible();
+  await expect(page.locator('#prompt')).toHaveText('Hydrogen');
 });
 
 test('Science Random scores both element directions through the mixed-round flow', async ({ page }) => {
