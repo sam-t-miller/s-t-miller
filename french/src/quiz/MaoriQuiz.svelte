@@ -4,6 +4,7 @@
   import { submitQuizAnswer } from './quiz-submission';
   import { recordRecentAnswer } from './answer-history';
   import HomeLink from '../shared/HomeLink.svelte';
+  import SentenceHints from './SentenceHints.svelte';
   import { sample } from './sample';
   import {
     chooseMaoriGroupSentences, gradeMaoriAnswer, isMacronNearMiss, isMaoriFinalUnlocked,
@@ -132,7 +133,15 @@
     <article>
       <p class="eyebrow">{session.title}{sentenceGroup ? ` · ${label(direction)}` : ''}</p>
       <h1 id="prompt">
-        <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+        {#if !toMaori && word.sentenceHints}
+          {#key session.index}
+            <span class="translation">
+              <SentenceHints segments={word.sentenceHints} lang="mi" punctuation="." answerInput={input} />
+            </span>
+          {/key}
+        {:else}
+          <span class="translation" lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+        {/if}
       </h1>
       {#if word.context}<p id="translation-context">{word.context}</p>{/if}
       <p class="count">Question {session.index + 1} of {session.items.length} · {session.score} correct</p>
