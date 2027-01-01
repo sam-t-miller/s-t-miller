@@ -198,15 +198,33 @@ test('the periodic table supports both recall directions and flags just the ques
   await flag.click();
   await expect(button(page, 'Remove revision flag')).toHaveAttribute('aria-pressed', 'true');
   const name = page.getByRole('textbox', { name: 'Your answer' });
+  const aboutHydrogen = page.getByText('About Hydrogen', { exact: true });
+  const hydrogenSummary = page.getByText('Hydrogen means “water former”', { exact: false });
+  await expect(aboutHydrogen).toHaveCount(0);
   await expect(name).toHaveAttribute('autocomplete', 'off');
   await name.fill('Hydrogen');
   await name.press('Enter');
   await expect(page.locator('#feedback')).toContainText('Correct.');
+  await expect(aboutHydrogen).toBeVisible();
+  await expect(hydrogenSummary).toBeHidden();
+  await aboutHydrogen.press('Enter');
+  await expect(hydrogenSummary).toBeVisible();
+  await aboutHydrogen.click();
+  await expect(hydrogenSummary).toBeHidden();
+  await aboutHydrogen.click();
   await button(page, 'Next question').click();
   await expect(page.locator('#prompt')).toHaveText('He');
   await expect(map).toHaveAccessibleName(/period 1, group 18$/);
   await expect(name).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expect(aboutHydrogen).toHaveCount(0);
+  await name.fill('Hydrogen');
+  await name.press('Enter');
+  await expect(page.locator('#feedback')).toContainText('Not quite.');
+  const heliumSummary = page.getByText('Helium takes its name from Helios', { exact: false });
+  await expect(heliumSummary).toBeHidden();
+  await page.getByText('About Helium', { exact: true }).click();
+  await expect(heliumSummary).toBeVisible();
 
   await page.getByRole('link', { name: 'Science quiz home' }).click();
   await science.getByRole('button', { name: 'Periodic table' }).click();
@@ -218,12 +236,14 @@ test('the periodic table supports both recall directions and flags just the ques
   await symbol.fill('h');
   await symbol.press('Enter');
   await expect(page.locator('#feedback')).toContainText('Correct.');
+  await expect(aboutHydrogen).toBeVisible();
 
   await page.getByRole('link', { name: 'Science quiz home' }).click();
   await page.getByRole('button', { name: 'Periodic table', exact: true }).click();
   await button(page, 'Symbol → name').click();
   await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
   await expect(page.locator('#feedback')).toContainText('Answer:');
+  await expect(page.getByText(/^About /)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Science quiz home' }).click();
@@ -244,8 +264,13 @@ test('Science Random scores both element directions through the mixed-round flow
   const questions = chooseRandomQuizQuestions(10, 'science', first);
   for (const [index, question] of questions.entries()) {
     await expect(page.getByRole('img', { name: /Unlabelled periodic table/ })).toBeVisible();
+    const elementInfo = page.locator('.element-info');
+    await expect(elementInfo).toHaveCount(0);
     await answer(page, question);
     await expect(page.locator('#feedback')).toContainText('Correct.');
+    await expect(elementInfo.locator('p')).toBeHidden();
+    await elementInfo.locator('summary').click();
+    await expect(elementInfo.locator('p')).toBeVisible();
     await button(page, index < questions.length - 1 ? 'Next question' : 'See your score').click();
   }
   await expect(page.getByRole('heading', { name: 'Your score: 10 out of 10' })).toBeVisible();

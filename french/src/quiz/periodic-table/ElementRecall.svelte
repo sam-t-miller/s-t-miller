@@ -2,6 +2,7 @@
   import type { Feedback } from '../daily-session';
   import RevisionFlagButton from '../RevisionFlagButton.svelte';
   import { elementLocation, periodicElements, type ElementRecall } from './elements';
+  import { elementSummaries } from './element-summaries';
 
   let { recall, counter, flagged, onToggleFlag, response, onResponse, result, nextLabel, onsubmit,
     input = $bindable() }: {
@@ -62,6 +63,12 @@
       {/if}
     </p>
   </form>
+  {#if result}
+    <details class="element-info">
+      <summary>About {element.name}</summary>
+      <p>{elementSummaries[element.symbol]}</p>
+    </details>
+  {/if}
 </section>
 
 <style>
@@ -172,6 +179,26 @@
     line-height: 1.4;
   }
   #feedback.incorrect { color: #923f24; }
+  .element-info {
+    border: 1px solid #d5dfd4;
+    border-radius: .75rem;
+    background: #f4f7f0;
+    color: #294a3e;
+  }
+  .element-info summary {
+    padding: .75rem .85rem;
+    border-radius: inherit;
+    cursor: pointer;
+    font-size: .92rem;
+    font-weight: 650;
+  }
+  .element-info summary:focus-visible { outline: 2px solid #27776b; outline-offset: 2px; }
+  .element-info p {
+    margin: 0;
+    padding: 0 .85rem .85rem;
+    font-size: .95rem;
+    line-height: 1.55;
+  }
   @media (max-width: 34rem) {
     .hero {
       grid-template-rows: auto 1fr;

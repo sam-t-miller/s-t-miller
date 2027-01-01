@@ -3,6 +3,7 @@ import { allQuizQuestions, chooseQuizQuestions, periodicTableQuestions, worldCap
 import { gradeTypedAnswer } from './grade';
 import countryAtlas from './maps/world-countries.json';
 import { elementDirections, periodicElements } from './periodic-table/elements';
+import { elementSummaries } from './periodic-table/element-summaries';
 
 describe('world capital quiz questions', () => {
   it('includes the full bundled reference set in the quiz question format', () => {
@@ -50,6 +51,15 @@ describe('guess the country questions', () => {
 });
 
 describe('periodic table questions', () => {
+  it('provides a 50–100 word summary for every element', () => {
+    expect(Object.keys(elementSummaries).sort()).toEqual(periodicElements.map(({ symbol }) => symbol).sort());
+    for (const [symbol, summary] of Object.entries(elementSummaries)) {
+      const wordCount = summary.trim().split(/\s+/).length;
+      expect(wordCount, symbol).toBeGreaterThanOrEqual(50);
+      expect(wordCount, symbol).toBeLessThanOrEqual(100);
+    }
+  });
+
   it('gives each element a distinct cell and one question per direction', () => {
     expect(periodicElements).toHaveLength(118);
     expect(new Set(periodicElements.map(element => element.symbol)).size).toBe(118);
