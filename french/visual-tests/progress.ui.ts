@@ -38,7 +38,7 @@ test('a capitals answer can only be submitted once, then five successes retire t
   await expect(page.getByRole('heading', { name: 'All questions mastered!' })).toBeVisible();
   await page.getByRole('link', { name: 'Choose another quiz' }).click();
   await start.click();
-  await expect(page.getByText('All questions in this region are mastered.')).toBeVisible();
+  await expect(page.getByText('No questions are available in this region.')).toBeVisible();
   await expect(page.getByRole('button', { name: /All capitals/ })).toBeDisabled();
 });
 

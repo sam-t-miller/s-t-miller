@@ -153,6 +153,7 @@ test.describe('revision controls on a phone', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
+    await page.getByRole('button', { name: /All capitals/ }).tap();
     const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
     await expect(revisionFlag.locator('..')).toContainText('Question 1 of 10');
     const savedPrompt = await page.locator('#prompt').innerText();
