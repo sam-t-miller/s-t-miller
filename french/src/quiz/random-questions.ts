@@ -38,6 +38,9 @@ const typedPools = quizCategories.flatMap<{ category: Category; presidentMode?: 
     : [{ category }],
 );
 
+// Keep the seeded Daily lineup stable while adding Science to the on-demand rounds.
+const dailyTypedPools = typedPools.filter(({ category }) => category.id !== 'periodic-table');
+
 export function chooseRandomQuizQuestions(
   count = 10,
   groupId?: string,
@@ -47,7 +50,7 @@ export function chooseRandomQuizQuestions(
   maoriPasses: MaoriPasses = {},
   recent?: ReadonlySet<string>,
 ): RandomQuizQuestion[] {
-  const pools = createPools(groupId, random, attempts, 1, flaggedIds, recent);
+  const pools = createPools(typedPools, groupId, random, attempts, 1, flaggedIds, recent);
   if ((!groupId || groupId === 'languages') && !flaggedIds) {
     pools.push(createMaoriPool(random, maoriPasses));
   }
@@ -71,9 +74,9 @@ export function chooseDailyQuestionsForDate(day: string, maoriPasses: MaoriPasse
     return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
   }
 
-  const categoryCount = typedPools.length + 5;
+  const categoryCount = dailyTypedPools.length + 5;
   const generatedCount = dailyLength - (categoryCount - 1) * dailyMinimum;
-  const pools = createPools(undefined, random, {}, generatedCount);
+  const pools = createPools(dailyTypedPools, undefined, random, {}, generatedCount);
   pools.push(
     { questions: Array.from({ length: generatedCount }, () => ({
       kind: 'timeline', events: chooseTimelineEvents(random),
@@ -90,6 +93,7 @@ function createMaoriPool(random: () => number, passed: MaoriPasses): QuestionPoo
 }
 
 function createPools(
+  sources: typeof typedPools,
   groupId: string | undefined,
   random: () => number,
   attempts: Attempts,
@@ -97,7 +101,7 @@ function createPools(
   flaggedIds?: ReadonlySet<string>,
   recent?: ReadonlySet<string>,
 ) {
-  const pools: QuestionPool[] = typedPools
+  const pools: QuestionPool[] = sources
     .filter(({ category }) => !groupId || category.metacategory.id === groupId)
     .map(({ category, presidentMode }) => ({
       questions: allQuizQuestions

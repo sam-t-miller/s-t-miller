@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { chooseQuizQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from './questions';
+import { allQuizQuestions, chooseQuizQuestions, periodicTableQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from './questions';
 import { gradeTypedAnswer } from './grade';
 import countryAtlas from './maps/world-countries.json';
+import { elementDirections, periodicElements } from './periodic-table/elements';
 
 describe('world capital quiz questions', () => {
   it('includes the full bundled reference set in the quiz question format', () => {
@@ -37,7 +38,7 @@ describe('guess the country questions', () => {
       expect(question.clues[0].text).toBe('Which country is highlighted?');
       expect(question.flagCode).toBeUndefined();
     }
-    expect(chooseQuizQuestions(1000, Math.random, 'random')).toEqual(expect.arrayContaining(questions));
+    expect(chooseQuizQuestions(allQuizQuestions.length, Math.random, 'random')).toEqual(expect.arrayContaining(questions));
   });
 
   it('accepts common aliases and grades against the highlighted country', () => {
@@ -45,5 +46,34 @@ describe('guess the country questions', () => {
     expect(gradeTypedAnswer(answer, "  cote d'ivoire ")).toBe(true);
     expect(gradeTypedAnswer(answer, 'Ivory Coast')).toBe(true);
     expect(gradeTypedAnswer(answer, 'Ghana')).toBe(false);
+  });
+});
+
+describe('periodic table questions', () => {
+  it('gives each element a distinct cell and one question per direction', () => {
+    expect(periodicElements).toHaveLength(118);
+    expect(new Set(periodicElements.map(element => element.symbol)).size).toBe(118);
+    expect(new Set(periodicElements.map(element => `${element.row}:${element.column}`)).size).toBe(118);
+    expect(new Set(periodicTableQuestions.map(question => question.id)).size).toBe(236);
+    expect(periodicElements[25]).toMatchObject({ symbol: 'Fe', row: 4, column: 8 });
+    expect(periodicElements[56]).toMatchObject({ symbol: 'La', row: 9, column: 3 });
+    expect(periodicElements[91]).toMatchObject({ symbol: 'U', row: 10, column: 6 });
+    for (const { id } of elementDirections) {
+      const draw = chooseQuizQuestions(200, () => 0, 'periodic-table', {}, id);
+      expect(draw).toHaveLength(118);
+      expect(draw.every(question => question.elementRecall?.direction === id)).toBe(true);
+    }
+  });
+
+  it('accepts localised names and case-insensitive element symbols', () => {
+    const name = periodicTableQuestions.find(question => question.id === 'element-13-symbol-to-name')!;
+    const symbol = periodicTableQuestions.find(question => question.id === 'element-13-name-to-symbol')!;
+    expect(gradeTypedAnswer(name.answer, '  ALUMINUM  ')).toBe(true);
+    expect(gradeTypedAnswer(symbol.answer, ' Al ')).toBe(true);
+    expect(gradeTypedAnswer(symbol.answer, 'AL')).toBe(true);
+    expect(gradeTypedAnswer(symbol.answer, 'al')).toBe(true);
+    expect(gradeTypedAnswer(symbol.answer, 'A l')).toBe(false);
+    const flagged = new Set([symbol.id]);
+    expect(chooseQuizQuestions(10, () => 0, 'periodic-table', {}, 'all', flagged)).toEqual([symbol]);
   });
 });

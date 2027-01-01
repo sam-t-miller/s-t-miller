@@ -2,7 +2,7 @@ import { geoContains, geoPath } from 'd3-geo';
 import type { Polygon } from 'geojson';
 import { describe, expect, it } from 'vitest';
 import { gradeTypedAnswer } from '../grade';
-import { chooseQuizQuestions, newZealandQuestions } from '../questions';
+import { allQuizQuestions, chooseQuizQuestions, newZealandQuestions } from '../questions';
 import { locate, nzProjection } from './map';
 import { land, lakes } from './map.json';
 
@@ -18,7 +18,7 @@ describe('New Zealand geography', () => {
       expect(questions.some(question => question.clues[0].text === `Which ${kind} is marked?`)).toBe(true);
     }
     for (const category of ['random', 'geography']) {
-      expect(chooseQuizQuestions(1000, Math.random, category)).toEqual(expect.arrayContaining(questions));
+      expect(chooseQuizQuestions(allQuizQuestions.length, Math.random, category)).toEqual(expect.arrayContaining(questions));
     }
   });
 

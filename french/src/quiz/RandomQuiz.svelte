@@ -34,6 +34,7 @@
   import { drawQuizRound, orderingHistorySize } from './recent-round';
   import { readFlags, toggleFlag } from './flag-storage';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
+  import ElementRecall from './periodic-table/ElementRecall.svelte';
 
   let { groupId, session, practiceOnly = false, commitDaily, replayDaily }: {
     groupId?: string;
@@ -71,6 +72,7 @@
   const current = $derived(session?.current ?? randomCurrent);
   const question = $derived(round[current]);
   const showTermPrompt = $derived(playing && question?.kind === 'typed' && question.question.presidentMode === 'years');
+  const elementRecall = $derived(playing && question?.kind === 'typed' && question.question.elementRecall);
   const counter = $derived(`${phase === 'retry' ? 'Retry' : 'Question'} ${current + 1} of ${round.length}`);
   const nextLabel = $derived(current < round.length - 1 ? 'Next question' :
     daily && phase === 'first' ? 'Finish first pass' : 'See your score');
@@ -324,12 +326,12 @@
     {/if}
   {/key}
 {:else}
-<main class="random-round">
+<main class="random-round" class:element-round={Boolean(elementRecall)}>
   {#if !showTermPrompt}
     <header>
       <a class="back" href="/quiz/">← Quizzes</a>
       <HomeLink />
-      {#if playing}
+      {#if playing && !elementRecall}
         <div class="question-meta">
           <span class="counter">{counter}</span>
           {#if question.kind === 'typed'}
@@ -400,6 +402,13 @@
       </form>
     </section>
   {:else if question.kind === 'typed'}
+    {#if elementRecall}
+      {#key question.question.id}
+        <ElementRecall recall={elementRecall} {counter} {response} onResponse={setResponse} {result}
+          {nextLabel} onsubmit={submitTypedAnswer} bind:input
+          flagged={flagged.includes(question.question.id)} onToggleFlag={() => flagged = toggleFlag(question.question.id)} />
+      {/key}
+    {:else}
     <section class="typed-question" aria-labelledby="prompt">
       {#if showTermPrompt}
         {#key question.question.id}
@@ -454,6 +463,7 @@
         {/if}
       </form>
     </section>
+    {/if}
   {/if}
 </main>
 {/if}
@@ -461,6 +471,7 @@
 <style>
   :global(body) { margin: 0; min-height: 100vh; color: #173c33; background: #f6f5ef; font-family: system-ui, sans-serif; }
   .random-round { width: min(100% - 2rem, 46rem); margin: auto; padding: 1rem 0 2rem; }
+  .random-round.element-round { width: min(100% - 1.5rem, 41rem); }
   header { display:flex; align-items:center; justify-content:space-between; gap:1rem; min-height:3rem; margin-bottom:1rem; }
   header .back { color:inherit; text-decoration:none; }
   .counter { font-size:.85rem; font-weight:600; color:#536c60; }

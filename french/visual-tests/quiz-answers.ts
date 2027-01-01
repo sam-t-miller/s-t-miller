@@ -46,8 +46,11 @@ export async function answer(page: Page, question: RandomQuizQuestion, miss: boo
     else await slider.locator('.seal').press('Enter');
     return;
   }
-  const input = page.getByRole('textbox', { name: 'Your answer' });
-  if (miss) await expect(input).toHaveValue('');
+  const recall = question.kind === 'typed' ? question.question.elementRecall : undefined;
+  const label = recall?.direction === 'name-to-symbol' ? 'Chemical symbol' : 'Your answer';
+  const input = page.getByRole('textbox', { name: label });
+  if (miss && recall) await input.fill('Wrong answer');
+  else if (miss) await expect(input).toHaveValue('');
   else await input.fill(question.kind === 'maori'
     ? maoriAnswerOptions(question.word, question.direction)[0]
     : question.question.answer.accepted[0]);

@@ -47,7 +47,7 @@ test('unlocked Māori sentences join Languages Random and Random all', () => {
 });
 
 test('Random all mixes unlocked Māori with other kinds and unrelated groups exclude it', () => {
-  const mixed = chooseRandomQuizQuestions(10, undefined, () => 0);
+  const mixed = chooseRandomQuizQuestions(10, undefined, () => 0.999);
   const words = mixed.flatMap(question => question.kind === 'maori' ? [question.word] : []);
 
   expect(words.length).toBeGreaterThan(0);
@@ -58,6 +58,14 @@ test('Random all mixes unlocked Māori with other kinds and unrelated groups exc
   }
   expect(chooseRandomQuizQuestions(10, undefined, () => 0, {}, new Set(['capital-new-zealand'])))
     .toEqual([{ kind: 'typed', question: expect.objectContaining({ id: 'capital-new-zealand' }) }]);
+});
+
+test('only Science Random and Random all draw periodic table questions', () => {
+  const directions = (group?: string) => chooseRandomQuizQuestions(10, group, () => 0)
+    .flatMap(item => item.kind === 'typed' && item.question.elementRecall ? [item.question.elementRecall.direction] : []);
+  expect(new Set(directions('science'))).toEqual(new Set(['symbol-to-name', 'name-to-symbol']));
+  expect(directions()).not.toHaveLength(0);
+  for (const group of ['geography', 'history', 'languages']) expect(directions(group)).toEqual([]);
 });
 
 test.each([undefined, 'geography'])('one population ranking joins the %s random quiz', group => {
@@ -122,7 +130,8 @@ test('skips a Presidents pool emptied by selecting its reverse direction earlier
 
 test('each daily quiz has 30 shuffled questions with at least two per category', () => {
   const categories = [
-    ...quizCategories.filter(category => category.id !== presidents.id).map(category => category.id),
+    ...quizCategories.filter(category => category.id !== presidents.id && category.id !== 'periodic-table')
+      .map(category => category.id),
     'presidents-name', 'presidents-years', 'history', 'timeline', 'population', 'country-finder', 'maori',
   ];
   for (let day = 1; day <= 31; day++) {
