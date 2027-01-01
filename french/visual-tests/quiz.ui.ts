@@ -8,6 +8,7 @@ test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '417
 async function startGeographyQuiz(page: Page, name: 'Capitals' | 'Guess the country') {
   await page.getByRole('button', { name, exact: true }).click();
   await page.getByRole('button', { name: 'Start quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^All (capitals|countries) \d+$/ }).click();
 }
 
 for (const width of [320, 1280]) {
@@ -149,7 +150,7 @@ test.describe('revision controls on a phone', () => {
     await expect(page).toHaveURL(/\/quiz\/countries\.html$/);
   });
 
-  test('uses the flagged submenu without a hold gesture on a phone', async ({ page }) => {
+  test('starts the flagged pool directly without a hold gesture on a phone', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
@@ -175,7 +176,6 @@ test.describe('revision controls on a phone', () => {
     const flagged = page.getByRole('button', { name: 'Flagged only 1', exact: true });
     await expect(flagged).toBeEnabled();
     await flagged.tap();
-    await page.getByRole('button', { name: 'Start quiz', exact: true }).tap();
     await expect(page.getByText('Question 1 of 1', { exact: true })).toBeVisible();
     await expect(page.locator('#prompt')).toHaveText(savedPrompt);
   });

@@ -129,8 +129,8 @@
     .atlas { display: block; width: 100%; height: auto; aspect-ratio: 1.98; cursor: pointer; }
     .graticule { fill: none; stroke: #adcbc0; stroke-width: .65; }
     .map-hit-area { fill: transparent; pointer-events: all; }
-    .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: #9c4f1f; stroke-width: 1.6; stroke-dasharray: 5 3; stroke-linejoin: round; pointer-events: none; }
-    .central-click-zone.selected { fill-opacity: .43; stroke-width: 2.2; }
+    .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: none; pointer-events: none; }
+    .central-click-zone.selected { fill-opacity: .43; }
     .antarctica { fill: #eef1e9; stroke: #c0ccc1; stroke-width: .8; }
     .north-america { --land: #bed1ab; --edge: #6d8a62; --dot: #4e7842; }
     .central-america { --land: #efb57b; --edge: #ae7443; --dot: #a85a24; }
@@ -208,18 +208,21 @@
       gap: .65rem;
       min-height: 3.05rem;
       padding: .5rem .6rem;
-      border: 1px solid transparent;
+      border: 1px solid #dce1d5;
       border-radius: .65rem;
-      background: transparent;
+      background: #fffdf7;
       font-size: .875rem;
       font-weight: 650;
       text-align: left;
+      cursor: pointer;
+      transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease, border-color 140ms ease;
     }
-    .mode[aria-pressed="true"] { border-color: #b5cbb8; background: #e8f0e3; }
+    .mode:active:not(:disabled) { transform: scale(.98); }
+    .mode:disabled { color: #7b877e; cursor: default; }
+    .mode:disabled .mode-count { color: #879188; }
     .mode[data-mode="flagged"] .icon { color: var(--flag); }
-    .mode[data-mode="flagged"][aria-pressed="true"] { border-color: #d9baa3; background: #faecdf; }
     .mode-count { color: var(--muted); font-size: .8rem; font-weight: 550; font-variant-numeric: tabular-nums; }
-    .start, .change-region {
+    .change-region {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -233,8 +236,6 @@
       font-size: .95rem;
       font-weight: 700;
     }
-    .start { width: 100%; }
-    .start:disabled { border-color: #d7ded2; background: #e8ebe3; color: #58695b; }
     .prototype-note { margin: .8rem .2rem 0; color: var(--muted); font-size: .78rem; }
     .question-card { width: min(100%, 35rem); padding: clamp(1.25rem, 4vw, 2rem); }
     .question-scope { color: var(--muted); font-size: .9rem; font-weight: 650; }
@@ -262,12 +263,12 @@
 
     @media (hover: hover) and (pointer: fine) {
       .land:hover { stroke: #245b49; stroke-width: 1.75; }
-      .world-button:hover, .mode:hover { box-shadow: inset 0 0 0 1px #83a490; }
+      .world-button:hover, .mode:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #83a490; background: #f3f6e9; }
       .region-accessibility-controls button:not([aria-pressed="true"]):hover, .quiz-switch button:not([aria-pressed="true"]):hover {
         border-color: #83a490;
         background: #f3f6e9;
       }
-      .start:enabled:hover, .change-region:hover { background: #174637; }
+      .change-region:hover { background: #174637; }
     }
     @media (max-width: 48rem) {
       .layout { grid-template-columns: 1fr; gap: .85rem; }
@@ -428,22 +429,18 @@
           <section class="round-card" aria-labelledby="round-title">
             <h2 class="round-heading" id="round-title">Your round</h2>
             <p class="selection-name" id="selection-name">Whole world</p>
-            <p class="round-length" id="round-length">10 questions</p>
+            <p class="round-length" id="round-length">Up to 10 questions</p>
             <p class="pool-note" id="pool-note" hidden>Includes Central America questions.</p>
-            <div class="mode-list" role="group" aria-label="Question pool">
-              <button class="mode" type="button" data-mode="all" aria-pressed="true">
+            <div class="mode-list" role="group" aria-label="Start quiz">
+              <button class="mode" type="button" data-mode="all">
                 <svg class="icon" aria-hidden="true"><use href="#icon-stack" /></svg>
                 <span id="all-pool-label">All capitals</span><span id="all-count" class="mode-count">197</span>
               </button>
-              <button class="mode" type="button" data-mode="flagged" aria-pressed="false">
+              <button class="mode" type="button" data-mode="flagged">
                 <svg class="icon" aria-hidden="true"><use href="#icon-flag" /></svg>
                 <span>Flagged only</span><span id="flagged-count" class="mode-count">15</span>
               </button>
             </div>
-            <button class="start" id="start" type="button">
-              Start quiz
-              <svg class="icon" aria-hidden="true"><use href="#icon-arrow" /></svg>
-            </button>
             <p class="sr-only" id="selection-status" role="status"></p>
           </section>
           <p class="prototype-note">Prototype with sample revision flags.</p>
@@ -485,14 +482,12 @@
         pool: 'All capitals',
         flags: { 'north-america': 2, 'central-america': 1, 'south-america': 3, europe: 4, africa: 2, asia: 1, 'central-asia': 2, oceania: 0 },
         selection: 'world',
-        mode: 'all',
       },
       countries: {
         label: 'Guess the country',
         pool: 'All countries',
         flags: { 'north-america': 3, 'central-america': 2, 'south-america': 1, europe: 2, africa: 0, asia: 3, 'central-asia': 1, oceania: 2 },
         selection: 'world',
-        mode: 'all',
       },
     };
 
@@ -533,7 +528,6 @@
     atlas.appendChild(centralZonePath);
 
     const worldButton = document.querySelector('#whole-world');
-    const start = document.querySelector('#start');
     const modeButtons = [...document.querySelectorAll('[data-mode]')];
     const regionButtons = [...document.querySelectorAll('button[data-region]')];
     const landPaths = [...map.querySelectorAll('path.land[data-region]')];
@@ -551,11 +545,11 @@
 
     function render(announce = true) {
       const quiz = quizzes[activeQuiz];
-      const { selection, mode } = quiz;
+      const { selection } = quiz;
       const region = regions[selection];
       const flagged = flaggedCount(quiz);
-      const count = Math.min(10, mode === 'all' ? region.all : flagged);
-      const length = count ? `${count} ${count === 1 ? 'question' : 'questions'}` : 'No flagged questions in this region';
+      const count = Math.min(10, region.all);
+      const length = count ? `Up to ${count} ${count === 1 ? 'question' : 'questions'}` : 'No questions in this region';
       map.dataset.selection = selection;
       worldButton.setAttribute('aria-pressed', selection === 'world');
       for (const path of landPaths) {
@@ -564,8 +558,10 @@
       }
       centralZonePath.classList.toggle('selected', selection === 'central-america' || selection === 'north-america');
       for (const button of regionButtons) button.setAttribute('aria-pressed', button.dataset.region === selection);
-      for (const button of modeButtons) button.setAttribute('aria-pressed', button.dataset.mode === mode);
       for (const button of quizButtons) button.setAttribute('aria-pressed', button.dataset.quiz === activeQuiz);
+      for (const button of modeButtons) {
+        button.disabled = (button.dataset.mode === 'flagged' ? flagged : region.all) === 0;
+      }
 
       document.querySelector('#selection-name').textContent = region.label;
       document.querySelector('#round-length').textContent = length;
@@ -573,10 +569,8 @@
       document.querySelector('#all-pool-label').textContent = quiz.pool;
       document.querySelector('#all-count').textContent = region.all;
       document.querySelector('#flagged-count').textContent = flagged;
-      start.disabled = count === 0;
       if (announce) {
-        const pool = mode === 'flagged' ? 'Flagged only' : quiz.pool;
-        document.querySelector('#selection-status').textContent = `${quiz.label}. ${region.label}. ${pool}. ${length}.`;
+        document.querySelector('#selection-status').textContent = `${quiz.label}. ${region.label}. ${length}. Choose a question pool to start.`;
       }
     }
 
@@ -631,10 +625,7 @@
       button.addEventListener('click', () => selectRegion(button.dataset.region));
     }
     for (const button of modeButtons) {
-      button.addEventListener('click', () => {
-        quizzes[activeQuiz].mode = button.dataset.mode;
-        render();
-      });
+      button.addEventListener('click', () => beginQuiz(button.dataset.mode));
     }
     for (const button of quizButtons) {
       button.addEventListener('click', () => {
@@ -645,12 +636,14 @@
       });
     }
 
-    start.addEventListener('click', () => {
+    function beginQuiz(mode) {
       const quiz = quizzes[activeQuiz];
       const region = regions[quiz.selection];
-      const revision = quiz.mode === 'flagged';
+      const revision = mode === 'flagged';
       const pool = revision ? 'Flagged only' : quiz.pool;
-      const count = Math.min(10, revision ? flaggedCount(quiz) : region.all);
+      const available = revision ? flaggedCount(quiz) : region.all;
+      if (!available) return;
+      const count = Math.min(10, available);
       const country = revision ? region.revision : region.example;
       const showMap = activeQuiz === 'countries';
       document.querySelector('#question-scope').textContent = `${quiz.label} · ${region.label} · ${pool} · 1 / ${count}`;
@@ -664,7 +657,7 @@
       picker.hidden = true;
       question.hidden = false;
       document.querySelector('#question-title').focus();
-    });
+    }
 
     document.querySelector('#change-region').addEventListener('click', () => {
       question.hidden = true;

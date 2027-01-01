@@ -643,7 +643,7 @@
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
     {#if setup === 'geography'}
       <GeographySetup categoryId={geographySetupQuiz} attempts={practiceOnly ? {} : progress.read()}
-        {flaggedIds} initialFlaggedOnly={practiceOnly} bind:heading={setupHeading}
+        {flaggedIds} bind:heading={setupHeading}
         onStart={startGeographyQuiz} />
     {:else if setup === 'presidents'}
       <PresidentsMenu bind:heading={setupHeading} onChoose={mode => startQuiz('presidents', mode)} />

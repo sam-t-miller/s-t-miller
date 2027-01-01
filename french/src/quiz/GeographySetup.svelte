@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { geoGraticule, geoNaturalEarth1, geoPath } from 'd3-geo';
   import { getEligibleQuizQuestions } from './questions';
   import { geographyRegionName, geographyRegions, geographyRegionForCode, type GeographyRegion } from './geography-regions';
@@ -10,14 +9,12 @@
     categoryId,
     attempts,
     flaggedIds,
-    initialFlaggedOnly,
     heading = $bindable<HTMLHeadingElement>(),
     onStart,
   }: {
     categoryId: 'world-capitals' | 'world-countries';
     attempts: Attempts;
     flaggedIds: ReadonlySet<string>;
-    initialFlaggedOnly: boolean;
     heading?: HTMLHeadingElement;
     onStart: (region: GeographyRegion | undefined, flaggedOnly: boolean) => void;
   } = $props();
@@ -25,7 +22,6 @@
   const categoryName = $derived(categoryId === 'world-capitals' ? 'Capitals' : 'Guess the country');
   const allPoolName = $derived(categoryId === 'world-capitals' ? 'All capitals' : 'All countries');
   let selectedRegion = $state<GeographyRegion>();
-  let flaggedOnly = $state(untrack(() => initialFlaggedOnly));
   let atlasPromise = $state(loadCountryAtlas());
   let atlas = $state<Awaited<ReturnType<typeof loadCountryAtlas>>>();
   let mapIssue = $state(false);
@@ -112,11 +108,7 @@
   const flaggedCount = $derived(getEligibleQuizQuestions(
     categoryId, {}, 'all', flaggedIds, selectedRegion,
   ).length);
-  const selectedCount = $derived(flaggedOnly ? flaggedCount : allCount);
-  const roundCount = $derived(Math.min(10, selectedCount));
-  const roundLength = $derived(roundCount
-    ? roundCount + (roundCount === 1 ? ' question' : ' questions')
-    : 'No flagged questions in this region');
+  const roundLength = 'Up to 10 questions';
 
   function chooseRegion(region: GeographyRegion | undefined) {
     selectedRegion = region;
@@ -220,35 +212,30 @@
       {#if selectedRegion === 'north-america'}
         <p class="pool-note">Includes Central America questions.</p>
       {/if}
-      <div class="mode-list" role="group" aria-label="Question pool">
-        <button class="mode" type="button" aria-pressed={!flaggedOnly} onclick={() => flaggedOnly = false}>
+      <div class="mode-list" role="group" aria-label="Start quiz">
+        <button class="mode" type="button" disabled={!allCount} onclick={() => onStart(selectedRegion, false)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <rect x="5" y="3" width="14" height="15" rx="2" />
             <path d="M8 21h8M9 8h6m-6 4h4" />
           </svg>
           <span>{allPoolName}</span><span class="count">{allCount}</span>
         </button>
-        <button class="mode flagged" type="button" aria-pressed={flaggedOnly} onclick={() => flaggedOnly = true}>
+        <button class="mode flagged" type="button" disabled={!flaggedCount} onclick={() => onStart(selectedRegion, true)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path d="M5 21V4c5-4 9 4 14 0v11c-5 4-9-4-14 0" />
           </svg>
           <span>Flagged only</span><span class="count">{flaggedCount}</span>
         </button>
       </div>
-      {#if selectedCount === 0}
+      {#if !allCount}
         <p class="empty-note" role="status">
-          {flaggedOnly
-            ? 'No flagged questions in this region. Choose another region or all questions.'
-            : 'All questions in this region are mastered. Choose another region or review flagged questions.'}
+          {flaggedCount
+            ? 'All questions in this region are mastered. Flagged questions are still available.'
+            : 'No questions are available in this region.'}
         </p>
+      {:else if !flaggedCount}
+        <p class="empty-note" role="status">No flagged questions in this region.</p>
       {/if}
-      <button class="start" type="button" disabled={!roundCount}
-        onclick={() => onStart(selectedRegion, flaggedOnly)}>
-        Start quiz
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M4 12h15m-6-6 6 6-6 6" />
-        </svg>
-      </button>
     </aside>
   </div>
 </section>
@@ -296,8 +283,8 @@
   .map-hit-area { fill: transparent; pointer-events: all; }
   .land { fill: var(--land); stroke: var(--edge); }
   .land.selected { fill: #60917b; stroke: #245a49; stroke-width: 1.55; }
-  .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: #9c4f1f; stroke-width: 1.6; stroke-dasharray: 5 3; stroke-linejoin: round; pointer-events: none; }
-  .central-click-zone.selected { fill-opacity: .43; stroke-width: 2.2; }
+  .central-click-zone { fill: #f08c37; fill-opacity: .28; stroke: none; pointer-events: none; }
+  .central-click-zone.selected { fill-opacity: .43; }
   .region-accessibility-controls {
     position: absolute;
     width: 1px;
@@ -352,36 +339,28 @@
     gap: .6rem;
     min-height: 3rem;
     padding: .4rem .55rem;
-    border: 1px solid transparent;
+    border: 1px solid #dce1d5;
     border-radius: .62rem;
-    background: transparent;
+    background: #fffdf7;
     color: inherit;
     font-size: .86rem;
     font-weight: 650;
     text-align: left;
     cursor: pointer;
+    transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease, border-color 140ms ease;
   }
   .mode svg { width: 1.2rem; height: 1.2rem; }
-  .mode[aria-pressed="true"] { border-color: #b5cbb8; background: #e8f0e3; }
   .mode.flagged svg { color: #8a482a; }
+  .mode:active:not(:disabled) { transform: scale(.98); }
+  .mode:disabled { color: #78857b; cursor: default; }
+  .mode:disabled .count { color: #879188; }
   .count { color: #536c60; font-size: .8rem; font-weight: 550; font-variant-numeric: tabular-nums; }
   .empty-note { margin: -.3rem 0 .7rem; color: #795044; font-size: .82rem; }
-  .start {
-    justify-content: center;
-    min-height: 3rem;
-    border: 1px solid #205544;
-    border-radius: .65rem;
-    cursor: pointer;
-  }
-  .start { background: #205544; color: white; }
-  .start svg { width: 1.2rem; height: 1.2rem; margin-inline-start: .3rem; }
-  .start:disabled { border-color: #d7ded2; background: #e8ebe3; color: #58695b; cursor: default; }
   .map-loading, .map-fallback { display: grid; place-content: center; min-height: 12rem; padding: 1rem; color: #536c60; text-align: center; }
   .retry-map { width: auto; margin: .6rem auto 0; }
   @media (hover: hover) and (pointer: fine) {
     .land:hover { stroke: #245b49; stroke-width: 1.65; }
-    .world-button:hover, .mode:hover { box-shadow: inset 0 0 0 1px #83a490; background: #f3f6e9; }
-    .start:enabled:hover { background: #174637; }
+    .world-button:hover, .mode:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #83a490; background: #f3f6e9; }
   }
   @media (max-width: 48rem) {
     .picker { grid-template-columns: 1fr; gap: .75rem; }
@@ -391,6 +370,6 @@
     .mode-list { margin-block: .65rem; padding-top: .6rem; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .world-button, .region-accessibility-controls button, .mode, .start { transition: none; }
+    .world-button, .region-accessibility-controls button, .mode { transition: none; }
   }
 </style>
