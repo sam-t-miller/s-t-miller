@@ -214,17 +214,29 @@
       {/if}
       <div class="mode-list" role="group" aria-label="Start quiz">
         <button class="mode" type="button" disabled={!allCount} onclick={() => onStart(selectedRegion, false)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-            <rect x="5" y="3" width="14" height="15" rx="2" />
-            <path d="M8 21h8M9 8h6m-6 4h4" />
-          </svg>
-          <span>{allPoolName}</span><span class="count">{allCount}</span>
+          <span class="mode-top">
+            <span class="mode-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                <rect x="5" y="3" width="14" height="15" rx="2" />
+                <path d="M8 21h8M9 8h6m-6 4h4" />
+              </svg>
+            </span>
+            <span class="count">{allCount}</span>
+          </span>
+          <span class="mode-title">{allPoolName}</span>
+          <span class="mode-detail">Full question pool</span>
         </button>
         <button class="mode flagged" type="button" disabled={!flaggedCount} onclick={() => onStart(selectedRegion, true)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-            <path d="M5 21V4c5-4 9 4 14 0v11c-5 4-9-4-14 0" />
-          </svg>
-          <span>Flagged only</span><span class="count">{flaggedCount}</span>
+          <span class="mode-top">
+            <span class="mode-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                <path d="M5 21V4c5-4 9 4 14 0v11c-5 4-9-4-14 0" />
+              </svg>
+            </span>
+            <span class="count">{flaggedCount}</span>
+          </span>
+          <span class="mode-title">Flagged only</span>
+          <span class="mode-detail">Your saved questions</span>
         </button>
       </div>
       {#if !allCount}
@@ -245,7 +257,7 @@
   .progress { margin: 0; color: #536c60; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .setup-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .65rem 0 1.35rem; }
   h1 { margin: 0; font: 500 clamp(2rem, 5.5vw, 3rem)/1.08 Georgia, serif; letter-spacing: -.035em; text-wrap: balance; }
-  .picker { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(17rem, 1fr); align-items: start; gap: 1rem; }
+  .picker { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
   .map-card, .round-card {
     overflow: hidden;
     border: 1px solid #dcded1;
@@ -331,30 +343,33 @@
   .selection-name { margin: .3rem 0 0; font: 400 clamp(1.9rem, 3vw, 2.35rem)/1.05 Georgia, serif; letter-spacing: -.04em; }
   .round-length { margin: .45rem 0 0; color: #536c60; font-size: .88rem; }
   .pool-note { margin: .65rem 0 0; padding: .55rem .7rem; border-radius: .6rem; background: #e8f0e3; color: #315b46; font-size: .8rem; }
-  .mode-list { display: grid; gap: .32rem; margin: .9rem 0; padding-top: .8rem; border-top: 1px solid #dcded1; }
+  .mode-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; margin: 1rem 0 0; padding-top: 1rem; border-top: 1px solid #dcded1; }
   .mode {
     display: grid;
-    grid-template-columns: 1.2rem minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .6rem;
-    min-height: 3rem;
-    padding: .4rem .55rem;
-    border: 1px solid #dce1d5;
-    border-radius: .62rem;
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    gap: .35rem;
+    min-height: 8.4rem;
+    padding: .9rem 1rem;
+    border: 1px solid #d8ded2;
+    border-radius: .8rem;
     background: #fffdf7;
     color: inherit;
-    font-size: .86rem;
-    font-weight: 650;
     text-align: left;
     cursor: pointer;
     transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease, border-color 140ms ease;
   }
-  .mode svg { width: 1.2rem; height: 1.2rem; }
-  .mode.flagged svg { color: #8a482a; }
+  .mode-top { display: flex; width: 100%; align-items: start; justify-content: space-between; gap: .7rem; }
+  .mode-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .65rem; background: #e8f0e3; color: #205544; }
+  .mode-icon svg { width: 1.2rem; height: 1.2rem; }
+  .mode.flagged .mode-icon { background: #faecdf; color: #8a482a; }
+  .mode-title { align-self: end; font-size: .98rem; font-weight: 750; }
+  .mode-detail { color: #536c60; font-size: .78rem; font-weight: 500; }
+  .mode.flagged .count { color: #8a482a; }
   .mode:active:not(:disabled) { transform: scale(.98); }
   .mode:disabled { color: #78857b; cursor: default; }
   .mode:disabled .count { color: #879188; }
-  .count { color: #536c60; font-size: .8rem; font-weight: 550; font-variant-numeric: tabular-nums; }
+  .count { color: #43644f; font-size: 1.2rem; font-weight: 750; font-variant-numeric: tabular-nums; }
   .empty-note { margin: -.3rem 0 .7rem; color: #795044; font-size: .82rem; }
   .map-loading, .map-fallback { display: grid; place-content: center; min-height: 12rem; padding: 1rem; color: #536c60; text-align: center; }
   .retry-map { width: auto; margin: .6rem auto 0; }
@@ -363,10 +378,12 @@
     .world-button:hover, .mode:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #83a490; background: #f3f6e9; }
   }
   @media (max-width: 48rem) {
-    .picker { grid-template-columns: 1fr; gap: .75rem; }
-    .round-card { padding: .9rem 1rem; }
+    .picker { gap: .75rem; }
+    .round-card { padding: 1rem; }
   }
   @media (max-width: 31rem) {
+    .mode-list { grid-template-columns: 1fr; gap: .5rem; }
+    .mode { min-height: 6.8rem; }
     .mode-list { margin-block: .65rem; padding-top: .6rem; }
   }
   @media (prefers-reduced-motion: reduce) {
