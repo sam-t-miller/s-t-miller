@@ -16,7 +16,7 @@
   import { createQuizProgress } from './progress-storage';
   import { drawQuizRound } from './recent-round';
   import { gradeQuestion } from './grade';
-  import { allQuizQuestions, chooseQuizQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
+  import { allQuizQuestions, chooseQuizQuestions, periodicTableQuestions, quizCategories, quizGroups, type Question, type QuizOption } from './questions';
   import GeographySetup from './GeographySetup.svelte';
   import type { GeographyRegion } from './geography-regions';
   import RandomQuiz from './RandomQuiz.svelte';
@@ -35,7 +35,10 @@
   import { readFlags, toggleFlag } from './flag-storage';
   import { getQuizProgress, isQuizOwner, recordQuizProgressChange, subscribeToQuizProgress } from './sync/store';
   import RevisionFlagButton from './RevisionFlagButton.svelte';
+  import RevisionFlagIcon from './RevisionFlagIcon.svelte';
   import RevisionQuizSheet from './RevisionQuizSheet.svelte';
+  import ElementRecall from './periodic-table/ElementRecall.svelte';
+  import { elementDirections } from './periodic-table/elements';
   import { dailyDate, dailyDateLabel, nextDailyMidnight, previousDate } from './daily-date';
   import { createDailySession, missedIndices, scoreOf, type DailySession } from './daily-session';
   import { handOffDailyActivity, isDailyStorageKey, readDailySession, refreshSavedDailySessions,
@@ -281,8 +284,8 @@
   });
 
   const progress = createQuizProgress();
-  let selectedQuiz = 'random';
-  let setup = $state<'new-zealand' | 'presidents' | 'geography'>();
+  let selectedQuiz = $state('random');
+  let setup = $state<'new-zealand' | 'presidents' | 'periodic-table' | 'geography'>();
   let setupHeading = $state<HTMLHeadingElement>();
   let geographySetupQuiz = $state<'world-capitals' | 'world-countries'>('world-capitals');
   let selectedGeographyRegion = $state<GeographyRegion>();
@@ -304,11 +307,13 @@
   let started = $state(false);
   const playing = $derived(started && !finished);
   const showTermPrompt = $derived(playing && question?.termRange);
+  const elementRecall = $derived(playing && question?.elementRecall);
   let viewportHeight = $state<number>();
   let viewportTop = $state(0);
   let flagged = $state(readFlags());
   let practiceOnly = $state(false);
   const flaggedIds = $derived(new Set(flagged));
+  const flaggedElements = $derived(periodicTableQuestions.filter(item => flaggedIds.has(item.id)).length);
   let quizOptions = $state<{ categoryId: string; animate: boolean }>();
   let tilePress = $state.raw<{ categoryId: string; id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> }>();
   const highlightedQuiz = $derived(tilePress?.categoryId ?? (quizOptions?.animate ? quizOptions.categoryId : undefined));
@@ -351,7 +356,8 @@
       setupHeading?.focus();
       return;
     }
-    if (categoryId === 'new-zealand' || categoryId === 'presidents') {
+    if (categoryId === 'new-zealand' || categoryId === 'presidents' || categoryId === 'periodic-table') {
+      started = false;
       selectedGeographyRegion = undefined;
       setup = categoryId;
       await tick();
@@ -604,6 +610,7 @@
 <main
   class:quiz-home={!started && !setup}
   class:presidents-menu={setup === 'presidents'}
+  class:element-quiz={Boolean(elementRecall)}
   class:geography-menu={setup === 'geography'}
   class:playing
   style:--visible-height={viewportHeight ? `${viewportHeight}px` : undefined}
@@ -611,7 +618,7 @@
 >
   {#if !showTermPrompt && setup !== 'presidents'}
     <header>
-      <a class="quiz-breadcrumb" href="/quiz/" aria-label={question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
+      <a class="quiz-breadcrumb" href="/quiz/" aria-label={elementRecall || setup === 'periodic-table' ? 'Science quiz home' : question?.presidentMode ? 'History quiz home' : 'Geography quiz home'}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <ellipse cx="12" cy="12" rx="4.5" ry="10" />
@@ -626,6 +633,8 @@
             {/if}
           {:else if setup === 'new-zealand'}
             Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> New Zealand
+          {:else if setup === 'periodic-table'}
+            Science <span class="breadcrumb-divider" aria-hidden="true">/</span> Periodic table
           {:else}
             Geography <span class="breadcrumb-divider" aria-hidden="true">/</span> Quiz
           {/if}
@@ -640,6 +649,14 @@
     </header>
   {/if}
 
+  {#if elementRecall}
+    {#key question.id}
+      <ElementRecall recall={elementRecall} counter={`Question ${current + 1} of ${questions.length}`}
+        flagged={flaggedIds.has(question.id)} onToggleFlag={() => flagged = toggleFlag(question.id)}
+        {response} onResponse={value => response = value} {result} onsubmit={submit} bind:input
+        nextLabel={current === questions.length - 1 ? 'See your score' : 'Next question'} />
+    {/key}
+  {:else}
   <article class:presidents={playing && question?.presidentMode} class:president-names={playing && question?.presidentMode === 'name'}>
     {#if setup === 'geography'}
       <GeographySetup categoryId={geographySetupQuiz} attempts={practiceOnly ? {} : progress.read()}
@@ -657,6 +674,24 @@
             </button>
           {/each}
         </div>
+      </section>
+    {:else if setup === 'periodic-table'}
+      <section class="setup element-setup" aria-labelledby="periodic-heading">
+        <h1 id="periodic-heading" bind:this={setupHeading} tabindex="-1">Periodic table</h1>
+        <div class="element-options" aria-label="Quiz direction">
+          {#each elementDirections as { id, label, example } (id)}
+            <button type="button" onclick={() => startQuiz('periodic-table', id)}>
+              <strong>{label}</strong>
+              <span aria-hidden="true">{example}</span>
+            </button>
+          {/each}
+        </div>
+        <button class="element-review" type="button" disabled={!flaggedElements}
+          onclick={() => selectTileAction('periodic-table', true)}>
+          <RevisionFlagIcon filled />
+          <span>Practise flagged</span>
+          <small>{flaggedElements ? `${flaggedElements} saved` : 'No saved questions'}</small>
+        </button>
       </section>
     {:else if !started}
       <section class="setup" aria-labelledby="setup-heading">
@@ -720,6 +755,12 @@
           </section>
         {/each}
       </section>
+    {:else if !questions.length && selectedQuiz === 'periodic-table' && practiceOnly}
+      <section class="results">
+        <h1>No flagged questions</h1>
+        <p>Flag a question during an elements quiz to practise it here.</p>
+        <button class="quiz-button" type="button" onclick={() => { practiceOnly = false; void chooseQuiz('periodic-table'); }}>Back to periodic table</button>
+      </section>
     {:else if !questions.length}
       <section class="results">
         <h1>All questions mastered!</h1>
@@ -734,6 +775,9 @@
           <button class="quiz-button" type="button" onclick={retryFailedQuestions}>Retry missed questions ({failedQuestions.length})</button>
         {/if}
         <button class="quiz-button" type="button" onclick={restart}>Play again</button>
+        {#if selectedQuiz === 'periodic-table'}
+          <button class="element-back" type="button" onclick={() => { practiceOnly = false; void chooseQuiz('periodic-table'); }}>Back to periodic table</button>
+        {/if}
       </section>
     {:else}
       {#if showTermPrompt}
@@ -831,6 +875,7 @@
       </form>
     {/if}
   </article>
+  {/if}
   {#if quizOptions}
     {@const { categoryId, animate } = quizOptions}
     {@const canFlag = quizCategories.some(category => category.id === categoryId) || categoryId.startsWith('random:')}
@@ -862,6 +907,7 @@
   main.quiz-home {
     width: min(100% - clamp(2rem, 9vw, 6rem), 62rem);
   }
+  main.element-quiz { width: min(100% - 1.5rem, 41rem); }
   main.presidents-menu {
     width: min(100% - clamp(1.5rem, 6vw, 3rem), 36rem);
     padding-top: clamp(.65rem, 3.5vh, 2.25rem);
@@ -970,6 +1016,49 @@
     cursor: pointer;
   }
   .difficulty-options .difficulty-button:enabled:hover { background: #c8dfe9; }
+  .element-setup h1 { margin-bottom: 1.35rem; }
+  .element-options { display: grid; gap: .65rem; }
+  .element-options button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .55rem;
+    min-height: 3.2rem;
+    color: #173c33;
+    background: #edf3e9;
+    border-color: #c2d0c3;
+    text-align: start;
+    cursor: pointer;
+  }
+  .element-options button span { color: #476354; font-size: .85rem; }
+  .element-review {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin-top: 1rem;
+    color: #173c33;
+    background: #fffefa;
+    border-color: #c2d0c3;
+    text-align: start;
+    cursor: pointer;
+    font-weight: 650;
+  }
+  .element-review :global(svg) { flex: none; color: #773b2d; }
+  .element-review small { margin-inline-start: auto; color: #536c60; font-weight: 500; }
+  .element-review:disabled { opacity: .65; cursor: default; }
+  .element-back {
+    margin-top: .55rem;
+    border-color: transparent;
+    color: #185445;
+    background: transparent;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .element-options button:hover, .element-review:enabled:hover, .element-back:hover { background: #e2ecde; }
+  }
   .setup-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .65rem 0 1.35rem; }
   #setup-heading { margin: 0; }
   .daily-button .daily-stamp {
@@ -1030,6 +1119,7 @@
   .tile-world-capitals { --tile-bg: #eee8c8; }
   .tile-new-zealand { --tile-bg: #dbe9ef; }
   .tile-presidents { --tile-bg: #dbe6f0; }
+  .tile-periodic-table { --tile-bg: #e4ede0; }
   .tile-progress {
     --progress-track: #dce2dc;
     --progress-color: #64776d;
@@ -1158,6 +1248,8 @@
       flex-direction: column;
     }
     .playing header { margin-bottom: .5rem; }
+    main.playing.element-quiz { overflow-y: auto; overscroll-behavior: contain; }
+    .element-quiz > :global(.element-recall) { flex: 0 0 auto; }
     .playing article {
       position: relative;
       flex: 1;

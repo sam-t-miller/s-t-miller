@@ -57,6 +57,11 @@ const gradeFirstAnswer = {
   'world-countries': answerTyped('world-countries'),
   'world-capitals': answerTyped('world-capitals'),
   'new-zealand': answerTyped('new-zealand'),
+  'periodic-table': async page => {
+    await button(page, 'Symbol → name').click();
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('Hydrogen');
+    await button(page, 'Check answer').click();
+  },
   'country-finder': async page => {
     const [{ targets }] = createCountryQuiz(first);
     await page.locator(`[data-country="${targets[0]}"]`).press('Enter');
@@ -172,6 +177,79 @@ for (const source of ['Random', 'Daily'] as const) {
     }
   });
 }
+
+test('the periodic table supports both recall directions and flags just the question saved', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 470 });
+  await page.goto('./');
+  const science = page.getByRole('region', { name: 'Science' });
+  await science.getByRole('button', { name: 'Periodic table' }).click();
+  await expect(page.getByRole('heading', { name: 'Periodic table' })).toBeFocused();
+  const practise = page.getByRole('button', { name: /Practise flagged/ });
+  await expect(practise).toBeDisabled();
+  await button(page, 'Symbol → name').click();
+
+  const map = page.getByRole('img', { name: /Unlabelled periodic table/ });
+  const flag = button(page, 'Flag for revision');
+  await expect(page.locator('#prompt')).toHaveText('H');
+  await expect(map).toHaveAccessibleName(/period 1, group 1$/);
+  await expect(map.locator('.highlighted')).toHaveCount(1);
+  await expect(map).toHaveText('');
+  await expect(flag.locator('svg')).toBeVisible();
+  await flag.click();
+  await expect(button(page, 'Remove revision flag')).toHaveAttribute('aria-pressed', 'true');
+  const name = page.getByRole('textbox', { name: 'Your answer' });
+  await expect(name).toHaveAttribute('autocomplete', 'off');
+  await name.fill('Hydrogen');
+  await name.press('Enter');
+  await expect(page.locator('#feedback')).toContainText('Correct.');
+  await button(page, 'Next question').click();
+  await expect(page.locator('#prompt')).toHaveText('He');
+  await expect(map).toHaveAccessibleName(/period 1, group 18$/);
+  await expect(name).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.getByRole('link', { name: 'Science quiz home' }).click();
+  await science.getByRole('button', { name: 'Periodic table' }).click();
+  await button(page, 'Name → symbol').click();
+  await expect(page.locator('#prompt')).toHaveText('Hydrogen');
+  await expect(flag).toHaveAttribute('aria-pressed', 'false');
+  const symbol = page.getByRole('textbox', { name: 'Chemical symbol' });
+  await expect(symbol).toHaveAttribute('autocomplete', 'off');
+  await symbol.fill('h');
+  await symbol.press('Enter');
+  await expect(page.locator('#feedback')).toContainText('Correct.');
+
+  await page.getByRole('link', { name: 'Science quiz home' }).click();
+  await page.getByRole('button', { name: 'Periodic table', exact: true }).click();
+  await button(page, 'Symbol → name').click();
+  await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
+  await expect(page.locator('#feedback')).toContainText('Answer:');
+  await expect(page.getByRole('button', { name: 'Next question' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Science quiz home' }).click();
+  await science.getByRole('button', { name: 'Periodic table' }).click();
+  await expect(practise).toContainText('1 saved');
+  await practise.click();
+  await expect(page.getByText('Question 1 of 1')).toBeVisible();
+  await expect(page.locator('#prompt')).toHaveText('H');
+  await name.fill('Hydrogen');
+  await button(page, 'Check answer').click();
+  await button(page, 'See your score').click();
+  await expect(page.getByRole('heading', { name: 'Your score: 1 out of 1' })).toBeVisible();
+});
+
+test('Science Random scores both element directions through the mixed-round flow', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('region', { name: 'Science' }).getByRole('button', { name: 'Random', exact: true }).click();
+  const questions = chooseRandomQuizQuestions(10, 'science', first);
+  for (const [index, question] of questions.entries()) {
+    await expect(page.getByRole('img', { name: /Unlabelled periodic table/ })).toBeVisible();
+    await answer(page, question);
+    await expect(page.locator('#feedback')).toContainText('Correct.');
+    await button(page, index < questions.length - 1 ? 'Next question' : 'See your score').click();
+  }
+  await expect(page.getByRole('heading', { name: 'Your score: 10 out of 10' })).toBeVisible();
+});
 
 test('offers an optional Māori sentence quiz after each vocabulary group and saves a perfect round offline', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 720 });

@@ -5,6 +5,7 @@ import { allQuizQuestions } from '../src/quiz/questions';
 import { countryCodes } from '../src/quiz/flags';
 import { populations } from '../src/quiz/population/populations';
 import { chooseRandomQuizQuestions } from '../src/quiz/random-questions';
+import { answer } from './quiz-answers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -184,6 +185,8 @@ for (const mode of ['Random all', 'Geography']) {
       } else if (question?.kind === 'history') {
         await page.getByRole('combobox', { name: 'Jump to year' }).selectOption(String(question.year === 1800 ? 1801 : question.year - 1));
         await page.getByRole('button', { name: 'Check year' }).click();
+      } else if (question?.kind === 'typed' && question.question.elementRecall) {
+        await answer(page, question, true);
       } else if (await page.getByRole('textbox').isVisible()) {
         await page.getByRole('textbox').press('Enter');
       } else if (question?.kind === 'typed' && question.question.termRange) {

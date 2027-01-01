@@ -1,4 +1,4 @@
-import type { AnswerSource, QuizId } from '../activity';
+import { quizIds, type AnswerSource, type QuizId } from '../activity';
 import type { MaoriDirection } from '../maori-course';
 
 export interface ChangeBase {
@@ -87,9 +87,7 @@ function isDate(value: unknown): value is string {
 }
 
 function isQuiz(value: unknown): value is QuizId {
-  return value === 'world-flags' || value === 'world-countries' || value === 'world-capitals'
-    || value === 'new-zealand' || value === 'country-finder' || value === 'population'
-    || value === 'presidents' || value === 'headlines' || value === 'timeline' || value === 'maori';
+  return typeof value === 'string' && quizIds.some(quiz => quiz === value);
 }
 
 function isSource(value: unknown): value is AnswerSource {

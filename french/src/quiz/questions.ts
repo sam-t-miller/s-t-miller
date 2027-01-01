@@ -6,6 +6,7 @@ import { capitals } from './capitals';
 import { countryCodes } from './flags';
 import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
 import { lakes, mountains, parks, passes, ranges, towns } from './new-zealand/places';
+import { elementDirections, periodicElements, type ElementDirection, type ElementRecall } from './periodic-table/elements';
 import { geographyRegionForCode, type GeographyRegion } from './geography-regions';
 
 export interface Category {
@@ -22,7 +23,7 @@ export interface TextClue {
 
 export interface TypedAnswer {
   readonly kind: 'typed';
-  readonly format?: 'president-name';
+  readonly format?: 'president-name' | 'element-symbol';
   readonly accepted: readonly [string, ...string[]];
 }
 
@@ -42,6 +43,7 @@ export interface Question {
   readonly nzLocation?: [longitude: number, latitude: number];
   readonly nzPlaceType?: string;
   readonly nzPlaceIcon?: NewZealandPlaceIcon;
+  readonly elementRecall?: ElementRecall;
 }
 
 const worldCapitals: Category = {
@@ -159,18 +161,37 @@ export const newZealandQuestions: readonly Question[] = nzPlaces.flatMap(([kind,
   })),
 );
 
-export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand, presidents] as const;
+const periodicTable: Category = {
+  id: 'periodic-table',
+  name: 'Periodic table',
+  metacategory: { id: 'science', name: 'Science' },
+};
+
+export const periodicTableQuestions: readonly Question[] = periodicElements.flatMap(element =>
+  elementDirections.map(({ id: direction }): Question => ({
+    id: `element-${element.atomicNumber}-${direction}`,
+    category: periodicTable,
+    elementRecall: { element, direction },
+    clues: [{ id: 'element', kind: 'text', text: direction === 'symbol-to-name' ? element.symbol : element.name }],
+    answer: direction === 'symbol-to-name'
+      ? { kind: 'typed', accepted: [element.name, ...element.aliases] }
+      : { kind: 'typed', format: 'element-symbol', accepted: [element.symbol] },
+  })),
+);
+
+export const quizCategories = [worldFlags, worldCountries, worldCapitals, newZealand, presidents, periodicTable] as const;
 export const quizGroups = [
   ...new Map(quizCategories.map(category => [category.metacategory.id, category.metacategory])).values(),
   { id: 'languages', name: 'Languages' },
 ];
 export const allQuizQuestions: readonly Question[] = [
   ...worldCapitalQuestions, ...worldFlagQuestions, ...worldCountryQuestions, ...newZealandQuestions, ...presidentQuestions,
+  ...periodicTableQuestions,
 ];
 
 export const newZealandCapital = worldCapitalQuestions.find(question => question.id === 'capital-new-zealand')!;
 
-export type QuizOption = NewZealandDifficulty | PresidentMode;
+export type QuizOption = NewZealandDifficulty | PresidentMode | ElementDirection;
 
 export function getEligibleQuizQuestions(
   categoryId = 'world-capitals', attempts: Attempts = {}, option: QuizOption = 'all',
@@ -189,6 +210,7 @@ export function getEligibleQuizQuestions(
     if (option === 'all') return true;
     if (categoryId === presidents.id) return question.presidentMode === option;
     if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
+    if (categoryId === periodicTable.id) return question.elementRecall?.direction === option;
     return true;
   });
 }

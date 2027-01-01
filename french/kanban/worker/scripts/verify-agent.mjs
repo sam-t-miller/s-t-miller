@@ -289,6 +289,7 @@ try {
   assert.equal(quizPage.rows.find(row => row.change.id === quizChange.id).change.quiz, 'maori');
   const importedChanges = Array.from({ length: 101 }, (_, index) => ({
     ...quizChange, id: `import-${index}`, at: Date.now() + index, source: 'random',
+    quiz: index === 0 ? 'periodic-table' : quizChange.quiz,
   }));
   for (let index = 0; index < importedChanges.length; index += 50) {
     const changes = importedChanges.slice(index, index + 50);
@@ -296,6 +297,7 @@ try {
   }
   const firstImportPage = await requireStatus(200, quizProgressPath + '?after=1');
   assert.equal(firstImportPage.rows.length, 100);
+  assert.equal(firstImportPage.rows[0].change.quiz, 'periodic-table');
   assert.equal(firstImportPage.more, true);
   const secondImportPage = await requireStatus(200, quizProgressPath + `?after=${firstImportPage.rows.at(-1).seq}`);
   assert.equal(secondImportPage.rows.length, 1);
