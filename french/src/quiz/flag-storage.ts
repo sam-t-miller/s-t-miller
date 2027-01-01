@@ -18,10 +18,19 @@ export function writeFlags(ids: readonly string[]): void {
 
 export function toggleFlag(id: string): string[] {
   const flags = readFlags();
-  const next = flags.includes(id) ? flags.filter(item => item !== id) : [...flags, id];
-  if (isQuizOwner()) recordQuizProgressChange({
-    id: crypto.randomUUID(), kind: 'flag', at: Date.now(), questionId: id, enabled: !flags.includes(id),
-  });
-  else writeFlags(next);
+  const elementDirection = /^(element-\d+)-(?:symbol-to-name|name-to-symbol)$/u.exec(id);
+  const questionIds = elementDirection
+    ? [`${elementDirection[1]}-symbol-to-name`, `${elementDirection[1]}-name-to-symbol`]
+    : [id];
+  const enabled = !flags.includes(id);
+  const next = enabled
+    ? [...new Set([...flags, ...questionIds])]
+    : flags.filter(item => !questionIds.includes(item));
+  if (isQuizOwner()) {
+    const at = Date.now();
+    for (const questionId of questionIds) recordQuizProgressChange({
+      id: crypto.randomUUID(), kind: 'flag', at, questionId, enabled,
+    });
+  } else writeFlags(next);
   return next;
 }
