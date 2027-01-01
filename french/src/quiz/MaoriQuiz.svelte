@@ -38,6 +38,7 @@
   let input = $state<HTMLInputElement>();
   let resultHeading = $state<HTMLHeadingElement>();
   let failed = $state(false);
+  let chapterScrollY = 0;
 
   onMount(() => subscribeToQuizProgress(() => {
     if (isQuizOwner()) saved = { version: 1, passed: getQuizProgress().maoriPasses };
@@ -49,6 +50,7 @@
   }
   function passed(id: string, direction: MaoriDirection) { return passedMaoriDirection(saved.passed, id, direction); }
   function start(title: string, scope: string, direction: MaoriDirection, items: MaoriCourseItem[], sentenceGroup?: MaoriGroup) {
+    if (!session) chapterScrollY = window.scrollY;
     failed = false;
     session = {
       title, scope, direction, sentenceGroup,
@@ -64,7 +66,8 @@
   async function returnToChapter(group: MaoriGroup, direction: MaoriDirection) {
     session = undefined;
     await tick();
-    document.getElementById(`sentences-${group.id}-${direction}`)?.focus();
+    window.scrollTo(0, chapterScrollY);
+    document.getElementById(`sentences-${group.id}-${direction}`)?.focus({ preventScroll: true });
   }
   function startFinal(chapterIndex: number, direction: MaoriDirection) {
     const chapter = maoriChapters[chapterIndex];
@@ -91,6 +94,8 @@
         } else {
           failed = !won;
           session = undefined;
+          await tick();
+          window.scrollTo(0, chapterScrollY);
         }
         return;
       }
