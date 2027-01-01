@@ -9,7 +9,7 @@ Open **Quizzes → Science → Periodic table**, then choose **Symbol → elemen
 - **Location artwork.** Follow the capitals quiz’s visual clue pattern. Put the whole blank periodic table behind or beside the prompt, with one cell highlighted and no text in the grid. Keep it visible during feedback. Give screen readers an equivalent location description, such as “period 3, group 17.” Both modes score the name or symbol answer.
 - **Practise flagged.** Reuse the quiz’s revision flag and flagged-practice entry. Save flags by element and question direction, so flagging **Fe → Iron** saves that challenge. Make the flagged entry accessible from the periodic table picker and show only saved questions in that round.
 
-Use one reviewed element list for names, symbols and table positions, with stable question IDs. Start the learner with familiar elements and offer all 118 as a broader set. Include both directions in **Science → Random** and **Random all**, and check that scoring, navigation, flags and the visual clue work in a mixed round. [IUPAC periodic table reference](https://iupac.org/what-we-do/periodic-table-of-elements/)
+Use one element list for all 118 names, symbols and table positions, with stable question IDs. Include both directions in **Science → Random** and **Random all**, and check that scoring, navigation, flags and the visual clue work in a mixed round. [IUPAC periodic table reference](https://iupac.org/what-we-do/periodic-table-of-elements/)
 
 ## Presentation ideas
 

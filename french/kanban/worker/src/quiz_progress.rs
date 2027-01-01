@@ -130,7 +130,7 @@ fn valid_date(value: &str) -> bool {
 
 fn valid_quiz(value: &str) -> bool {
     matches!(value, "world-flags" | "world-countries" | "world-capitals" | "new-zealand"
-        | "country-finder" | "population" | "presidents" | "headlines" | "timeline" | "maori")
+        | "country-finder" | "population" | "presidents" | "headlines" | "timeline" | "maori" | "periodic-table")
 }
 
 fn valid_source(value: &str) -> bool { matches!(value, "direct" | "random" | "daily") }

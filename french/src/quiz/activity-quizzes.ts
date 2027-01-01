@@ -7,6 +7,7 @@ const population = new URL('./patches/population.svg', import.meta.url).href;
 const presidents = new URL('./patches/presidents.svg', import.meta.url).href;
 const newspaper = new URL('./patches/newspaper.svg', import.meta.url).href;
 const maori = new URL('./landscape.svg', import.meta.url).href;
+const periodicTable = new URL('./patches/periodic-table.png', import.meta.url).href;
 
 type QuizMetadata = {
   scoring: 'answer' | 'target' | 'ranking';
@@ -23,6 +24,7 @@ export const activityQuizzes = {
   'country-finder': { scoring: 'target', label: 'Country finder', art: countries, group: 'geography', href: '/quiz/countries.html', tile: 'tile-country-finder', color: '#dcebea' },
   population: { scoring: 'ranking', label: 'Population', art: population, group: 'geography', href: '/quiz/population.html', tile: 'tile-population', color: '#fae9c9' },
   presidents: { scoring: 'answer', label: 'Presidents', art: presidents, color: '#dbe6f0' },
+  'periodic-table': { scoring: 'answer', label: 'Periodic table', art: periodicTable, color: '#e4ede0' },
   headlines: { scoring: 'answer', label: 'Headlines', art: newspaper, group: 'history', href: '/quiz/history.html', tile: 'tile-history-headlines', color: '#efe6cf' },
   timeline: { scoring: 'ranking', label: 'Timeline', art: newspaper, group: 'history', href: '/quiz/timeline.html', tile: 'tile-history-timeline', color: '#e4e9d8' },
   maori: { scoring: 'answer', label: 'Māori', art: maori, group: 'languages', href: '/quiz/maori.html', tile: 'tile-maori', color: '#d6e9df' },
