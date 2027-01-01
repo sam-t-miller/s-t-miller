@@ -332,12 +332,15 @@ test('offers an optional Māori sentence quiz after each vocabulary group and sa
   await maoriToEnglish.click();
   await expect(page.locator('.translation')).toHaveText(items[0].maori);
   const translation = page.getByRole('textbox', { name: 'Translation' });
-  await expect(page.locator('#prompt button')).toHaveCount(0);
+  await expect(page.locator('#prompt button')).toHaveCount(items[0].sentenceHints?.length ?? 0);
   await expect(page.locator('#translation-context')).toHaveCount(0);
+  await page.locator('#prompt button').first().click();
+  await expect(page.locator('.definition')).toHaveText(items[0].sentenceHints![0][1]);
   await translation.fill(items[0].english);
   await button(page, 'Check answer').click();
   await button(page, 'Next sentence').click();
-  await expect(page.locator('#prompt button')).toHaveCount(0);
+  await expect(page.locator('#prompt button')).toHaveCount(items[1].sentenceHints?.length ?? 0);
+  await expect(page.locator('#translation-context')).toHaveCount(0);
   await finish(items.slice(1).map(item => item.english));
   await button(page, 'Back to chapter').click();
   await page.reload();

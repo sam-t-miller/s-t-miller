@@ -28,6 +28,7 @@
   import { populationHistoryMode } from './population/round';
   import TimelineQuiz from './history/TimelineQuiz.svelte';
   import { gradeMaoriAnswer, maoriAnswerOptions, readMaoriProgress } from './maori-course';
+  import SentenceHints from './SentenceHints.svelte';
   import landscape from './landscape.svg';
   import { chooseRandomQuizQuestions, dailyLength, randomQuestionIds, type RandomQuizQuestion } from './random-questions';
   import { drawQuizRound, orderingHistorySize } from './recent-round';
@@ -372,7 +373,13 @@
       <p class="progress">Languages · Māori</p>
       <h1 id="prompt" tabindex="-1">
         Translate into {toMaori ? 'Māori' : 'English'}
-        <span lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+        {#if !toMaori && word.sentenceHints}
+          {#key question}
+            <SentenceHints segments={word.sentenceHints} lang="mi" punctuation="." answerInput={input} />
+          {/key}
+        {:else}
+          <span lang={toMaori ? 'en' : 'mi'}>{toMaori ? word.english : word.maori}</span>
+        {/if}
       </h1>
       {#if !word.sentenceHints && word.context}<p id="translation-context">{word.context}</p>{/if}
       <form onsubmit={submitMaoriAnswer}>
