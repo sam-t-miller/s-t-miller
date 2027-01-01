@@ -6,6 +6,7 @@ import { capitals } from './capitals';
 import { countryCodes } from './flags';
 import { newZealandPlaceDifficulty, type NewZealandDifficulty } from './new-zealand/difficulty';
 import { lakes, mountains, parks, passes, ranges, towns } from './new-zealand/places';
+import { geographyRegionForCode, type GeographyRegion } from './geography-regions';
 
 export interface Category {
   readonly id: AnswerQuizId;
@@ -37,6 +38,7 @@ export interface Question {
   readonly reverseId?: string;
   readonly flagCode?: string;
   readonly mapCode?: string;
+  readonly geographyRegion?: GeographyRegion;
   readonly nzLocation?: [longitude: number, latitude: number];
   readonly nzPlaceType?: string;
   readonly nzPlaceIcon?: NewZealandPlaceIcon;
@@ -87,9 +89,14 @@ export const worldCapitalQuestions: readonly Question[] = Array.from(
   (_, index) => {
     const country = capitals[index * 2];
     const capital = capitals[index * 2 + 1];
+    const code = countryCodes[country];
+    if (!code) throw new Error(`Missing ISO country code for ${country}`);
+    const geographyRegion = geographyRegionForCode(code);
+    if (!geographyRegion) throw new Error(`Missing geography region for ${country}`);
     return {
       id: `capital-${country.toLowerCase().replace(/[^a-z0-9]+/gu, '-')}`,
       category: worldCapitals,
+      geographyRegion,
       clues: [{ id: 'country-name', kind: 'text', text: `What is the capital of ${country}?` }] as const,
       answer: { kind: 'typed', accepted: [capital] as const },
     } satisfies Question;
@@ -113,10 +120,13 @@ export const worldFlagQuestions: readonly Question[] = countries.map(({ name, co
 });
 
 export const worldCountryQuestions: readonly Question[] = countries.map(({ name, code }) => {
+  const geographyRegion = geographyRegionForCode(code);
+  if (!geographyRegion) throw new Error(`Missing geography region for ${name}`);
   return {
     id: `map-${code.toLowerCase()}`,
     category: worldCountries,
     mapCode: code,
+    geographyRegion,
     clues: [{ id: 'country-map', kind: 'text', text: 'Which country is highlighted?' }] as const,
     answer: countryAnswer(name, code),
   } satisfies Question;
@@ -162,22 +172,33 @@ export const newZealandCapital = worldCapitalQuestions.find(question => question
 
 export type QuizOption = NewZealandDifficulty | PresidentMode;
 
-export function chooseQuizQuestions(
-  count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
-  option: QuizOption = 'all', flaggedIds?: ReadonlySet<string>, recent?: ReadonlySet<string>,
+export function getEligibleQuizQuestions(
+  categoryId = 'world-capitals', attempts: Attempts = {}, option: QuizOption = 'all',
+  flaggedIds?: ReadonlySet<string>, geographyRegion?: GeographyRegion,
 ): Question[] {
   const pool = categoryId === 'random'
     ? allQuizQuestions
     : allQuizQuestions.filter(question =>
       question.category.id === categoryId || question.category.metacategory.id === categoryId,
     );
-  const eligible = pool.filter(question => {
+  return pool.filter(question => {
     if (flaggedIds && !flaggedIds.has(question.id)) return false;
+    if (questionWeight(attempts, question.id) === 0) return false;
+    if (geographyRegion && question.geographyRegion !== geographyRegion
+      && !(geographyRegion === 'north-america' && question.geographyRegion === 'central-america')) return false;
     if (option === 'all') return true;
     if (categoryId === presidents.id) return question.presidentMode === option;
     if (categoryId === newZealand.id) return newZealandPlaceDifficulty(question.answer.accepted[0]) === option;
     return true;
   });
+}
+
+export function chooseQuizQuestions(
+  count = 10, random = Math.random, categoryId = 'world-capitals', attempts: Attempts = {},
+  option: QuizOption = 'all', flaggedIds?: ReadonlySet<string>, recent?: ReadonlySet<string>,
+  geographyRegion?: GeographyRegion,
+): Question[] {
+  const eligible = getEligibleQuizQuestions(categoryId, attempts, option, flaggedIds, geographyRegion);
   return sample(eligible, count, random, question => questionWeight(attempts, question.id),
     question => recent?.has(question.id) ?? false);
 }

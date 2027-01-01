@@ -14,7 +14,11 @@ test('a capitals answer can only be submitted once, then five successes retire t
     localStorage.setItem(key, JSON.stringify(Object.fromEntries(ids.map(id => [id, Array(5).fill(true)]))));
   }, { key: progressKey, ids: worldCapitalQuestions.slice(1).map(q => q.id) });
   const start = page.getByRole('button', { name: 'Capitals' });
-  await start.click();
+  const openCapitals = async () => {
+    await start.click();
+    await page.getByRole('button', { name: /All capitals/ }).click();
+  };
+  await openCapitals();
   const answer = page.getByRole('textbox');
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
   await answer.press('Enter');
@@ -24,7 +28,7 @@ test('a capitals answer can only be submitted once, then five successes retire t
   await page.reload();
   expect(await page.evaluate(({ key, id }) => JSON.parse(localStorage.getItem(key)!)[id],
     { key: progressKey, id: first.id })).toEqual([false]);
-  await start.click();
+  await openCapitals();
   for (let i = 0; i < 5; i++) {
     await answer.fill(first.answer.accepted[0]);
     await answer.press('Enter');
@@ -34,7 +38,8 @@ test('a capitals answer can only be submitted once, then five successes retire t
   await expect(page.getByRole('heading', { name: 'All questions mastered!' })).toBeVisible();
   await page.getByRole('link', { name: 'Choose another quiz' }).click();
   await start.click();
-  await expect(page.getByText('All questions mastered!')).toBeVisible();
+  await expect(page.getByText('No questions are available in this region.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /All capitals/ })).toBeDisabled();
 });
 
 test('history and country finder retire the last year and country on replay', async ({ page }) => {
