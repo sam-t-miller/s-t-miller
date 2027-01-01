@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quiz start controls · design review</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #173c33;
+      --muted: #536c60;
+      --paper: #fbfaf4;
+      --line: #dcded1;
+      --green: #205544;
+      --flag: #8a482a;
+      --ease-out: cubic-bezier(.23, 1, .32, 1);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: #f5f3ea;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: 3px solid #527d67; outline-offset: 3px; }
+    .shell { width: min(100% - 2rem, 70rem); margin-inline: auto; padding: 1.35rem 0 3rem; }
+    .masthead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: .65rem; font-weight: 750; letter-spacing: -.02em; }
+    .brand-mark { display: grid; width: 2.1rem; height: 2.1rem; place-items: center; border: 1px solid #ded5b8; border-radius: .65rem; background: #eee8c8; color: #615a3d; }
+    .review-tag { padding: .42rem .65rem; border: 1px solid #d4ddce; border-radius: 99rem; background: #edf1e7; color: #48624f; font-size: .76rem; font-weight: 700; }
+    main { padding-top: clamp(1.7rem, 4vw, 3rem); }
+    .eyebrow { margin: 0 0 .5rem; color: var(--muted); font-size: .72rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 1.35rem; font: 400 clamp(2.3rem, 5vw, 4rem)/1 Georgia, serif; letter-spacing: -.05em; }
+    .map-card { overflow: hidden; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--paper); box-shadow: 0 2px 0 #e8e6db; }
+    .map-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid #cbdcd4; }
+    .map-heading h2 { margin: 0; font-size: .9rem; font-weight: 750; }
+    .region-pill { padding: .42rem .72rem; border: 1px solid #cbd6c8; border-radius: 99rem; background: #fffdf7; font-size: .8rem; font-weight: 700; }
+    .map-stage { background: radial-gradient(ellipse at 47% 35%, #f0f5e7, #dcece5 75%); }
+    .world-map { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 440; }
+    .land { stroke: #7b9380; stroke-width: 1.4; stroke-linejoin: round; }
+    .na { fill: #bed1ab; }
+    .central { fill: #efb57b; }
+    .south { fill: #d8d69f; }
+    .europe { fill: #c6d8c1; }
+    .africa { fill: #e8ce9f; }
+    .asia { fill: #e4c7ad; }
+    .central-asia { fill: #d3c5dc; }
+    .oceania { fill: #c3d6ce; }
+    .map-caption { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; color: var(--muted); font-size: .8rem; }
+    .map-caption strong { color: var(--ink); }
+    .review { margin-top: 1.45rem; }
+    .review-head { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: .7rem; }
+    .review-head h2 { margin: 0; font-size: 1rem; }
+    .review-head p { margin: 0; color: var(--muted); font-size: .8rem; text-align: right; }
+    .design-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin-bottom: .65rem; }
+    .design-tab { min-height: 3rem; padding: .55rem .7rem; border: 1px solid #d8ddcf; border-radius: .68rem; background: #fdfcf6; color: #526858; font-size: .82rem; font-weight: 700; text-align: left; cursor: pointer; transition: transform 140ms var(--ease-out), background-color 140ms ease, border-color 140ms ease; }
+    .design-tab[aria-pressed="true"] { border-color: #73927b; background: #e8f0e3; color: var(--ink); }
+    .design-tab:active, .start-choice:active { transform: scale(.98); }
+    .design-number { display: block; margin-bottom: .12rem; color: #748777; font-size: .65rem; letter-spacing: .12em; }
+    .design-panel { min-height: 12rem; padding: clamp(1rem, 3vw, 1.45rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); box-shadow: 0 2px 0 #e8e6db; }
+    .design-title { margin: 0 0 .25rem; font: 400 1.55rem/1.1 Georgia, serif; letter-spacing: -.035em; }
+    .design-note { margin: 0 0 1rem; color: var(--muted); font-size: .82rem; }
+    .choices { display: grid; gap: .55rem; }
+    .start-choice { min-width: 0; border: 1px solid #d8ded2; border-radius: .8rem; background: #fffdf7; cursor: pointer; text-align: left; transition: transform 140ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease; }
+    .start-choice:disabled { color: #7b877e; background: #f0f0e9; cursor: default; }
+    .choice-label { display: block; font-size: .95rem; font-weight: 750; }
+    .choice-meta { display: block; margin-top: .2rem; color: var(--muted); font-size: .78rem; font-weight: 500; }
+    .choice-count { color: #43644f; font-size: .86rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .choice-arrow { color: #758878; font-size: 1.1rem; }
+    .layout-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .layout-cards .start-choice { display: grid; min-height: 8.4rem; align-content: space-between; padding: 1rem; }
+    .layout-cards .choice-top { display: flex; align-items: start; justify-content: space-between; gap: .7rem; }
+    .layout-cards .choice-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .65rem; background: #e8f0e3; color: var(--green); }
+    .layout-cards .start-choice[data-pool="flagged"] .choice-icon { background: #faecdf; color: var(--flag); }
+    .layout-cards .choice-count { font-size: 1.2rem; }
+    .layout-cards .start-choice:hover:not(:disabled) { border-color: #88a08a; box-shadow: 0 3px 10px #1d463211; }
+    .layout-rows .start-choice { display: grid; grid-template-columns: 2.35rem minmax(0, 1fr) auto 1rem; align-items: center; gap: .8rem; min-height: 4.25rem; padding: .65rem .8rem; }
+    .layout-rows .choice-icon { display: grid; width: 2.2rem; height: 2.2rem; place-items: center; border-radius: 50%; background: #e8f0e3; color: var(--green); }
+    .layout-rows .start-choice[data-pool="flagged"] .choice-icon { background: #faecdf; color: var(--flag); }
+    .layout-rows .choice-count { padding: .28rem .5rem; border-radius: 99rem; background: #edf1e7; }
+    .layout-rows .start-choice:hover:not(:disabled) { border-color: #88a08a; background: #f3f6e9; }
+    .layout-split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; overflow: hidden; border: 1px solid #cbd7c8; border-radius: .85rem; background: #e8f0e3; }
+    .layout-split .start-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .65rem; min-height: 5.4rem; padding: .8rem 1rem; border: 0; border-radius: 0; background: transparent; }
+    .layout-split .start-choice + .start-choice { border-left: 1px solid #cbd7c8; }
+    .layout-split .start-choice[data-pool="flagged"] { background: #f8eee3; }
+    .layout-split .choice-label { align-self: end; }
+    .layout-split .choice-meta { grid-column: 1; align-self: start; margin-top: 0; }
+    .layout-split .choice-count { grid-column: 2; grid-row: 1 / span 2; font-size: 1.2rem; }
+    .layout-split .start-choice:hover:not(:disabled) { filter: brightness(.97); }
+    .started { display: grid; min-height: 12rem; align-content: center; justify-items: start; padding: 1rem; border: 1px solid #cbd7c8; border-radius: .85rem; background: #eef2e7; }
+    .started .eyebrow { margin-bottom: .35rem; }
+    .started h3 { margin: 0 0 .3rem; font: 400 1.8rem/1.1 Georgia, serif; letter-spacing: -.03em; }
+    .started p { margin: 0 0 1rem; color: var(--muted); }
+    .try-again { padding: .6rem .8rem; border: 1px solid #b8c8b7; border-radius: .65rem; background: #fbfaf4; font-weight: 700; cursor: pointer; }
+    .sample-note { margin: .55rem .15rem 0; color: var(--muted); font-size: .72rem; }
+    @media (hover: hover) and (pointer: fine) {
+      .design-tab:hover:not([aria-pressed="true"]) { background: #f3f6e9; }
+      .try-again:hover { background: #e8f0e3; }
+    }
+    @media (max-width: 42rem) {
+      .shell { width: min(100% - 1.2rem, 70rem); padding-top: .8rem; }
+      .map-caption { flex-direction: column; gap: .25rem; }
+      .review-head { display: block; }
+      .review-head p { margin-top: .3rem; text-align: left; }
+      .design-tabs { gap: .3rem; }
+      .design-tab { padding-inline: .5rem; font-size: .75rem; }
+      .layout-cards { grid-template-columns: 1fr; }
+      .layout-cards .start-choice { min-height: 6.8rem; }
+      .layout-split .start-choice { padding: .7rem .55rem; }
+      .layout-split .choice-label { font-size: .82rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">◉</span> Geography</div>
+      <span class="review-tag">Start-control review</span>
+    </header>
+    <main>
+      <p class="eyebrow">Capitals · setup</p>
+      <h1>Choose a region</h1>
+      <section class="map-card" aria-labelledby="map-title">
+        <div class="map-heading"><h2 id="map-title">World map</h2><span class="region-pill">Whole world</span></div>
+        <div class="map-stage">
+          <svg class="world-map" viewBox="0 0 1000 440" role="img" aria-label="Unlabelled world map">
+            <path class="land na" d="M103 94 137 68 185 58 221 70 241 88 273 90 289 111 282 132 299 146 290 160 267 166 251 190 235 198 220 224 203 221 189 205 170 197 155 177 129 169 114 148 95 134Z" />
+            <path class="land central" d="M243 185 258 190 270 205 285 214 295 230 308 240 315 257 307 267 296 255 286 249 278 235 265 229 257 214 246 207Z" />
+            <ellipse class="land central" cx="326" cy="221" rx="11" ry="4" transform="rotate(12 326 221)" />
+            <ellipse class="land central" cx="343" cy="228" rx="8" ry="3" transform="rotate(18 343 228)" />
+            <ellipse class="land central" cx="359" cy="238" rx="7" ry="3" transform="rotate(28 359 238)" />
+            <path class="land south" d="M307 257 325 246 347 249 361 265 369 290 365 319 354 347 348 374 333 399 319 389 315 367 304 345 300 318 293 296Z" />
+            <path class="land europe" d="M456 105 473 95 493 101 506 112 500 127 482 131 469 123 455 127 445 117Z" />
+            <path class="land africa" d="M462 143 486 132 511 142 522 164 517 189 506 214 495 243 480 259 468 239 459 216 450 191 445 168Z" />
+            <path class="land asia" d="M510 95 544 76 592 73 626 83 663 78 703 92 737 105 755 125 742 144 715 148 694 166 668 161 649 181 624 173 608 151 588 147 571 128 550 134 534 120Z" />
+            <path class="land central-asia" d="M533 105 554 96 575 103 585 119 573 133 551 130 538 119Z" />
+            <path class="land asia" d="M716 151 740 154 758 167 747 181 729 177Z" />
+            <path class="land oceania" d="M752 252 781 241 813 251 829 272 819 293 791 300 767 287 750 270Z" />
+            <path class="land oceania" d="M876 313 885 308 892 315 887 323Z" />
+            <path class="land oceania" d="M913 340 920 336 924 342 918 347Z" />
+          </svg>
+        </div>
+        <div class="map-caption"><strong>Whole world</strong><span>Choose a start style below</span></div>
+      </section>
+
+      <section class="review" aria-labelledby="review-title">
+        <div class="review-head"><h2 id="review-title">Three ways to start</h2><p>Switch styles, then try either action.</p></div>
+        <div class="design-tabs" role="group" aria-label="Start control design">
+          <button class="design-tab" type="button" data-design="cards" aria-pressed="true"><span class="design-number">01</span>Two cards</button>
+          <button class="design-tab" type="button" data-design="rows" aria-pressed="false"><span class="design-number">02</span>Action rows</button>
+          <button class="design-tab" type="button" data-design="split" aria-pressed="false"><span class="design-number">03</span>Split bar</button>
+        </div>
+        <div class="design-panel">
+          <div id="choices-view">
+            <h3 class="design-title" id="design-title">Two cards</h3>
+            <p class="design-note" id="design-note">Two equal choices with room for a clear count and a generous tap target.</p>
+            <div class="choices layout-cards" id="choices" role="group" aria-label="Start a capitals quiz">
+              <button class="start-choice" type="button" data-pool="all">
+                <span class="choice-top"><span class="choice-icon" aria-hidden="true">▤</span><span class="choice-count">197</span></span>
+                <span><span class="choice-label">All capitals</span><span class="choice-meta">Full question pool</span></span>
+              </button>
+              <button class="start-choice" type="button" data-pool="flagged">
+                <span class="choice-top"><span class="choice-icon" aria-hidden="true">⚑</span><span class="choice-count">15</span></span>
+                <span><span class="choice-label">Flagged only</span><span class="choice-meta">Your saved questions</span></span>
+              </button>
+            </div>
+            <p class="sample-note">Sample counts for review. Each choice starts the round immediately.</p>
+          </div>
+          <div class="started" id="started-view" role="status" hidden>
+            <p class="eyebrow">Preview started</p>
+            <h3 id="started-title">All capitals</h3>
+            <p id="started-detail">Whole world · 10 questions</p>
+            <button class="try-again" type="button" id="try-again">Try another design</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const designChoices = {
+      cards: { title: 'Two cards', note: 'Two equal choices with room for a clear count and a generous tap target.', className: 'layout-cards' },
+      rows: { title: 'Action rows', note: 'A compact list keeps the map visually dominant and makes the actions easy to scan.', className: 'layout-rows' },
+      split: { title: 'Split bar', note: 'One low-profile control puts both starts side by side with almost no vertical weight.', className: 'layout-split' },
+    };
+    const designTabs = [...document.querySelectorAll('[data-design]')];
+    const choices = document.querySelector('#choices');
+    const choicesView = document.querySelector('#choices-view');
+    const startedView = document.querySelector('#started-view');
+
+    for (const tab of designTabs) {
+      tab.addEventListener('click', () => {
+        const design = designChoices[tab.dataset.design];
+        for (const item of designTabs) item.setAttribute('aria-pressed', String(item === tab));
+        choices.className = `choices ${design.className}`;
+        document.querySelector('#design-title').textContent = design.title;
+        document.querySelector('#design-note').textContent = design.note;
+        choices.setAttribute('aria-label', 'Start a capitals quiz');
+        choicesView.hidden = false;
+        startedView.hidden = true;
+      });
+    }
+
+    for (const button of document.querySelectorAll('[data-pool]')) {
+      button.addEventListener('click', () => {
+        const flagged = button.dataset.pool === 'flagged';
+        document.querySelector('#started-title').textContent = flagged ? 'Flagged only' : 'All capitals';
+        document.querySelector('#started-detail').textContent = flagged
+          ? 'Whole world · up to 10 flagged questions'
+          : 'Whole world · up to 10 questions';
+        choicesView.hidden = true;
+        startedView.hidden = false;
+      });
+    }
+
+    document.querySelector('#try-again').addEventListener('click', () => {
+      choicesView.hidden = false;
+      startedView.hidden = true;
+    });
+  </script>
+</body>
+</html>

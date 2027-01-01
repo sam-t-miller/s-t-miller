@@ -1,9 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { newZealandPlaceDifficulty } from '../src/quiz/new-zealand/difficulty';
 import { newZealandQuestions, worldCapitalQuestions, worldCountryQuestions, worldFlagQuestions } from '../src/quiz/questions';
 import { expectTodaySourceSummary } from './activity-helpers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
+
+async function startGeographyQuiz(page: Page, name: 'Capitals' | 'Guess the country') {
+  await page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: name === 'Capitals' ? /All capitals/ : /All countries/ }).click();
+}
 
 for (const width of [320, 1280]) {
   test(`answer and replay the ten question capitals quiz at ${width}px`, async ({ page }) => {
@@ -11,7 +16,7 @@ for (const width of [320, 1280]) {
     await page.goto('./');
     await expect(page.getByRole('heading', { name: 'Choose a quiz' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.getByRole('button', { name: 'Capitals' }).click();
+    await startGeographyQuiz(page, 'Capitals');
 
     const answer = page.getByRole('textbox', { name: 'Your answer' });
     const feedback = page.getByRole('status');
@@ -144,10 +149,11 @@ test.describe('revision controls on a phone', () => {
     await expect(page).toHaveURL(/\/quiz\/countries\.html$/);
   });
 
-  test('opens the revision sheet before lifting a held finger', async ({ page }) => {
+  test('starts the flagged pool directly without a hold gesture on a phone', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
+    await page.getByRole('button', { name: /All capitals/ }).tap();
     const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
     await expect(revisionFlag.locator('..')).toContainText('Question 1 of 10');
     const savedPrompt = await page.locator('#prompt').innerText();
@@ -157,61 +163,18 @@ test.describe('revision controls on a phone', () => {
 
     const capitalsTile = page.getByRole('button', { name: 'Capitals' });
     await capitalsTile.scrollIntoViewIfNeeded();
-    const tile = (await capitalsTile.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
-    // iOS can keep a touched button hovered even on a touch-only device.
-    await touch.send('DOM.enable');
-    await touch.send('CSS.enable');
-    const { root } = await touch.send('DOM.getDocument');
-    const { nodeId } = await touch.send('DOM.querySelector', {
-      nodeId: root.nodeId,
-      selector: '.tile-world-capitals',
-    });
-    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-    await expect(capitalsTile).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await touch.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
-    const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     const sheet = page.getByRole('dialog', { name: 'Choose quiz mode' });
-    const heldArtwork = capitalsTile.locator('.tile-art');
-    const otherArtwork = page.getByRole('button', { name: 'Flags', exact: true }).locator('.tile-art');
-    const pageOverlay = () => page.locator('main').evaluate(main => getComputedStyle(main, '::after').content);
+    const tile = (await capitalsTile.boundingBox())!;
+    const touchPoints = [{ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 }];
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
-    await expect(otherArtwork).toHaveCSS('filter', 'none');
-    expect(await pageOverlay()).toBe('none');
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x: touchPoints[0].x, y: touchPoints[0].y - 30 }],
-    });
     await page.waitForTimeout(550);
     await expect(sheet).toBeHidden();
-    await expect(heldArtwork).toHaveCSS('filter', 'none');
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await capitalsTile.scrollIntoViewIfNeeded();
-
-    const heldTile = (await capitalsTile.boundingBox())!;
-    touchPoints[0] = { x: heldTile.x + heldTile.width / 2, y: heldTile.y + heldTile.height / 2 };
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-    expect(await capitalsTile.evaluate(button => button.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true, cancelable: true,
-    })))).toBe(false);
-    await expect(sheet).toBeVisible({ timeout: 1500 });
-    expect(await pageOverlay()).toBe('none');
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-
-    await expect(sheet).toBeVisible();
-    await expect(heldArtwork).toHaveCSS('filter', 'brightness(0.92)');
-    await expect(otherArtwork).toHaveCSS('filter', 'none');
-    expect((await sheet.boundingBox())!.height).toBeLessThan(240);
-    const practice = sheet.getByRole('button', { name: 'Practise flagged 1 saved', exact: true });
-    await expect(practice).toBeEnabled();
-
-    await page.touchscreen.tap(10, 10);
-    await expect(sheet).toBeHidden();
-    await expect(heldArtwork).toHaveCSS('filter', 'none');
-    await capitalsTile.press('ArrowDown');
-    await expect(sheet).toBeVisible();
-    await practice.tap();
+    await expect(page.getByRole('heading', { name: 'Choose a region' })).toBeVisible();
+    const flagged = page.getByRole('button', { name: /Flagged only/ });
+    await expect(flagged).toBeEnabled();
+    await flagged.tap();
     await expect(page.getByText('Question 1 of 1', { exact: true })).toBeVisible();
     await expect(page.locator('#prompt')).toHaveText(savedPrompt);
   });
@@ -265,7 +228,7 @@ test('the map quiz renders the highlighted country and grades a typed answer', a
   // Preserve catalog order to exercise the first two countries predictably.
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Guess the country' }).click();
+  await startGeographyQuiz(page, 'Guess the country');
 
   const map = page.getByRole('img', { name: 'Unlabeled regional map with one country highlighted in green' });
   await expect(map).toBeVisible();
@@ -381,7 +344,7 @@ test('the tenth correct answer in a quiz shows one passive toast', async ({ page
     db.close();
   });
 
-  await page.getByRole('button', { name: 'Capitals' }).click();
+  await startGeographyQuiz(page, 'Capitals');
   const toast = page.getByTestId('quiz-goal-toast');
   for (let correct = 6; correct <= 11; correct++) {
     const prompt = await page.locator('#prompt').innerText();
@@ -448,13 +411,12 @@ test('Flags keeps 18 first-try answers and shows the toast on the tenth', async 
 test('reopening a quiz after reload draws a different first question', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.goto('./');
-  const start = page.getByRole('button', { name: 'Capitals', exact: true });
-  await start.click();
+  await startGeographyQuiz(page, 'Capitals');
   const prompt = page.locator('#prompt');
   await expect(prompt).toHaveText(worldCapitalQuestions[0].clues[0].text);
 
   await page.reload();
-  await start.click();
+  await startGeographyQuiz(page, 'Capitals');
   await expect(prompt).toHaveText(worldCapitalQuestions[10].clues[0].text);
 });
 
@@ -462,7 +424,7 @@ test('Guess the country keeps the tenth-answer toast in view as the phone keyboa
   await page.addInitScript(() => { Math.random = () => 0; });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Guess the country', exact: true }).click();
+  await startGeographyQuiz(page, 'Guess the country');
 
   const answer = page.getByRole('textbox', { name: 'Your answer' });
   const toast = page.getByTestId('quiz-goal-toast');
