@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { headlines } from '../src/quiz/history/headlines';
 import { initialHistoryYear } from '../src/quiz/history/questions';
+import { chooseTimelineEvents } from '../src/quiz/history/timeline';
+import { answer } from './quiz-answers';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '4174'}/quiz/` });
 
@@ -25,6 +27,58 @@ test('Timeline deals eleven boards without reusing a year', async ({ page }) => 
 
 test.describe('event summaries', () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+  test('Timeline loads an article on each opening after revealing the years', async ({ page }) => {
+    const events = chooseTimelineEvents(() => 0);
+    const earliest = [...events].sort((a, b) => a.year - b.year)[0];
+    const article = 'Article content for the timeline quiz. '.repeat(45).trim();
+    let requests = 0;
+    let respond: () => void = () => {};
+    const waitForResponse = new Promise<void>(resolve => { respond = resolve; });
+    await page.route('https://en.wikipedia.org/w/api.php?*', async route => {
+      requests++;
+      const params = new URL(route.request().url()).searchParams;
+      if (requests === 1) {
+        expect(params.get('titles')).toBe('Battle of Marengo');
+        await waitForResponse;
+        await route.fulfill({ json: { query: { pages: [{ pageid: 157671, title: 'Battle of Marengo', extract: article }] } } });
+      } else if (requests === 2) {
+        await route.abort();
+      } else {
+        await route.fulfill({ json: { batchcomplete: true } });
+      }
+    });
+    await page.addInitScript(() => { Math.random = () => 0; });
+    await page.goto('timeline.html');
+    await expect(page.locator('[aria-haspopup="dialog"]')).toHaveCount(0);
+    await answer(page, { kind: 'timeline', events });
+    expect(requests).toBe(0);
+
+    const cards = page.getByRole('group', { name: 'Timeline positions' }).getByRole('button');
+    const card = cards.first();
+    await expect(cards).toHaveCount(5);
+    await expect(card).toContainText(earliest.title);
+    await card.tap();
+    const dialog = page.getByRole('dialog', { name: earliest.title });
+    try {
+      await expect(dialog.getByRole('status')).toHaveText('Loading from Wikipedia…');
+    } finally {
+      respond();
+    }
+    await expect(dialog.getByText(article)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Battle of Marengo' })).toHaveAttribute('href', 'https://en.wikipedia.org/?curid=157671');
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await card.press('Enter');
+    await expect(dialog.getByRole('status')).toHaveText('Couldn’t load the event details.');
+    await expect(dialog.getByText(article)).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close event details' }).tap();
+    await cards.nth(1).tap();
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText('No article found for this headline.');
+    expect(requests).toBe(3);
+  });
 
   test('tapping or using the keyboard opens one year-free summary at a time', async ({ page }) => {
     await page.goto('./history.html');

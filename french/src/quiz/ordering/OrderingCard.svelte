@@ -10,15 +10,16 @@
     position?: { left: number; top: number; width: number; height: number };
     disabled: boolean;
     onclick: (event: MouseEvent) => void;
-    onpointerdown: (event: PointerEvent) => void;
-    onpointermove: (event: PointerEvent) => void;
-    onpointerup: (event: PointerEvent) => void;
-    onpointercancel: (event: PointerEvent) => void;
-    onlostpointercapture: (event: PointerEvent) => void;
+    opensDetails?: boolean;
+    onpointerdown?: (event: PointerEvent) => void;
+    onpointermove?: (event: PointerEvent) => void;
+    onpointerup?: (event: PointerEvent) => void;
+    onpointercancel?: (event: PointerEvent) => void;
+    onlostpointercapture?: (event: PointerEvent) => void;
   }
 
   let {
-    label, flag, rank, edge, answer, selected, target, position, disabled,
+    label, flag, rank, edge, answer, selected, target, position, disabled, opensDetails,
     onclick, onpointerdown, onpointermove, onpointerup, onpointercancel, onlostpointercapture,
   }: Props = $props();
 
@@ -27,7 +28,12 @@
 
 {#snippet face()}
   {#if flag}<span class="flag" aria-hidden="true">{flag}</span>{/if}
-  <span class="name">{label}</span>
+  <span class="name">{label}{#if opensDetails}
+      <svg class="info" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="10" cy="10" r="8.5" />
+        <path d="M10 9v5M10 5.5v2" />
+      </svg>
+    {/if}</span>
 {/snippet}
 
 <button
@@ -40,6 +46,7 @@
   class:held={position}
   data-rank={rank}
   aria-pressed={label && !answer ? selected : undefined}
+  aria-haspopup={opensDetails ? 'dialog' : undefined}
   {disabled}
   {onclick}
   {onpointerdown}
@@ -108,6 +115,8 @@
   .card:disabled { opacity: 1; cursor: default; }
   .card:active:enabled:not(:focus-visible) { transform: scale(.985); }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .card[aria-haspopup] { cursor: pointer; touch-action: manipulation; }
+  .info { display: inline-block; width: 1em; vertical-align: -.12em; margin-inline-start: .18em; }
   .flag { flex: none; font: 1.3rem/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
   .index {
     display: grid;
