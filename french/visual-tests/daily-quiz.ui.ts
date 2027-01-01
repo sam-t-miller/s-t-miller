@@ -224,13 +224,13 @@ test('restores a Daily sentence and its draft offline', async ({ page, context }
   const resume = page.getByRole('button', { name: `Daily quiz Resume · ${index + 1} of 30` });
   await resume.click();
   const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
-  await expect(page.locator('#prompt span')).toHaveText(prompt);
+  await expect(page.locator('#prompt > span')).toHaveText(prompt);
   await page.getByRole('textbox').fill('sentence draft');
   await context.setOffline(true);
   try {
     await page.goto('./');
     await resume.click();
-    await expect(page.locator('#prompt span')).toHaveText(prompt);
+    await expect(page.locator('#prompt > span')).toHaveText(prompt);
     await expect(page.getByRole('textbox')).toHaveValue('sentence draft');
     await answer(page, question);
     await expect(page.getByRole('status')).toContainText('Correct!');
@@ -283,7 +283,7 @@ test('Languages Random reads saved Māori passes and scores unlocked sentences a
 
   for (const [index, question] of questions.entries()) {
     const prompt = question.direction === 'en-mi' ? question.word.english : question.word.maori;
-    await expect(page.locator('#prompt span')).toHaveText(prompt);
+    await expect(page.locator('#prompt > span')).toHaveText(prompt);
     if (index === 0) await expect(page.locator('#answer')).toHaveAttribute('autocorrect', 'off');
     await answer(page, question, question !== scored);
     if (question === scored) await expect(page.getByRole('status')).toContainText('Correct!');

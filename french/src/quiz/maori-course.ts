@@ -1,6 +1,7 @@
 import { getQuizProgress, isQuizOwner } from './sync/store';
 import { maoriSentenceBanks } from './maori-sentences';
 import { sample } from './sample';
+import type { HintSegment } from './SentenceHints.svelte';
 
 export type MaoriDirection = 'en-mi' | 'mi-en';
 export interface MaoriWord {
@@ -10,6 +11,7 @@ export interface MaoriWord {
   enAccepted?: string[];
   miAccepted?: string[];
   context?: string;
+  sentenceHints?: readonly HintSegment[];
 }
 export interface MaoriGroup { id: string; title: string; lesson: string; words: MaoriWord[] }
 export interface MaoriChapter { id: string; title: string; groups: MaoriGroup[] }
