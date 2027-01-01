@@ -7,6 +7,7 @@
   import { createOrderingDrag } from '../ordering/ordering-drag.svelte';
   import { drawQuizRound, orderingHistorySize } from '../recent-round';
   import { chooseTimelineEvents, type TimelineEvent } from './timeline';
+  import TimelineEventSheet from './TimelineEventSheet.svelte';
 
   interface RankedEvent extends TimelineEvent {
     correctRank: number;
@@ -39,6 +40,7 @@
   const complete = $derived(score !== null);
   let selected = $state<number>();
   let message = $state('');
+  let details = $state.raw<TimelineEvent>();
   const drag = createOrderingDrag<number>(
     () => { selected = undefined; },
     place,
@@ -99,6 +101,7 @@
 
 {#snippet block(event: RankedEvent | undefined, rank: number | null)}
   {@const lifted = drag.lifted}
+  {@const opensDetails = complete && !!event}
   <OrderingCard
     label={event?.title}
     {rank}
@@ -107,13 +110,17 @@
     selected={selected === event?.year}
     target={!!lifted && lifted.rank === rank}
     position={lifted && lifted.item === event?.year ? lifted : undefined}
-    disabled={complete || (!event && selected === undefined && !lifted)}
-    onclick={click => { if (click.detail === 0) activate(event, rank, true); }}
-    onpointerdown={pointerEvent => drag.start(pointerEvent, event?.year)}
-    onpointermove={drag.move}
-    onpointerup={pointerEvent => drag.drop(pointerEvent, rank)}
-    onpointercancel={drag.losePointer}
-    onlostpointercapture={drag.losePointer}
+    {opensDetails}
+    disabled={!event && (complete || (selected === undefined && !lifted))}
+    onclick={click => {
+      if (opensDetails) details = event;
+      else if (click.detail === 0) activate(event, rank, true);
+    }}
+    onpointerdown={complete ? undefined : pointerEvent => drag.start(pointerEvent, event?.year)}
+    onpointermove={complete ? undefined : drag.move}
+    onpointerup={complete ? undefined : pointerEvent => drag.drop(pointerEvent, rank)}
+    onpointercancel={complete ? undefined : drag.losePointer}
+    onlostpointercapture={complete ? undefined : drag.losePointer}
   />
 {/snippet}
 
@@ -158,3 +165,7 @@
     {/each}
   {/snippet}
 </OrderingBoard>
+
+{#if details}
+  <TimelineEventSheet event={details} onClose={() => { details = undefined; }} />
+{/if}
