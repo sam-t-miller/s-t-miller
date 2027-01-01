@@ -7,8 +7,7 @@ test.use({ baseURL: `http://127.0.0.1:${process.env.PLAYWRIGHT_QUIZ_PORT ?? '417
 
 async function startGeographyQuiz(page: Page, name: 'Capitals' | 'Guess the country') {
   await page.getByRole('button', { name, exact: true }).click();
-  await page.getByRole('button', { name: 'Start quiz', exact: true }).click();
-  await page.getByRole('button', { name: /^All (capitals|countries) \d+$/ }).click();
+  await page.getByRole('button', { name: name === 'Capitals' ? /All capitals/ : /All countries/ }).click();
 }
 
 for (const width of [320, 1280]) {
@@ -154,7 +153,6 @@ test.describe('revision controls on a phone', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: 'Capitals' }).tap();
-    await page.getByRole('button', { name: 'Start quiz', exact: true }).tap();
     const revisionFlag = page.getByRole('button', { name: 'Flag for revision' });
     await expect(revisionFlag.locator('..')).toContainText('Question 1 of 10');
     const savedPrompt = await page.locator('#prompt').innerText();
@@ -173,7 +171,7 @@ test.describe('revision controls on a phone', () => {
     await expect(sheet).toBeHidden();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.getByRole('heading', { name: 'Choose a region' })).toBeVisible();
-    const flagged = page.getByRole('button', { name: 'Flagged only 1', exact: true });
+    const flagged = page.getByRole('button', { name: /Flagged only/ });
     await expect(flagged).toBeEnabled();
     await flagged.tap();
     await expect(page.getByText('Question 1 of 1', { exact: true })).toBeVisible();

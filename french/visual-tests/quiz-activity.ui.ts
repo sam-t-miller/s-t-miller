@@ -81,7 +81,7 @@ async function launch(page: Page, id: QuizId) {
   const quiz = activityQuizzes[id];
   await page.getByRole('href' in quiz ? 'link' : 'button', { name: quiz.label, exact: true }).click();
   if (id === 'world-capitals' || id === 'world-countries') {
-    await button(page, 'Start quiz').click();
+    await page.getByRole('button', { name: id === 'world-capitals' ? /All capitals/ : /All countries/ }).click();
   }
 }
 

@@ -16,7 +16,7 @@ test('a capitals answer can only be submitted once, then five successes retire t
   const start = page.getByRole('button', { name: 'Capitals' });
   const openCapitals = async () => {
     await start.click();
-    await page.getByRole('button', { name: 'Start quiz', exact: true }).click();
+    await page.getByRole('button', { name: /All capitals/ }).click();
   };
   await openCapitals();
   const answer = page.getByRole('textbox');
@@ -39,7 +39,7 @@ test('a capitals answer can only be submitted once, then five successes retire t
   await page.getByRole('link', { name: 'Choose another quiz' }).click();
   await start.click();
   await expect(page.getByText('All questions in this region are mastered.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start quiz', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /All capitals/ })).toBeDisabled();
 });
 
 test('history and country finder retire the last year and country on replay', async ({ page }) => {
