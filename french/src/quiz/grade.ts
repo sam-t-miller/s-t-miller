@@ -6,7 +6,10 @@ function normalize(text: string): string {
 }
 
 export function gradeTypedAnswer(answer: TypedAnswer, response: string): boolean {
-  if (answer.format === 'element-symbol') return answer.accepted.includes(response.trim());
+  if (answer.format === 'element-symbol') {
+    const normalized = response.trim().toLowerCase();
+    return normalized !== '' && answer.accepted.some(value => value.toLowerCase() === normalized);
+  }
   const clean = (text: string) => normalize(answer.format === 'president-name' ? text.replaceAll('.', '') : text);
   const normalized = clean(response);
   return normalized !== '' && answer.accepted.some(value => clean(value) === normalized);

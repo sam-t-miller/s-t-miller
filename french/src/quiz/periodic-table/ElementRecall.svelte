@@ -19,23 +19,7 @@
 
   const { element, direction } = $derived(recall);
   const naming = $derived(direction === 'symbol-to-name');
-  let inputHint = $state<'empty' | 'case'>();
-
   function check(event: SubmitEvent) {
-    const guess = response.trim();
-    if (!result && !guess) {
-      event.preventDefault();
-      inputHint = 'empty';
-      input?.focus();
-      return;
-    }
-    if (!result && !naming && guess !== element.symbol && guess.toLowerCase() === element.symbol.toLowerCase()) {
-      event.preventDefault();
-      inputHint = 'case';
-      input?.focus({ preventScroll: true });
-      input?.select();
-      return;
-    }
     onsubmit(event);
   }
 </script>
@@ -65,18 +49,14 @@
     <label for="answer">{naming ? 'Element name' : 'Chemical symbol'}</label>
     <div class="answer-row">
       <input id="answer" bind:this={input} value={response}
-        oninput={event => { inputHint = undefined; onResponse(event.currentTarget.value); }}
+        oninput={event => onResponse(event.currentTarget.value)}
         readonly={Boolean(result)}
-        aria-describedby="prompt element-location feedback" aria-invalid={Boolean(inputHint) || result === 'incorrect'}
-        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        aria-describedby="prompt element-location feedback" aria-invalid={result === 'incorrect'}
+        name="periodic-table-answer" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
       <button class="quiz-button quiz-submit" type="submit">{result ? nextLabel : 'Check answer'}</button>
     </div>
-    <p id="feedback" role="status" class:incorrect={Boolean(inputHint) || result === 'incorrect'}>
-      {#if inputHint === 'empty'}
-        Enter an answer to check it.
-      {:else if inputHint === 'case'}
-        You have the right letters. Capitalise the first letter{element.symbol.length > 1 ? ' and use lowercase for the second' : ''}.
-      {:else if result}
+    <p id="feedback" role="status" class:incorrect={result === 'incorrect'}>
+      {#if result}
         {result === 'correct' ? 'Correct.' : result === 'incorrect' ? 'Not quite.' : 'Answer:'}
         <strong>{element.name} · {element.symbol}</strong>
       {/if}

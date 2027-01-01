@@ -210,13 +210,17 @@ test('the periodic table supports both recall directions and flags just the ques
   await expect(page.locator('#prompt')).toHaveText('Hydrogen');
   await expect(flag).toHaveAttribute('aria-pressed', 'false');
   const symbol = page.getByRole('textbox', { name: 'Chemical symbol' });
+  await expect(symbol).toHaveAttribute('autocomplete', 'new-password');
   await symbol.fill('h');
   await symbol.press('Enter');
-  await expect(page.locator('#feedback')).toContainText('Capitalise the first letter');
-  await expect(symbol).toBeEditable();
-  await symbol.fill('H');
-  await symbol.press('Enter');
   await expect(page.locator('#feedback')).toContainText('Correct.');
+
+  await page.getByRole('link', { name: 'Science quiz home' }).click();
+  await page.getByRole('button', { name: 'Periodic table', exact: true }).click();
+  await button(page, 'Symbol → name').click();
+  await page.getByRole('textbox', { name: 'Element name' }).press('Enter');
+  await expect(page.locator('#feedback')).toContainText('Answer:');
+  await expect(page.getByRole('button', { name: 'Next question' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Science quiz home' }).click();
   await science.getByRole('button', { name: 'Periodic table' }).click();

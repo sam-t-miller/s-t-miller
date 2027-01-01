@@ -65,13 +65,13 @@ describe('periodic table questions', () => {
     }
   });
 
-  it('accepts localised names and requires the official casing of a symbol', () => {
+  it('accepts localised names and case-insensitive element symbols', () => {
     const name = periodicTableQuestions.find(question => question.id === 'element-13-symbol-to-name')!;
     const symbol = periodicTableQuestions.find(question => question.id === 'element-13-name-to-symbol')!;
     expect(gradeTypedAnswer(name.answer, '  ALUMINUM  ')).toBe(true);
     expect(gradeTypedAnswer(symbol.answer, ' Al ')).toBe(true);
-    expect(gradeTypedAnswer(symbol.answer, 'AL')).toBe(false);
-    expect(gradeTypedAnswer(symbol.answer, 'al')).toBe(false);
+    expect(gradeTypedAnswer(symbol.answer, 'AL')).toBe(true);
+    expect(gradeTypedAnswer(symbol.answer, 'al')).toBe(true);
     expect(gradeTypedAnswer(symbol.answer, 'A l')).toBe(false);
     const flagged = new Set([symbol.id]);
     expect(chooseQuizQuestions(10, () => 0, 'periodic-table', {}, 'all', flagged)).toEqual([symbol]);
