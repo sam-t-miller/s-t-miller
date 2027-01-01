@@ -46,13 +46,13 @@
   </div>
 
   <form onsubmit={check}>
-    <label for="answer">{naming ? 'Element name' : 'Chemical symbol'}</label>
+    <label for="answer">{naming ? 'Your answer' : 'Chemical symbol'}</label>
     <div class="answer-row">
       <input id="answer" bind:this={input} value={response}
         oninput={event => onResponse(event.currentTarget.value)}
         readonly={Boolean(result)}
         aria-describedby="prompt element-location feedback" aria-invalid={result === 'incorrect'}
-        name="periodic-table-answer" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        name="element-answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
       <button class="quiz-button quiz-submit" type="submit">{result ? nextLabel : 'Check answer'}</button>
     </div>
     <p id="feedback" role="status" class:incorrect={result === 'incorrect'}>

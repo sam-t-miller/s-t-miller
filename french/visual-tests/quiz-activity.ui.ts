@@ -59,7 +59,7 @@ const gradeFirstAnswer = {
   'new-zealand': answerTyped('new-zealand'),
   'periodic-table': async page => {
     await button(page, 'Symbol → name').click();
-    await page.getByRole('textbox', { name: 'Element name' }).fill('Hydrogen');
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('Hydrogen');
     await button(page, 'Check answer').click();
   },
   'country-finder': async page => {
@@ -197,7 +197,8 @@ test('the periodic table supports both recall directions and flags just the ques
   await expect(flag.locator('svg')).toBeVisible();
   await flag.click();
   await expect(button(page, 'Remove revision flag')).toHaveAttribute('aria-pressed', 'true');
-  const name = page.getByRole('textbox', { name: 'Element name' });
+  const name = page.getByRole('textbox', { name: 'Your answer' });
+  await expect(name).toHaveAttribute('autocomplete', 'off');
   await name.fill('Hydrogen');
   await name.press('Enter');
   await expect(page.locator('#feedback')).toContainText('Correct.');
@@ -213,7 +214,7 @@ test('the periodic table supports both recall directions and flags just the ques
   await expect(page.locator('#prompt')).toHaveText('Hydrogen');
   await expect(flag).toHaveAttribute('aria-pressed', 'false');
   const symbol = page.getByRole('textbox', { name: 'Chemical symbol' });
-  await expect(symbol).toHaveAttribute('autocomplete', 'new-password');
+  await expect(symbol).toHaveAttribute('autocomplete', 'off');
   await symbol.fill('h');
   await symbol.press('Enter');
   await expect(page.locator('#feedback')).toContainText('Correct.');
@@ -221,7 +222,7 @@ test('the periodic table supports both recall directions and flags just the ques
   await page.getByRole('link', { name: 'Science quiz home' }).click();
   await page.getByRole('button', { name: 'Periodic table', exact: true }).click();
   await button(page, 'Symbol → name').click();
-  await page.getByRole('textbox', { name: 'Element name' }).press('Enter');
+  await page.getByRole('textbox', { name: 'Your answer' }).press('Enter');
   await expect(page.locator('#feedback')).toContainText('Answer:');
   await expect(page.getByRole('button', { name: 'Next question' })).toBeVisible();
 

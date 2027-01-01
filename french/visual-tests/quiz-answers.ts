@@ -47,7 +47,7 @@ export async function answer(page: Page, question: RandomQuizQuestion, miss: boo
     return;
   }
   const recall = question.kind === 'typed' ? question.question.elementRecall : undefined;
-  const label = recall ? recall.direction === 'symbol-to-name' ? 'Element name' : 'Chemical symbol' : 'Your answer';
+  const label = recall?.direction === 'name-to-symbol' ? 'Chemical symbol' : 'Your answer';
   const input = page.getByRole('textbox', { name: label });
   if (miss && recall) await input.fill('Wrong answer');
   else if (miss) await expect(input).toHaveValue('');
